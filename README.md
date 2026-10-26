@@ -1,6 +1,6 @@
 # 通用项目框架
 
-本文件统一维护各模块的部署与配置说明。通用配置集中说明一次，各模块只列专有配置。配置项和默认端口以当前源码为准，示例中的地址、密钥需替换为实际环境值。
+本文件统一维护各模块的配置说明。完整架构、部署顺序、中间件设置及验收步骤见 [部署文档](DEPLOYMENT.md)。通用配置集中说明一次，各模块只列专有配置。配置项和默认端口以当前源码为准，示例中的地址、密钥需替换为实际环境值。
 
 ## 模块与配置入口
 
@@ -11,8 +11,8 @@
 | [poria-auth](#poria-auth) | 是 | 3000 | [application.yml](poria-platform/poria-auth/src/main/resources/application.yml) | 登录加密、UPMS 地址、OAuth 客户端 |
 | [poria-gateway](#poria-gateway) | 是 | 9999 | [application.yml](poria-platform/poria-gateway/src/main/resources/application.yml) | 动态路由、跨域、同步报文密钥 |
 | [poria-upms-biz](#poria-upms) | 是 | 4000 | [application.yml](poria-platform/poria-upms/poria-upms-biz/src/main/resources/application.yml) | 登录加密、认证及消息地址、菜单和角色权限 |
-| [poria-base-biz](#poria-base) | 是 | 8002 | [application.yml](poria-platform/poria-base/poria-base-biz/src/main/resources/application.yml) | 对象存储、桶、文件限制；按需配置 REBUILD |
-| [poria-message-biz](#poria-message) | 是 | 8001 | [application.yml](poria-platform/poria-message/poria-message-biz/src/main/resources/application.yml) | 消息模板；按需配置短信、腾讯 IM、第三方消息服务和 Kafka |
+| [poria-base-biz](#poria-base) | 是 | 8009 | [application.yml](poria-platform/poria-base/poria-base-biz/src/main/resources/application.yml) | 对象存储、桶、文件限制；按需配置 REBUILD |
+| [poria-message-biz](#poria-message) | 是 | 8007 | [application.yml](poria-platform/poria-message/poria-message-biz/src/main/resources/application.yml) | 消息模板；按需配置短信、腾讯 IM、第三方消息服务和 Kafka |
 | [poria-job](#poria-job) | 是 | HTTP 5002；执行器 9999 | [application.yml](poria-platform/poria-job/src/main/resources/application.yml) | XXL-Job Admin、Token、执行器地址及日志目录 |
 | [Vue 前端](#vue-前端) | 开发运行 Vite；生产部署静态文件 | 开发 8000 | [.env.development](vue/.env.development)、[.env.production](vue/.env.production) | API 地址、OAuth 客户端、加密密钥、调度中心页面地址 |
 | poria-platform、poria-common | 否，Maven 聚合 | 无 | [后端 POM](poria-platform/pom.xml)、[公共模块 POM](poria-platform/poria-common/pom.xml) | 构建版本和子模块 |
@@ -60,6 +60,8 @@ Maven 当前默认 profile 为 dev，可用 `-Pprod` 选择 prod。Maven 占位�
 `ServiceNameConstants.*` 保存的是带环境变量占位符的配置字符串。Feign 的 `url`、Spring 的 `@Value` 会解析它；使用 `HttpUtil`、`RestTemplate` 时需要先解析，再拼接接口路径。UPMS 短信地址通过 `@Value` 注入后拼接 `/inner/sms/send`。
 
 本机部署时，可将实际用到的变量覆盖为 `http://localhost:对应端口`；容器部署则使用实际服务名。直接复制容器主机名到普通主机不保证可访问。
+
+上述 base、message 常量默认地址仍使用旧端口 8002、8001，与当前应用监听端口 8009、8007 不同。部署时必须覆盖 `PORIA_BASE`、`PORIA_MESSAGE`，并同步核对数据库中的网关路由 URI。
 
 ### 登录字段加密
 
@@ -122,11 +124,11 @@ OSS 客户端在启动时初始化，上传服务依赖该客户端；部署 bas
 
 | 配置 / 环境变量 | 配置要求 |
 |---|---|
-| `oss.endpoint` / `OSS_ENDPOINT` | 对象存储 API 地址，当前默认阿里云成都节点；浏览器使用签名地址时也需能访问 |
-| `oss.region` / `OSS_REGION` | 与存储一致的区域，当前默认 cn-chengdu |
+| `oss.endpoint` / `OSS_ENDPOINT` | 对象存储 API 地址，当前默认空，部署时必须填写；浏览器使用签名地址时也需能访问 |
+| `oss.region` / `OSS_REGION` | 与存储一致的区域，当前默认空，部署时必须填写 |
 | `oss.access-key` / `OSS_ACCESS_KEY` | 存储 AccessKey，按环境提供 |
 | `oss.secret-key` / `OSS_SECRET_KEY` | 存储 SecretKey，按环境提供 |
-| `oss.path-style-access` | 当前 YAML 未设置，配置类默认 true；路径式存储使用 true，桶子域名访问按存储要求设置 false |
+| `oss.path-style-access` / `OSS_PATH_STYLE_ACCESS` | 当前 YAML 默认 false；路径式存储使用 true，桶子域名访问按存储要求设置 false |
 | `bucket.publicBucket` / `PUBLIC_BUCKET` | 公共桶名，默认 poria-public |
 | `bucket.privateBucket` / `PRIVATE_BUCKET` | 私有桶名，默认 poria-private |
 | `oss.max-connections` | 客户端最大连接数，配置类默认 100 |
