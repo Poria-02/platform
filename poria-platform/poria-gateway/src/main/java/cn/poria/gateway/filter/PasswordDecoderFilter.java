@@ -30,18 +30,14 @@ import org.springframework.cloud.gateway.filter.GatewayFilter;
 import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
 import org.springframework.cloud.gateway.filter.factory.rewrite.CachedBodyOutputMessage;
 import org.springframework.cloud.gateway.support.BodyInserterContext;
-import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.HttpMessageReader;
 import org.springframework.http.server.reactive.ServerHttpRequest;
-import org.springframework.http.server.reactive.ServerHttpRequestDecorator;
 import org.springframework.web.reactive.function.BodyInserter;
 import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.server.HandlerStrategies;
 import org.springframework.web.reactive.function.server.ServerRequest;
-import org.springframework.web.server.ServerWebExchange;
-import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import javax.crypto.spec.IvParameterSpec;
@@ -98,7 +94,7 @@ public class PasswordDecoderFilter extends AbstractGatewayFilterFactory {
 			headers.set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE);
 			CachedBodyOutputMessage outputMessage = new CachedBodyOutputMessage(exchange, headers);
 			return bodyInserter.insert(outputMessage, new BodyInserterContext()).then(Mono.defer(() -> {
-				ServerHttpRequest decorator = decorate(exchange, headers, outputMessage);
+				ServerHttpRequest decorator = new RewrittenBodyRequest(request, outputMessage);
 				return chain.filter(exchange.mutate().request(decorator).build());
 			}));
 		};
@@ -126,34 +122,6 @@ public class PasswordDecoderFilter extends AbstractGatewayFilterFactory {
 				log.error("非法请求数据:{}", s);
 			}
 			return Mono.just(HttpUtil.toParams(inParamsMap, Charset.defaultCharset(), true));
-		};
-	}
-
-	/**
-	 * 报文转换
-	 * @return
-	 */
-	private ServerHttpRequestDecorator decorate(ServerWebExchange exchange, HttpHeaders headers,
-			CachedBodyOutputMessage outputMessage) {
-		return new ServerHttpRequestDecorator(exchange.getRequest()) {
-			@Override
-			public HttpHeaders getHeaders() {
-				long contentLength = headers.getContentLength();
-				HttpHeaders httpHeaders = new HttpHeaders();
-				httpHeaders.putAll(super.getHeaders());
-				if (contentLength > 0) {
-					httpHeaders.setContentLength(contentLength);
-				}
-				else {
-					httpHeaders.set(HttpHeaders.TRANSFER_ENCODING, "chunked");
-				}
-				return httpHeaders;
-			}
-
-			@Override
-			public Flux<DataBuffer> getBody() {
-				return outputMessage.getBody();
-			}
 		};
 	}
 

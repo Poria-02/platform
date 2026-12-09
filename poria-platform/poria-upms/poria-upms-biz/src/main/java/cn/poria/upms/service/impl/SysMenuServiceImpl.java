@@ -71,21 +71,34 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
 
     public List<MenuTree> treeMenu(boolean lazy, Long parentId, String type) {
         if (!lazy) {
-            return TreeUtil.buildTree(this.baseMapper.selectList(Wrappers.<SysMenu>lambdaQuery().eq(StrUtil.isNotBlank(type), SysMenu::getType, type).orderByAsc(SysMenu::getSort)), CommonConstants.MENU_TREE_ROOT_ID);
+            return TreeUtil.buildTree(
+                    this.baseMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
+                            .eq(StrUtil.isNotBlank(type), SysMenu::getType, type)
+                            .orderByAsc(SysMenu::getSort)),
+                    CommonConstants.MENU_TREE_ROOT_ID);
         } else {
             Long parent = parentId == null ? CommonConstants.MENU_TREE_ROOT_ID : parentId;
-            return TreeUtil.buildTree(this.baseMapper.selectList(Wrappers.<SysMenu>lambdaQuery().eq(SysMenu::getParentId, parent).eq(StrUtil.isNotBlank(type), SysMenu::getType, type).orderByAsc(SysMenu::getSort)), parent);
+            return TreeUtil.buildTree(
+                    this.baseMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
+                            .eq(SysMenu::getParentId, parent)
+                            .eq(StrUtil.isNotBlank(type), SysMenu::getType, type)
+                            .orderByAsc(SysMenu::getSort)),
+                    parent);
         }
     }
 
     public List<MenuTree> filterMenu(Set<MenuVO> all, String type, Long parentId) {
-        List<MenuTree> menuTreeList = all.stream().filter(this.menuTypePredicate(type)).map(MenuTree::new).sorted(Comparator.comparingInt(MenuTree::getSort)).collect(Collectors.toList());
+        List<MenuTree> menuTreeList = all.stream()
+                .filter(this.menuTypePredicate(type))
+                .map(MenuTree::new)
+                .sorted(Comparator.comparingInt(MenuTree::getSort))
+                .collect(Collectors.toList());
         Long parent = parentId == null ? CommonConstants.MENU_TREE_ROOT_ID : parentId;
         return TreeUtil.build(menuTreeList, parent);
     }
 
     private Predicate<MenuVO> menuTypePredicate(String type) {
-        return(vo) -> {
+        return (vo) -> {
             if (MenuTypeEnum.TOP_MENU.getDescription().equals(type)) {
                 return MenuTypeEnum.TOP_MENU.getType().equals(vo.getType());
             } else {

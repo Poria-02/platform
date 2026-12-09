@@ -68,7 +68,7 @@ function readResponse(response) {
     if (body.code !== 0) {
       throw Object.assign(new Error(body.msg || '请求失败'), { code: body.code, response })
     }
-    return body.data
+    return response.config.responseEnvelope ? body : body.data
   }
   if (response.config.oauthResponse && body?.access_token) return body
   throw Object.assign(new Error('服务返回了未知的数据格式'), { response })

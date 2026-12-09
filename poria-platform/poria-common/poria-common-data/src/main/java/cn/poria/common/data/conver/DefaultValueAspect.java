@@ -19,6 +19,9 @@ import org.springframework.web.client.RestTemplate;
 
 import java.util.List;
 
+/**
+ * 根据公共参数配置，为返回结果中的空字段填充默认值。
+ */
 @Slf4j
 @Aspect
 @Component

@@ -4,7 +4,7 @@ import com.alibaba.ttl.TransmittableThreadLocal;
 import lombok.experimental.UtilityClass;
 
 /**
- * 租户工具类
+ * 保存当前请求的来源标识，供写入数据时填充来源字段。
  */
 @UtilityClass
 public class SourceContextHolder {

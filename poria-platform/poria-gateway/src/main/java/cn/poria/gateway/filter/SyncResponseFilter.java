@@ -12,6 +12,9 @@ import org.springframework.cloud.gateway.support.BodyInserterContext;
 import org.springframework.core.Ordered;
 import org.springframework.core.io.buffer.DataBuffer;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.http.server.reactive.ServerHttpResponseDecorator;
 import org.springframework.stereotype.Component;
@@ -51,7 +54,19 @@ public class SyncResponseFilter implements GlobalFilter, Ordered {
     }
 
     private ServerHttpResponse decorate(ServerWebExchange exchange) {
-        return new ServerHttpResponseDecorator(exchange.getResponse()) {
+        ServerHttpResponse response = exchange.getResponse();
+        response.beforeCommit(() -> {
+            HttpStatusCode status = response.getStatusCode();
+            // 这些响应没有实体可供重新编码，不能沿用原表示的长度。
+            boolean bodylessStatus = status != null && (status.is1xxInformational()
+                    || status.isSameCodeAs(HttpStatus.NO_CONTENT) || status.isSameCodeAs(HttpStatus.NOT_MODIFIED));
+            if (HttpMethod.HEAD.equals(exchange.getRequest().getMethod()) || bodylessStatus) {
+                response.getHeaders().remove(HttpHeaders.CONTENT_LENGTH);
+                response.getHeaders().remove(HttpHeaders.TRANSFER_ENCODING);
+            }
+            return Mono.empty();
+        });
+        return new ServerHttpResponseDecorator(response) {
             @Override
             public Mono<Void> writeWith(Publisher<? extends DataBuffer> body) {
                 log.info("body----{}", body);
@@ -68,18 +83,12 @@ public class SyncResponseFilter implements GlobalFilter, Ordered {
                 Mono<String> modifiedBody = modifyBody().apply(exchange, clientResponse.bodyToMono(String.class));
                 BodyInserter bodyInserter = BodyInserters.fromPublisher(modifiedBody,
                         String.class);
-                CachedBodyOutputMessage outputMessage = new CachedBodyOutputMessage(
-                        exchange, exchange.getResponse().getHeaders());
+                HttpHeaders headers = getDelegate().getHeaders();
+                headers.remove(HttpHeaders.CONTENT_LENGTH);
+                headers.remove(HttpHeaders.TRANSFER_ENCODING);
+                CachedBodyOutputMessage outputMessage = new CachedBodyOutputMessage(exchange, headers);
                 return bodyInserter.insert(outputMessage, new BodyInserterContext())
-                        .then(Mono.defer(() -> {
-                            Flux<DataBuffer> messageBody = outputMessage.getBody();
-                            HttpHeaders headers = getDelegate().getHeaders();
-                            if (!headers.containsKey(HttpHeaders.TRANSFER_ENCODING)) {
-                                messageBody = messageBody.doOnNext(data -> headers
-                                        .setContentLength(data.readableByteCount()));
-                            }
-                            return getDelegate().writeWith(messageBody);
-                        }));
+                        .then(Mono.defer(() -> getDelegate().writeWith(outputMessage.getBody())));
             }
 
             /**

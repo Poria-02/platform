@@ -12,9 +12,9 @@ import java.io.IOException;
 import java.util.Properties;
 
 /**
+ * 读取 YAML 资源并转换为 Spring 可读取的属性源。
+ *
  * @date 2022/3/29
- * <p>
- * 读取自定义 yaml 文件工厂类
  */
 public class YamlPropertySourceFactory implements PropertySourceFactory {
 

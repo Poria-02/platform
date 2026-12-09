@@ -10,7 +10,7 @@ import java.io.Serial;
 import java.io.Serializable;
 
 /**
- * 响应信息主体
+ * 封装接口响应中的状态码、提示消息及数据，并提供成功和失败结果的创建方法。
  */
 @Builder
 @ToString

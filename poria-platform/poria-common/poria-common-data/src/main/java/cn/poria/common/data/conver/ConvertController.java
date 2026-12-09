@@ -21,6 +21,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * 处理服务间的字段转换请求，查询并返回键和值的对应关系。
+ */
 @Hidden
 @RestController
 @AutoConfigureAfter(MybatisPlusConfiguration.class)

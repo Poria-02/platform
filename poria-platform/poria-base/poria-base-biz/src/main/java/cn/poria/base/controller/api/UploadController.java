@@ -38,9 +38,9 @@ public class UploadController {
      */
     @PostMapping("/upload/public")
     @Operation(summary = "上传共有文件", description = "上传共有文件")
-    public R<String> uploadPublic(@RequestParam("file") @Parameter(name = "文件") MultipartFile file,
-                                  @RequestParam("path") @Parameter(name = "文件路径") String path) {
-
+    public R<String> uploadPublic(
+            @RequestParam("file") @Parameter(name = "文件") MultipartFile file,
+            @RequestParam("path") @Parameter(name = "文件路径") String path) {
         String url = uploadService.uploadPublic(file, path);
         return R.ok(url);
     }
@@ -54,9 +54,9 @@ public class UploadController {
      */
     @PostMapping("/upload/private")
     @Operation(summary = "上传私有文件", description = "上传私有文件")
-    public R<String> uploadPrivate(@RequestParam("file") @Parameter(name = "文件") MultipartFile file,
-                                   @RequestParam("path") @Parameter(name = "文件路径") String path) {
-
+    public R<String> uploadPrivate(
+            @RequestParam("file") @Parameter(name = "文件") MultipartFile file,
+            @RequestParam("path") @Parameter(name = "文件路径") String path) {
         String url = uploadService.uploadPrivate(file, path);
         return R.ok(url);
     }

@@ -9,6 +9,8 @@ import java.net.InetAddress;
 import java.net.UnknownHostException;
 
 /**
+ * 从代理请求头或连接地址取得请求的客户端 IP。
+ *
  * @author zhangchunlei
  * @date 2021年07月29日 8:25 下午
  */

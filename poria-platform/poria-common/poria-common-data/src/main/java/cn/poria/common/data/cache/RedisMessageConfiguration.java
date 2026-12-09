@@ -8,7 +8,7 @@ import org.springframework.data.redis.connection.RedisConnectionFactory;
 import org.springframework.data.redis.listener.RedisMessageListenerContainer;
 
 /**
- * Redis 发布/订阅监听容器的兜底配置。
+ * 为订阅 Redis 主题的业务组件提供共享监听容器。
  *
  * <p>业务模块通过构造器注入 {@link RedisMessageListenerContainer} 并注册各自的
  * Topic 监听器。若未引入事件模块且没有其他模块提供该容器，则创建一个共享容器。</p>

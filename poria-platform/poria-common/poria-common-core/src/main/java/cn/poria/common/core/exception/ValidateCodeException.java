@@ -2,6 +2,9 @@ package cn.poria.common.core.exception;
 
 import java.io.Serial;
 
+/**
+ * 表示验证码校验失败。
+ */
 public class ValidateCodeException extends RuntimeException {
 
 	@Serial

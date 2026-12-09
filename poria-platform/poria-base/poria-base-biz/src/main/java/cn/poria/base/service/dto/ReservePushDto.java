@@ -1,9 +1,12 @@
 package cn.poria.base.service.dto;
 
-import com.alibaba.excel.annotation.ExcelProperty;
+import org.apache.fesod.sheet.annotation.ExcelProperty;
 import lombok.Data;
 import org.springframework.format.annotation.DateTimeFormat;
 
+/**
+ * 预约筛查数据的 Excel 行对象，通过字段上的 {@code @ExcelProperty} 映射列名。
+ */
 @Data
 public class ReservePushDto {
 

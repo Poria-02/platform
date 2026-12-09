@@ -38,18 +38,26 @@ public class SysRoleMenuServiceImpl extends ServiceImpl<SysRoleMenuMapper, SysRo
         List<SysMenu> personalMenus = this.sysMenuMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
                 .eq(SysMenu::getPlatform, "admin")
                 .in(SysMenu::getPermission, "sys_user_profile", "sys_user_edit"));
-        Set<String> permissions = personalMenus.stream().map(SysMenu::getPermission).collect(Collectors.toSet());
+        Set<String> permissions = personalMenus.stream()
+                .map(SysMenu::getPermission)
+                .collect(Collectors.toSet());
         if (!permissions.containsAll(Set.of("sys_user_profile", "sys_user_edit"))) {
             throw new ServiceException("缺少个人中心默认权限，请先在菜单管理登记查看和修改权限");
         }
         Set<Integer> ids = new LinkedHashSet<>();
         if (StrUtil.isNotBlank(menuIds)) {
-            Arrays.stream(menuIds.split(",")).map(String::trim).map(Integer::valueOf).forEach(ids::add);
+            Arrays.stream(menuIds.split(","))
+                    .map(String::trim)
+                    .map(Integer::valueOf)
+                    .forEach(ids::add);
         }
-        personalMenus.stream().map(menu -> Math.toIntExact(menu.getMenuId())).forEach(ids::add);
+        personalMenus.stream()
+                .map(menu -> Math.toIntExact(menu.getMenuId()))
+                .forEach(ids::add);
         // 所有角色保留消息查看入口及上级目录，不自动授予新增、编辑和删除按钮。
         List<SysMenu> pageMenus = this.sysMenuMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
-                .eq(SysMenu::getPlatform, "admin").eq(SysMenu::getType, "0"));
+                .eq(SysMenu::getPlatform, "admin")
+                .eq(SysMenu::getType, "0"));
         Map<Long, SysMenu> pagesById = new HashMap<>();
         pageMenus.forEach(menu -> pagesById.put(menu.getMenuId(), menu));
         Set<String> messagePaths = Set.of("/message/station-letter/index", "/message/announcement/index");

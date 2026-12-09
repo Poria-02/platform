@@ -8,6 +8,8 @@ import java.util.HashMap;
 import java.util.List;
 
 /**
+ * 承载带数据权限的查询条件以及计算得到的可见部门范围。
+ *
  * @author
  * @date 2018/8/30 数据权限查询参数
  */

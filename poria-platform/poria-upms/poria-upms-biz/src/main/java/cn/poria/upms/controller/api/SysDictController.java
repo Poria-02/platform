@@ -75,7 +75,10 @@ public class SysDictController {
     @PreAuthorize("@pms.hasPermission('sys_dict_item_page')")
     public R getSysDictItemPage(Page page, SysDictItem sysDictItem) {
         page.addOrder(OrderItem.desc("sort"));
-        return R.ok(this.sysDictItemService.page(page, new LambdaQueryWrapper<SysDictItem>().eq(sysDictItem.getDictId() != null, SysDictItem::getDictId, sysDictItem.getDictId()).eq(StrUtil.isNotBlank(sysDictItem.getType()), SysDictItem::getType, sysDictItem.getType()).like(StrUtil.isNotBlank(sysDictItem.getLabel()), SysDictItem::getLabel, sysDictItem.getLabel())));
+        return R.ok(this.sysDictItemService.page(page, new LambdaQueryWrapper<SysDictItem>()
+                .eq(sysDictItem.getDictId() != null, SysDictItem::getDictId, sysDictItem.getDictId())
+                .eq(StrUtil.isNotBlank(sysDictItem.getType()), SysDictItem::getType, sysDictItem.getType())
+                .like(StrUtil.isNotBlank(sysDictItem.getLabel()), SysDictItem::getLabel, sysDictItem.getLabel())));
     }
 
     @Operation(summary = "查询指定字典项", description = "查询指定字典项")

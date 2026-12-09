@@ -11,7 +11,7 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * 简化{@code R<T>} 的访问操作,例子 <pre>
+ * 为 {@code R<T>} 提供链式校验、取值和转换操作。<pre>
  * R<Integer> result = R.ok(0);
  * // 使用场景1: 链式操作: 断言然后消费
  * RetOps.of(result)

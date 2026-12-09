@@ -137,7 +137,8 @@ public class BaseAppVersionServiceImpl extends ServiceImpl<BaseAppVersionDao, Ba
             }
 
             //如果返回的比当前版本提示方式优先级低,则更新一下返回对象的提示优先级
-            if (vo.getAppUpdateType().compareTo(versionVo.getAppUpdateType()) > 0 && compareVersion(version, versionVo.getVersion()) < 0) {
+            if (vo.getAppUpdateType().compareTo(versionVo.getAppUpdateType()) > 0
+                    && compareVersion(version, versionVo.getVersion()) < 0) {
                 vo.setAppUpdateType(versionVo.getAppUpdateType());
             }
 
@@ -158,8 +159,7 @@ public class BaseAppVersionServiceImpl extends ServiceImpl<BaseAppVersionDao, Ba
 
     @Override
     @Cacheable(value = CacheConstants.APP_VERSION, key = "#appName+':'+#appOs", unless = "#result == null || #result.isEmpty()")
-    public List<AppVersionVo> appVersionVoList(String appName, String  appOs) {
-
+    public List<AppVersionVo> appVersionVoList(String appName, String appOs) {
         List<BaseAppVersion> list = this.list(new LambdaQueryWrapper<BaseAppVersion>()
                 .eq(BaseAppVersion::getAppName, appName)
                 .eq(BaseAppVersion::getAppOs, appOs)
@@ -167,11 +167,14 @@ public class BaseAppVersionServiceImpl extends ServiceImpl<BaseAppVersionDao, Ba
         if (CollectionUtil.isEmpty(list)) {
             return Collections.EMPTY_LIST;
         }
-        return list.stream().sorted((left, right) -> compareVersion(right.getVersion(), left.getVersion())).map(version -> {
-            AppVersionVo  vo = new AppVersionVo();
-            BeanUtils.copyProperties(version, vo);
-            return vo;
-        }).collect(Collectors.toList());
+        return list.stream()
+                .sorted((left, right) -> compareVersion(right.getVersion(), left.getVersion()))
+                .map(version -> {
+                    AppVersionVo vo = new AppVersionVo();
+                    BeanUtils.copyProperties(version, vo);
+                    return vo;
+                })
+                .collect(Collectors.toList());
     }
 
     //校验版本号是否合法
@@ -194,6 +197,8 @@ public class BaseAppVersionServiceImpl extends ServiceImpl<BaseAppVersionDao, Ba
     }
 
     private int compareVersion(String left, String right) {
-        return VersionComparator.INSTANCE.compare(StrUtil.removePrefixIgnoreCase(left, "v"), StrUtil.removePrefixIgnoreCase(right, "v"));
+        return VersionComparator.INSTANCE.compare(
+                StrUtil.removePrefixIgnoreCase(left, "v"),
+                StrUtil.removePrefixIgnoreCase(right, "v"));
     }
 }

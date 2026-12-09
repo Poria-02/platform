@@ -5,17 +5,16 @@ import cn.poria.common.excel.annotation.Sheet;
 import cn.poria.common.excel.config.ExcelConfigProperties;
 import cn.poria.common.excel.enhance.WriterBuilderEnhancer;
 import cn.poria.common.excel.kit.ExcelException;
-import com.alibaba.excel.EasyExcel;
-import com.alibaba.excel.ExcelWriter;
-import com.alibaba.excel.converters.Converter;
-import com.alibaba.excel.write.metadata.WriteSheet;
+import org.apache.fesod.sheet.ExcelWriter;
+import org.apache.fesod.sheet.converters.Converter;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.util.CollectionUtils;
 
 import java.util.List;
 
 /**
+ * 处理嵌套列表的导出，将外层列表中的各组数据分别写入对应的工作表。
+ *
  * @author L.cm
  * @date 2020/3/29
  */
@@ -45,31 +44,13 @@ public class ManySheetWriteHandler extends AbstractSheetWriteHandler {
     @Override
     public void write(Object obj, HttpServletResponse response, ResponseExcel responseExcel) {
         List<?> objList = (List<?>) obj;
-        ExcelWriter excelWriter = getExcelWriter(response, responseExcel);
-
         Sheet[] sheets = responseExcel.sheets();
-        WriteSheet sheet;
-        for (int i = 0; i < sheets.length; i++) {
-            List<?> eleList = (List<?>) objList.get(i);
-
-            if (CollectionUtils.isEmpty(eleList)) {
-                sheet = EasyExcel.writerSheet(responseExcel.sheets()[i].sheetName()).build();
-            } else {
-                // 有模板则不指定sheet名
-                Class<?> dataClass = eleList.getFirst().getClass();
-                sheet = this.sheet(responseExcel.sheets()[i], dataClass, responseExcel.template(),
-                        responseExcel.headGenerator());
-            }
-
-            // 填充 sheet
-            if (responseExcel.fill()) {
-                excelWriter.fill(eleList, sheet);
-            } else {
-                // 写入sheet
-                excelWriter.write(eleList, sheet);
+        try (ExcelWriter excelWriter = getExcelWriter(response, responseExcel)) {
+            for (int i = 0; i < sheets.length; i++) {
+                List<?> rows = (List<?>) objList.get(i);
+                writeSheet(excelWriter, sheets[i], rows, null, responseExcel);
             }
         }
-        excelWriter.finish();
     }
 
 }

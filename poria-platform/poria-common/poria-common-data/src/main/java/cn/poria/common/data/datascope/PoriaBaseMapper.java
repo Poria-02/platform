@@ -9,7 +9,7 @@ import org.apache.ibatis.annotations.Param;
 import java.util.List;
 
 /**
- * 扩展通用 Mapper，支持数据权限 和批量插入
+ * 在 MyBatis-Plus 通用 Mapper 基础上定义带数据范围的列表、分页和计数查询。
  *
  * @date 2020-06-17
  */

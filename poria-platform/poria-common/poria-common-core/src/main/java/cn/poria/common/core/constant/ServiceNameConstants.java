@@ -1,7 +1,7 @@
 package cn.poria.common.core.constant;
 
 /**
- * 服务名称
+ * 统一定义认证、权限、消息和基础服务等模块的调用标识。
  */
 public interface ServiceNameConstants {
 	/** 认证中心 */

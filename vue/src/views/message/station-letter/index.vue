@@ -1,44 +1,173 @@
 <template>
   <div class="message-page">
     <header class="page-heading">
-      <div class="page-heading__copy"><div class="page-eyebrow">PORIA / 消息中心</div><h1>站内信</h1><p>集中查看任务提醒和站内沟通，及时处理重要消息。</p></div>
-      <div class="page-heading__actions"><el-button @click="load">刷新</el-button><el-button :disabled="!permissions.canCreate" type="primary" @click="publish">发布站内信</el-button></div>
+      <div class="page-heading__copy">
+        <div class="page-eyebrow">PORIA / 消息中心</div>
+        <h1>站内信</h1>
+        <p>集中查看任务提醒和站内沟通，及时处理重要消息。</p>
+      </div>
+      <div class="page-heading__actions">
+        <el-button @click="load">刷新</el-button>
+        <el-button :disabled="!permissions.canCreate" type="primary" @click="publish">发布站内信</el-button>
+      </div>
     </header>
-    <div v-if="error" class="resource-error" role="alert"><span>{{ error }}</span><el-button link @click="load">重试</el-button></div>
+    <div v-if="error" class="resource-error" role="alert">
+      <span>{{ error }}</span>
+      <el-button link @click="load">重试</el-button>
+    </div>
     <section class="message-layout">
       <aside class="message-list-pane">
-        <div class="message-list-heading"><div><strong>站内信列表</strong><small>共 {{ total }} 封</small></div><el-button link :disabled="busy || loading" @click="readAll">全部已读</el-button></div>
-        <div class="message-search"><el-input v-model="keyword" clearable :maxlength="20" placeholder="搜索标题或内容" @keyup.enter="search" @clear="search" /><el-button @click="search">搜索</el-button></div>
-        <div class="message-filter-read"><el-checkbox v-model="onlyUnread" @change="search">只看未读</el-checkbox></div>
+        <div class="message-list-heading">
+          <div>
+            <strong>站内信列表</strong>
+            <small>共 {{ total }} 封</small>
+          </div>
+          <el-button link :disabled="busy || loading" @click="readAll">全部已读</el-button>
+        </div>
+        <div class="message-search">
+          <el-input
+            v-model="keyword"
+            clearable
+            :maxlength="20"
+            placeholder="搜索标题或内容"
+            @keyup.enter="search"
+            @clear="search"
+          />
+          <el-button @click="search">搜索</el-button>
+        </div>
+        <div class="message-filter-read">
+          <el-checkbox v-model="onlyUnread" @change="search">只看未读</el-checkbox>
+        </div>
         <div v-loading="loading" class="message-list" :aria-busy="loading">
-          <button v-for="item in rows" :key="item.id" type="button" class="message-list-item" :class="{ selected: selected?.id === item.id, unread: item.status === 0 }" @click="selectMessage(item.id)">
-            <span class="message-item-icon"><MenuIcon name="message" /></span>
-            <span class="message-item-copy"><span class="message-item-meta"><span>{{ taskTypeName(item.type) }}</span><time>{{ date(item.createTime, true) }}</time></span><strong>{{ item.title }}</strong><span class="message-preview">{{ item.content }}</span></span>
+          <button
+            v-for="item in rows"
+            :key="item.id"
+            type="button"
+            class="message-list-item"
+            :class="{ selected: selected?.id === item.id, unread: item.status === 0 }"
+            @click="selectMessage(item.id)"
+          >
+            <span class="message-item-icon">
+              <MenuIcon name="message" />
+            </span>
+            <span class="message-item-copy">
+              <span class="message-item-meta">
+                <span>{{ taskTypeName(item.type) }}</span>
+                <time>{{ date(item.createTime, true) }}</time>
+              </span>
+              <strong>{{ item.title }}</strong>
+              <span class="message-preview">{{ item.content }}</span>
+            </span>
             <span v-if="item.status === 0" class="message-unread-dot" aria-label="未读" />
           </button>
-          <div v-if="!loading && !rows.length" class="message-empty"><MenuIcon name="message" /><strong>暂无站内信</strong><span>{{ onlyUnread ? '当前没有未读消息' : '新的消息会显示在这里' }}</span></div>
+          <div v-if="!loading && !rows.length" class="message-empty">
+            <MenuIcon name="message" />
+            <strong>暂无站内信</strong>
+            <span>{{ onlyUnread ? '当前没有未读消息' : '新的消息会显示在这里' }}</span>
+          </div>
         </div>
-        <div v-if="total > 0" class="message-pagination"><el-pagination small :current-page="current" :page-size="size" :total="total" layout="prev, pager, next" :disabled="loading" @update:current-page="changePage" /></div>
+        <div v-if="total > 0" class="message-pagination">
+          <el-pagination
+            small
+            :current-page="current"
+            :page-size="size"
+            :total="total"
+            layout="prev, pager, next"
+            :disabled="loading"
+            @update:current-page="changePage"
+          />
+        </div>
       </aside>
       <article v-loading="detailLoading" class="message-detail">
         <template v-if="selected">
-          <div class="message-detail-heading"><span class="message-detail-category">站内信</span><h2>{{ selected.title }}</h2><div class="message-detail-meta"><span>{{ taskTypeName(selected.type) }}</span><time>{{ date(selected.createTime) }}</time><el-tag size="small" :type="selected.status === 0 ? 'warning' : 'info'">{{ selected.status === 0 ? '未读' : '已读' }}</el-tag></div></div>
-          <div class="message-detail-actions"><el-button v-if="selected.status === 0" size="small" :disabled="busy" @click="markRead">标记已读</el-button></div>
+          <div class="message-detail-heading">
+            <span class="message-detail-category">站内信</span>
+            <h2>{{ selected.title }}</h2>
+            <div class="message-detail-meta">
+              <span>{{ taskTypeName(selected.type) }}</span>
+              <time>{{ date(selected.createTime) }}</time>
+              <el-tag size="small" :type="selected.status === 0 ? 'warning' : 'info'">{{ selected.status === 0 ? '未读' : '已读' }}</el-tag>
+            </div>
+          </div>
+          <div class="message-detail-actions">
+            <el-button v-if="selected.status === 0" size="small" :disabled="busy" @click="markRead">标记已读</el-button>
+          </div>
           <div class="message-body">{{ selected.content }}</div>
         </template>
-        <div v-else class="message-detail-empty"><MenuIcon name="message" /><strong>选择一封站内信</strong><span>消息正文会显示在这里。</span></div>
+        <div v-else class="message-detail-empty">
+          <MenuIcon name="message" />
+          <strong>选择一封站内信</strong>
+          <span>消息正文会显示在这里。</span>
+        </div>
       </article>
     </section>
-    <el-dialog v-model="editorOpen" title="发布站内信" width="min(680px, 94vw)" destroy-on-close :close-on-click-modal="false" :close-on-press-escape="!saving && !recipientsLoading" :before-close="closeEditor">
-      <el-form ref="editorForm" :model="draft" :rules="rules" :disabled="saving" scroll-to-error :scroll-into-view-options="{ block: 'center', inline: 'nearest' }" label-position="top">
-        <el-form-item label="接收人" prop="userIds"><MessageRecipients v-model="draft.userIds" :disabled="saving" @loading="recipientsLoading = $event" /></el-form-item>
-        <el-form-item label="站内信模板" prop="templateKey"><el-select v-model="draft.templateKey" filterable remote clearable :remote-method="loadTemplates" :loading="templatesLoading" placeholder="搜索模板名称或key" style="width:100%" @change="selectTemplate"><el-option v-for="template in templates" :key="template.templateKey" :label="(template.title || '站内信模板') + '（' + template.templateKey + '）'" :value="template.templateKey" /></el-select></el-form-item>
+    <el-dialog
+      v-model="editorOpen"
+      title="发布站内信"
+      width="min(680px, 94vw)"
+      destroy-on-close
+      :close-on-click-modal="false"
+      :close-on-press-escape="!saving && !recipientsLoading"
+      :before-close="closeEditor"
+    >
+      <el-form
+        ref="editorForm"
+        :model="draft"
+        :rules="rules"
+        :disabled="saving"
+        scroll-to-error
+        :scroll-into-view-options="{ block: 'center', inline: 'nearest' }"
+        label-position="top"
+      >
+        <el-form-item label="接收人" prop="userIds">
+          <MessageRecipients v-model="draft.userIds" :disabled="saving" @loading="recipientsLoading = $event" />
+        </el-form-item>
+        <el-form-item label="站内信模板" prop="templateKey">
+          <el-select
+            v-model="draft.templateKey"
+            filterable
+            remote
+            clearable
+            :remote-method="loadTemplates"
+            :loading="templatesLoading"
+            placeholder="搜索模板名称或key"
+            style="width:100%"
+            @change="selectTemplate"
+          >
+            <el-option
+              v-for="template in templates"
+              :key="template.templateKey"
+              :label="(template.title || '站内信模板') + '（' + template.templateKey + '）'"
+              :value="template.templateKey"
+            />
+          </el-select>
+        </el-form-item>
         <p class="message-editor-hint">请先在消息模板管理配置并启用站内信模板。</p>
         <div v-if="templateError" class="resource-error" role="alert">{{ templateError }}<el-button v-if="!draft.templateKey" link @click="loadTemplates()">重试</el-button></div>
-        <el-form-item v-for="field in templateFields" :key="field" :label="field" :prop="['param', field]" :rules="[{ required: true, whitespace: true, message: '请填写 ' + field, trigger: 'blur' }]"><el-input v-model="draft.param[field]" :placeholder="'填写模板参数 ' + field" /></el-form-item>
-        <div v-if="selectedTemplate" class="message-template-preview"><span>内容预览</span><strong>{{ templatePreview.title }}</strong><p>{{ templatePreview.content }}</p></div>
+        <el-form-item
+          v-for="field in templateFields"
+          :key="field"
+          :label="field"
+          :prop="['param', field]"
+          :rules="[{ required: true, whitespace: true, message: '请填写 ' + field, trigger: 'blur' }]"
+        >
+          <el-input v-model="draft.param[field]" :placeholder="'填写模板参数 ' + field" />
+        </el-form-item>
+        <div v-if="selectedTemplate" class="message-template-preview">
+          <span>内容预览</span>
+          <strong>{{ templatePreview.title }}</strong>
+          <p>{{ templatePreview.content }}</p>
+        </div>
       </el-form>
-      <template #footer><el-button :disabled="saving || recipientsLoading" @click="editorOpen = false">取消</el-button><el-button type="primary" :loading="saving" :disabled="!permissions.canCreate || (recipientsLoading)" @click="save">发布</el-button></template>
+      <template #footer>
+        <el-button :disabled="saving || recipientsLoading" @click="editorOpen = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          :disabled="!permissions.canCreate || (recipientsLoading)"
+          @click="save"
+        >发布</el-button>
+      </template>
     </el-dialog>
   </div>
 </template>

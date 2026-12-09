@@ -2,13 +2,14 @@ package cn.poria.common.excel.enhance;
 
 import cn.poria.common.excel.annotation.ResponseExcel;
 import cn.poria.common.excel.head.HeadGenerator;
-import com.alibaba.excel.write.builder.ExcelWriterBuilder;
-import com.alibaba.excel.write.builder.ExcelWriterSheetBuilder;
+import org.apache.fesod.sheet.write.builder.ExcelWriterBuilder;
+import org.apache.fesod.sheet.write.builder.ExcelWriterSheetBuilder;
 
 import jakarta.servlet.http.HttpServletResponse;
 
 /**
  * ExcelWriterBuilder 增强
+ * 分别提供工作簿和工作表的构建扩展点，供调用方调整写入设置。
  *
  * @author Hccake 2020/12/18
  * @version 1.0

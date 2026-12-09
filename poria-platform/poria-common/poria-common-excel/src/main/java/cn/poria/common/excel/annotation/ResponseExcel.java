@@ -1,14 +1,15 @@
 package cn.poria.common.excel.annotation;
 
-import com.alibaba.excel.converters.Converter;
-import com.alibaba.excel.support.ExcelTypeEnum;
-import com.alibaba.excel.write.handler.WriteHandler;
+import org.apache.fesod.sheet.converters.Converter;
+import org.apache.fesod.sheet.support.ExcelTypeEnum;
+import org.apache.fesod.sheet.write.handler.WriteHandler;
 import cn.poria.common.excel.head.HeadGenerator;
 
 import java.lang.annotation.*;
 
 /**
  * `@ResponseExcel 注解`
+ * 标在 Controller 的导出方法上，可配置文件名、格式、工作表、模板和写入选项。
  *
  */
 @Documented

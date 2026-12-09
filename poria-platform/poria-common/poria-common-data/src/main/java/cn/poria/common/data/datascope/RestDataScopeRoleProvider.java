@@ -13,7 +13,11 @@ import org.springframework.web.client.RestTemplate;
 import java.util.List;
 import java.util.Set;
 
-/** 透传用户认证，只读取该用户的角色，不使用匿名或内部标记绕过认证。 */
+/**
+ * 通过 HTTP 查询 UPMS 提供的当前用户角色数据权限配置。
+ *
+ * 透传用户认证，只读取该用户的角色，不使用匿名或内部标记绕过认证。
+ */
 @RequiredArgsConstructor
 public class RestDataScopeRoleProvider implements DataScopeRoleProvider {
     private final RestTemplate restTemplate;

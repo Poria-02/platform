@@ -8,6 +8,8 @@ import java.io.Serializable;
 import java.util.List;
 
 /**
+ * 承载分级字典项的值、显示名称、父级与子节点等信息。
+ *
  * 版权所有 泰山信息技术有限公司
  *
  * @Author: yuhaitao

@@ -5,6 +5,8 @@ import cn.poria.common.excel.head.HeadGenerator;
 import java.lang.annotation.*;
 
 /**
+ * 声明导出工作簿中单个 Sheet 的序号、名称、字段筛选选项和表头生成器。
+ *
  * @author Yakir
  * @Topic Sheet
  * @Description

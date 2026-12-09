@@ -1,7 +1,7 @@
 package cn.poria.common.core.sensitive;
 
 /**
- * 敏感信息枚举类
+ * 定义姓名、证件号、手机号和自定义规则等字段脱敏类型。
  **/
 public enum SensitiveTypeEnum {
 

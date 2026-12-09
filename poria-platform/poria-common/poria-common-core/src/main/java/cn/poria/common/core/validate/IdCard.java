@@ -6,6 +6,9 @@ import jakarta.validation.Payload;
 import java.lang.annotation.*;
 
 
+/**
+ * 声明身份证号校验约束，包括空值是否允许及是否启用号码校验。
+ */
 @Documented
 @Target({ElementType.PARAMETER, ElementType.FIELD})
 @Retention(RetentionPolicy.RUNTIME)

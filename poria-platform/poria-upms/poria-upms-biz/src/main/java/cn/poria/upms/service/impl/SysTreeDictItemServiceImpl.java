@@ -40,9 +40,13 @@ public class SysTreeDictItemServiceImpl extends ServiceImpl<SysTreeDictItemMappe
         Optional<SysTreeDict> optional = this.treeDictService.findByCode(dictCode);
         Assert.isTrue(optional.isPresent(), "字典不存在{}", dictCode);
         String dictId = optional.get().getId();
-        SysTreeDictItem sysTreeDictItem = this.getOne(new LambdaQueryWrapper<SysTreeDictItem>().eq(SysTreeDictItem::getDictId, dictId).eq(SysTreeDictItem::getValue, value));
+        SysTreeDictItem sysTreeDictItem = this.getOne(new LambdaQueryWrapper<SysTreeDictItem>()
+                .eq(SysTreeDictItem::getDictId, dictId)
+                .eq(SysTreeDictItem::getValue, value));
         Assert.notNull(sysTreeDictItem, "字典项不存在");
-        SysTreeDictItem parentItem = this.getOne(new LambdaQueryWrapper<SysTreeDictItem>().eq(SysTreeDictItem::getDictId, dictId).eq(SysTreeDictItem::getId, sysTreeDictItem.getPid()));
+        SysTreeDictItem parentItem = this.getOne(new LambdaQueryWrapper<SysTreeDictItem>()
+                .eq(SysTreeDictItem::getDictId, dictId)
+                .eq(SysTreeDictItem::getId, sysTreeDictItem.getPid()));
         Assert.notNull(parentItem, "上级字典科室不存在");
         return parentItem;
     }
@@ -82,7 +86,9 @@ public class SysTreeDictItemServiceImpl extends ServiceImpl<SysTreeDictItemMappe
         Optional<SysTreeDict> optional = this.treeDictService.findByCode(dictCode);
         Assert.isTrue(optional.isPresent(), "字典不存在{}", dictCode);
         String dictId = optional.get().getId();
-        SysTreeDictItem sysTreeDictItem = this.getOne(new LambdaQueryWrapper<SysTreeDictItem>().eq(SysTreeDictItem::getDictId, dictId).eq(SysTreeDictItem::getValue, value));
+        SysTreeDictItem sysTreeDictItem = this.getOne(new LambdaQueryWrapper<SysTreeDictItem>()
+                .eq(SysTreeDictItem::getDictId, dictId)
+                .eq(SysTreeDictItem::getValue, value));
         Assert.notNull(sysTreeDictItem, "字典项不存在");
         return sysTreeDictItem;
     }
@@ -95,7 +101,8 @@ public class SysTreeDictItemServiceImpl extends ServiceImpl<SysTreeDictItemMappe
         List<String> ids = dict.stream().map(SysTreeDict::getId).toList();
         List<SysTreeDictItem> dictItem = ids.isEmpty() ? List.of() : this.list(
                 new LambdaQueryWrapper<SysTreeDictItem>().in(SysTreeDictItem::getDictId, ids)
-                        .eq(SysTreeDictItem::getIsDelete, 0).orderByAsc(SysTreeDictItem::getSort, SysTreeDictItem::getId));
+                        .eq(SysTreeDictItem::getIsDelete, 0)
+                        .orderByAsc(SysTreeDictItem::getSort, SysTreeDictItem::getId));
         this.getFile(dict, dictItem, response);
     }
 

@@ -22,8 +22,8 @@ public class BaseFileServiceImpl extends ServiceImpl<BaseFileDao, BaseFile> impl
         BaseFile baseFile = new BaseFile();
         baseFile.setBucketName(bucketName);
         baseFile.setFileName(fileName);
-        baseFile.setOriginal(file == null? "" : file.getOriginalFilename());
-        baseFile.setFileSize(file == null? 0 : file.getSize());
+        baseFile.setOriginal(file == null ? "" : file.getOriginalFilename());
+        baseFile.setFileSize(file == null ? 0 : file.getSize());
         baseFile.setType(type);
         this.save(baseFile);
         return baseFile;

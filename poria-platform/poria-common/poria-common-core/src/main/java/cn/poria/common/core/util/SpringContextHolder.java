@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Service;
 
 /**
- * Spring 工具类
+ * 持有 Spring 应用上下文，提供静态获取 Bean 和发布应用事件的方法。
  */
 @Slf4j
 @Service

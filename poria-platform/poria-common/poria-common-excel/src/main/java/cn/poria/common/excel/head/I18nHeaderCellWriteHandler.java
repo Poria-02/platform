@@ -1,9 +1,9 @@
 package cn.poria.common.excel.head;
 
-import com.alibaba.excel.metadata.Head;
-import com.alibaba.excel.write.handler.CellWriteHandler;
-import com.alibaba.excel.write.metadata.holder.WriteSheetHolder;
-import com.alibaba.excel.write.metadata.holder.WriteTableHolder;
+import org.apache.fesod.sheet.metadata.Head;
+import org.apache.fesod.sheet.write.handler.CellWriteHandler;
+import org.apache.fesod.sheet.write.metadata.holder.WriteSheetHolder;
+import org.apache.fesod.sheet.write.metadata.holder.WriteTableHolder;
 import lombok.RequiredArgsConstructor;
 import org.apache.commons.collections4.CollectionUtils;
 import org.apache.poi.ss.usermodel.Row;
@@ -16,6 +16,7 @@ import java.util.stream.Collectors;
 
 /**
  * 对表头进行国际化处理
+ * 在创建表头单元格前，用当前语言的消息替换表头中的占位符。
  *
  * @author hccake
  */

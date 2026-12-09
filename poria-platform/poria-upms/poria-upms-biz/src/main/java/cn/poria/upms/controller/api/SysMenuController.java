@@ -31,7 +31,8 @@ public class SysMenuController {
     @Operation(summary = "返回当前用户的树形菜单集合", description = "返回当前用户的树形菜单集合 (sys_menu_get)")
     public R getUserMenu(String type, Long parentId, String platform) {
         Set<MenuVO> all = new HashSet<>();
-        SecurityUtils.getRoles().forEach((roleId) -> all.addAll(this.sysMenuService.findMenuByRoleId(roleId, platform)));
+        SecurityUtils.getRoles().forEach((roleId) ->
+                all.addAll(this.sysMenuService.findMenuByRoleId(roleId, platform)));
         return R.ok(this.sysMenuService.filterMenu(all, type, parentId));
     }
 
@@ -46,7 +47,9 @@ public class SysMenuController {
     @Operation(summary = "返回角色的菜单集合", description = "返回角色的菜单集合")
     @PreAuthorize("@pms.hasPermission('sys_menu_role_tree')")
     public R getRoleTree(@PathVariable Long roleId) {
-        return R.ok(this.sysMenuService.findMenuByRoleId(roleId, null).stream().map(MenuVO::getMenuId).collect(Collectors.toList()));
+        return R.ok(this.sysMenuService.findMenuByRoleId(roleId, null).stream()
+                .map(MenuVO::getMenuId)
+                .collect(Collectors.toList()));
     }
 
     @GetMapping({"/{id}"})

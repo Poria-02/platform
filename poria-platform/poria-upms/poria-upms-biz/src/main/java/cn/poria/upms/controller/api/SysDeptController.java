@@ -67,13 +67,15 @@ public class SysDeptController {
     @Operation(summary = "查询下级部门关系", description = "查询下级部门关系(sys_dept_descendants)")
     @PreAuthorize("@pms.hasPermission('sys_dept_descendants')")
     public R getDescendantList(@PathVariable Long deptId) {
-        return R.ok(this.relationService.list(Wrappers.<SysDeptRelation>lambdaQuery().eq(SysDeptRelation::getAncestor, deptId)));
+        return R.ok(this.relationService.list(Wrappers.<SysDeptRelation>lambdaQuery()
+                .eq(SysDeptRelation::getAncestor, deptId)));
     }
 
     @PostMapping({"/batch/getDescendantList"})
     @Operation(summary = "批量查询下级部门关系", description = "批量查询下级部门关系(sys_dept_descendants_batch)")
     @PreAuthorize("@pms.hasPermission('sys_dept_descendants_batch')")
     public R<List<SysDeptRelation>> getDescendantListBatch(@RequestParam("deptIds") List<Long> deptIds) {
-        return R.ok(this.relationService.list(Wrappers.<SysDeptRelation>lambdaQuery().in(SysDeptRelation::getAncestor, deptIds)));
+        return R.ok(this.relationService.list(Wrappers.<SysDeptRelation>lambdaQuery()
+                .in(SysDeptRelation::getAncestor, deptIds)));
     }
 }

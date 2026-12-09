@@ -10,13 +10,15 @@ import cn.poria.common.excel.head.HeadGenerator;
 import cn.poria.common.excel.head.HeadMeta;
 import cn.poria.common.excel.head.I18nHeaderCellWriteHandler;
 import cn.poria.common.excel.kit.ExcelException;
-import com.alibaba.excel.EasyExcel;
-import com.alibaba.excel.ExcelWriter;
-import com.alibaba.excel.converters.Converter;
-import com.alibaba.excel.write.builder.ExcelWriterBuilder;
-import com.alibaba.excel.write.builder.ExcelWriterSheetBuilder;
-import com.alibaba.excel.write.handler.WriteHandler;
-import com.alibaba.excel.write.metadata.WriteSheet;
+import org.apache.fesod.sheet.FesodSheet;
+import org.apache.fesod.sheet.ExcelWriter;
+import org.apache.fesod.sheet.converters.Converter;
+import org.apache.fesod.sheet.converters.ConverterKeyBuild;
+import org.apache.fesod.sheet.write.builder.ExcelWriterBuilder;
+import org.apache.fesod.sheet.write.builder.ExcelWriterSheetBuilder;
+import org.apache.fesod.sheet.write.handler.WriteHandler;
+import org.apache.fesod.sheet.write.metadata.WriteSheet;
+import org.apache.fesod.sheet.write.metadata.holder.WriteWorkbookHolder;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -33,6 +35,7 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.MediaTypeFactory;
 import org.springframework.util.Assert;
+import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
@@ -50,6 +53,8 @@ import java.util.Objects;
 import java.util.UUID;
 
 /**
+ * 处理单表和多表共用的下载响应、模板加载、转换器注册和表头构建。
+ *
  * @author L.cm
  * @date 2020/3/31
  */
@@ -79,6 +84,11 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
     @Override
     @SneakyThrows(ExcelException.class)
     public void export(Object o, HttpServletResponse response, ResponseExcel responseExcel) {
+        prepareResponse(response, responseExcel);
+        write(o, response, responseExcel);
+    }
+
+    protected void prepareResponse(HttpServletResponse response, ResponseExcel responseExcel) {
         check(responseExcel);
         RequestAttributes requestAttributes = RequestContextHolder.getRequestAttributes();
         String name = (String) Objects.requireNonNull(requestAttributes)
@@ -94,7 +104,19 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
         response.setContentType(contentType);
         response.setCharacterEncoding("utf-8");
         response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment;filename*=utf-8''" + fileName);
-        write(o, response, responseExcel);
+    }
+
+    protected void writeSheet(ExcelWriter excelWriter, Sheet sheetConfig, List<?> rows, Class<?> emptyRowType,
+                              ResponseExcel responseExcel) {
+        Class<?> dataClass = CollectionUtils.isEmpty(rows) ? emptyRowType : rows.getFirst().getClass();
+        WriteSheet writeSheet = dataClass == null
+                ? FesodSheet.writerSheet(sheetConfig.sheetName()).build()
+                : sheet(sheetConfig, dataClass, responseExcel.template(), responseExcel.headGenerator());
+        if (responseExcel.fill()) {
+            excelWriter.fill(rows, writeSheet);
+        } else {
+            excelWriter.write(rows, writeSheet);
+        }
     }
 
     /**
@@ -106,7 +128,7 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
      */
     @SneakyThrows(IOException.class)
     public ExcelWriter getExcelWriter(HttpServletResponse response, ResponseExcel responseExcel) {
-        ExcelWriterBuilder writerBuilder = EasyExcel.write(response.getOutputStream())
+        ExcelWriterBuilder writerBuilder = FesodSheet.write(response.getOutputStream())
                 .registerConverter(LocalTimeStringConverter.INSTANCE)
                 .registerConverter(LocalDateStringConverter.INSTANCE)
                 .registerConverter(LocalDateTimeStringConverter.INSTANCE)
@@ -154,7 +176,17 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
 
         writerBuilder = excelWriterBuilderEnhance.enhanceExcel(writerBuilder, response, responseExcel, templatePath);
 
-        return writerBuilder.build();
+        ExcelWriter excelWriter = writerBuilder.build();
+        WriteWorkbookHolder writeWorkbookHolder = excelWriter.writeContext().writeWorkbookHolder();
+        List<Converter<?>> customConverters = writeWorkbookHolder.getCustomConverterList();
+        if (customConverters != null) {
+            // XLS 和 XLSX 写出时按 Java 类型匹配转换器，补齐自定义转换器的注册键。
+            for (Converter<?> converter : customConverters) {
+                ConverterKeyBuild.ConverterKey converterKey = ConverterKeyBuild.buildKey(converter.supportJavaTypeKey());
+                writeWorkbookHolder.converterMap().put(converterKey, converter);
+            }
+        }
+        return excelWriter;
     }
 
     /**
@@ -183,8 +215,8 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
         String sheetName = sheet.sheetName();
 
         // 是否模板写入
-        ExcelWriterSheetBuilder writerSheetBuilder = StringUtils.hasText(template) ? EasyExcel.writerSheet(sheetNo)
-                : EasyExcel.writerSheet(sheetNo, sheetName);
+        ExcelWriterSheetBuilder writerSheetBuilder = StringUtils.hasText(template) ? FesodSheet.writerSheet(sheetNo)
+                : FesodSheet.writerSheet(sheetNo, sheetName);
 
         // 头信息增强 1. 优先使用 sheet 指定的头信息增强 2. 其次使用 @ResponseExcel 中定义的全局头信息增强
         Class<? extends HeadGenerator> headGenerateClass = null;
@@ -202,7 +234,7 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
                 writerSheetBuilder.excludeColumnFieldNames(Arrays.asList(sheet.excludes()));
             }
             if (sheet.includes().length > 0) {
-                writerSheetBuilder.excludeColumnFieldNames(Arrays.asList(sheet.includes()));
+                writerSheetBuilder.includeColumnFieldNames(Arrays.asList(sheet.includes()));
             }
         }
 

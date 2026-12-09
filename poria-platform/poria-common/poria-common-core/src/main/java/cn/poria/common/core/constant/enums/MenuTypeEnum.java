@@ -4,7 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * 菜单类型
+ * 定义左侧菜单、顶部菜单和按钮的类型编码。
  */
 @Getter
 @AllArgsConstructor

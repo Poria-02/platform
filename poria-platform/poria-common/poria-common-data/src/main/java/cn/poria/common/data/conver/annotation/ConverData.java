@@ -3,6 +3,9 @@ package cn.poria.common.data.conver.annotation;
 
 import java.lang.annotation.*;
 
+/**
+ * 声明单条结果字段转换规则，包括取值键、数据来源和目标字段。
+ */
 @Target({ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented

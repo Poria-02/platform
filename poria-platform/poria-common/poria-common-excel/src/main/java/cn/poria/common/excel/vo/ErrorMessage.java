@@ -9,6 +9,7 @@ import java.util.Set;
 
 /**
  * 校验错误信息
+ * 保存发生校验错误的 Excel 行号和该行的错误消息集合。
  * @date 2021/8/4
  */
 @Data

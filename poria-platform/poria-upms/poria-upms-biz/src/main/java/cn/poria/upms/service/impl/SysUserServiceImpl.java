@@ -23,23 +23,14 @@ import cn.poria.upms.api.dto.AdminSendCodeDTO;
 import cn.poria.upms.api.dto.UserDTO;
 import cn.poria.upms.api.dto.UserInfo;
 import cn.poria.upms.api.dto.UserPwdUpdateDTO;
-import cn.poria.upms.api.entity.SysDept;
-import cn.poria.upms.api.entity.SysDeptRelation;
-import cn.poria.upms.api.entity.SysRole;
-import cn.poria.upms.api.entity.SysUser;
-import cn.poria.upms.api.entity.SysUserRole;
+import cn.poria.upms.api.entity.*;
 import cn.poria.upms.api.util.ParamResolver;
 import cn.poria.upms.api.vo.response.menu.MenuVO;
-import cn.poria.upms.api.vo.response.user.UserVO;
 import cn.poria.upms.api.vo.response.user.UserProfileVO;
+import cn.poria.upms.api.vo.response.user.UserVO;
 import cn.poria.upms.config.AuthConfigProperties;
 import cn.poria.upms.mapper.SysUserMapper;
-import cn.poria.upms.service.SysDeptRelationService;
-import cn.poria.upms.service.SysDeptService;
-import cn.poria.upms.service.SysMenuService;
-import cn.poria.upms.service.SysRoleService;
-import cn.poria.upms.service.SysUserRoleService;
-import cn.poria.upms.service.SysUserService;
+import cn.poria.upms.service.*;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -56,6 +47,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import javax.crypto.spec.IvParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
 import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.HashSet;
@@ -64,8 +57,6 @@ import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
-import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
 
 @Service
 @Slf4j
@@ -93,7 +84,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     @Transactional(rollbackFor = {Exception.class})
     public Boolean saveUser(UserDTO userDto) {
         if (StrUtil.isNotBlank(userDto.getPassword())) {
-            AES aes = new AES(Mode.CFB, Padding.NoPadding, new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"), new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
+            AES aes = new AES(
+                    Mode.CFB, Padding.NoPadding,
+                    new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"),
+                    new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
             userDto.setPassword(aes.decryptStr(userDto.getPassword()));
         }
 
@@ -130,11 +124,16 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     public UserInfo findUserInfo(SysUser sysUser, String userType) {
         UserInfo userInfo = new UserInfo();
         userInfo.setSysUser(sysUser);
-        List<Long> roleIds = this.sysRoleService.findRolesByUserId(sysUser.getUserId()).stream().map(SysRole::getRoleId).collect(Collectors.toList());
+        List<Long> roleIds = this.sysRoleService.findRolesByUserId(sysUser.getUserId()).stream()
+                .map(SysRole::getRoleId)
+                .collect(Collectors.toList());
         userInfo.setRoles(ArrayUtil.toArray(roleIds, Long.class));
         Set<String> permissions = new HashSet<>();
         roleIds.forEach((roleId) -> {
-            List<String> permissionList = this.sysMenuService.findMenuByRoleId(roleId, userType).stream().map(MenuVO::getPermission).filter(StrUtil::isNotEmpty).toList();
+            List<String> permissionList = this.sysMenuService.findMenuByRoleId(roleId, userType).stream()
+                    .map(MenuVO::getPermission)
+                    .filter(StrUtil::isNotEmpty)
+                    .toList();
             permissions.addAll(permissionList);
         });
         userInfo.setPermissions(ArrayUtil.toArray(permissions, String.class));
@@ -183,7 +182,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     @CacheEvict(value = {"user_details"}, key = "#userDto.username")
     public R<Boolean> updateUserInfo(UserDTO userDto) {
-        AES aes = new AES(Mode.CFB, Padding.NoPadding, new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"), new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
+        AES aes = new AES(
+                Mode.CFB, Padding.NoPadding,
+                new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"),
+                new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
         if (StrUtil.isNotBlank(userDto.getPassword())) {
             userDto.setPassword(aes.decryptStr(userDto.getPassword()));
         }
@@ -192,9 +194,13 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             userDto.setNewpassword1(aes.decryptStr(userDto.getNewpassword1()));
         }
 
-        if (StrUtil.isNotEmpty(userDto.getNewpassword1()) && StrUtil.equals(userDto.getPassword(), userDto.getNewpassword1())) {
+        if (StrUtil.isNotEmpty(userDto.getNewpassword1())
+                && StrUtil.equals(userDto.getPassword(), userDto.getNewpassword1())) {
             return R.failed("新密码与原密码相同，修改失败");
-        } else if (StrUtil.isNotBlank(userDto.getNewpassword1()) && !Pattern.matches("^(?![A-Za-z0-9]+$)(?![a-z0-9\\W]+$)(?![A-Za-z\\W]+$)(?![A-Z0-9\\W]+$)[a-zA-Z0-9\\W]{8,20}$", userDto.getNewpassword1())) {
+        } else if (StrUtil.isNotBlank(userDto.getNewpassword1())
+                && !Pattern.matches(
+                "^(?![A-Za-z0-9]+$)(?![a-z0-9\\W]+$)(?![A-Za-z\\W]+$)(?![A-Z0-9\\W]+$)[a-zA-Z0-9\\W]{8,20}$",
+                userDto.getNewpassword1())) {
             throw new ServiceException("密码必须包含大小写字母、数字、特殊符号，且至少8位");
         } else {
             UserVO userVO = this.baseMapper.getUserVoByUsername(userDto.getUsername());
@@ -237,7 +243,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     @CacheEvict(value = {"user_details"}, key = "#userDto.username")
     public R<Boolean> updateUserPwd(UserPwdUpdateDTO userDto) {
-        AES aes = new AES(Mode.CFB, Padding.NoPadding, new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"), new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
+        AES aes = new AES(
+                Mode.CFB, Padding.NoPadding,
+                new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"),
+                new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
         userDto.setUsername(aes.decryptStr(userDto.getUsername()));
         userDto.setPassword(aes.decryptStr(userDto.getPassword()));
         userDto.setNewpassword1(aes.decryptStr(userDto.getNewpassword1()));
@@ -249,11 +258,16 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 return R.failed("原密码错误，修改失败");
             } else if (ENCODER.matches(userDto.getNewpassword1(), existUser.getPassword())) {
                 return R.failed("新密码不能与原密码相同");
-            } else if (!Pattern.matches("^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9\\s])\\S{8,20}$", userDto.getNewpassword1())) {
+            } else if (!Pattern.matches(
+                    "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9\\s])\\S{8,20}$",
+                    userDto.getNewpassword1())) {
                 return R.failed("密码必须包含大小写字母、数字和特殊符号，长度为8–20位");
             } else {
                 this.weakPwdCheck(userDto.getNewpassword1());
-                return R.ok(this.update(new LambdaUpdateWrapper<SysUser>().set(SysUser::getPassword, ENCODER.encode(userDto.getNewpassword1())).set(SysUser::getLastPwdUpdateTime, new Date()).eq(SysUser::getUserId, existUser.getUserId())));
+                return R.ok(this.update(new LambdaUpdateWrapper<SysUser>()
+                        .set(SysUser::getPassword, ENCODER.encode(userDto.getNewpassword1()))
+                        .set(SysUser::getLastPwdUpdateTime, new Date())
+                        .eq(SysUser::getUserId, existUser.getUserId())));
             }
         } else {
             return R.failed("参数错误");
@@ -272,9 +286,14 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         BeanUtils.copyProperties(userDto, sysUser);
         sysUser.setUpdateTime(LocalDateTime.now());
         if (StrUtil.isNotBlank(userDto.getPassword())) {
-            AES aes = new AES(Mode.CFB, Padding.NoPadding, new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"), new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
+            AES aes = new AES(
+                    Mode.CFB, Padding.NoPadding,
+                    new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"),
+                    new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
             userDto.setPassword(aes.decryptStr(userDto.getPassword()));
-            if (!Pattern.matches("^(?![A-Za-z0-9]+$)(?![a-z0-9\\W]+$)(?![A-Za-z\\W]+$)(?![A-Z0-9\\W]+$)[a-zA-Z0-9\\W]{8,20}$", userDto.getPassword())) {
+            if (!Pattern.matches(
+                    "^(?![A-Za-z0-9]+$)(?![a-z0-9\\W]+$)(?![A-Za-z\\W]+$)(?![A-Z0-9\\W]+$)[a-zA-Z0-9\\W]{8,20}$",
+                    userDto.getPassword())) {
                 throw new ServiceException("密码必须包含大小写字母、数字、特殊符号，且至少8位");
             }
 
@@ -285,7 +304,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         }
 
         this.updateById(sysUser);
-        this.sysUserRoleService.remove(Wrappers.<SysUserRole>lambdaUpdate().eq(SysUserRole::getUserId, userDto.getUserId()));
+        this.sysUserRoleService.remove(Wrappers.<SysUserRole>lambdaUpdate()
+                .eq(SysUserRole::getUserId, userDto.getUserId()));
         userDto.getRole().forEach((roleId) -> {
             SysUserRole userRole = new SysUserRole();
             userRole.setUserId(sysUser.getUserId());
@@ -308,7 +328,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     private List<Long> getChildDepts() {
         Long deptId = SecurityUtils.getUser().getOrgId();
-        return this.sysDeptRelationService.list(Wrappers.<SysDeptRelation>lambdaQuery().eq(SysDeptRelation::getAncestor, deptId)).stream().map(SysDeptRelation::getDescendant).collect(Collectors.toList());
+        return this.sysDeptRelationService.list(Wrappers.<SysDeptRelation>lambdaQuery()
+                        .eq(SysDeptRelation::getAncestor, deptId)).stream()
+                .map(SysDeptRelation::getDescendant)
+                .collect(Collectors.toList());
     }
 
     private void weakPwdCheck(String pwd) {
@@ -350,7 +373,15 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 } else {
                     String code = RandomUtil.randomNumbers(Integer.parseInt("4"));
                     log.debug("手机号生成验证码成功:{},{}, {}", model.getMobile(), code, model.getType());
-                    String body = HttpUtil.createPost("http://poria-message:8001/inner/sms/send").body(JSONUtil.createObj().set("key", "VERIFY_CODE").set("phones", model.getMobile()).set("param", MapUtil.builder("code", code).build()).toString()).header("from", "Y").execute().body();
+                    String body = HttpUtil.createPost("http://poria-message:8001/inner/sms/send")
+                            .body(JSONUtil.createObj()
+                                    .set("key", "VERIFY_CODE")
+                                    .set("phones", model.getMobile())
+                                    .set("param", MapUtil.builder("code", code).build())
+                                    .toString())
+                            .header("from", "Y")
+                            .execute()
+                            .body();
                     log.info("发送短信，手机号： {},验证码： {}, 响应结果：{}", model.getMobile(), code, body);
                     JSONObject bodyJson = JSONUtil.parseObj(body);
                     if (bodyJson.getInt("code") != 0) {
@@ -381,7 +412,15 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         }
     }
 
-    public SysUserServiceImpl(final AuthConfigProperties authConfigProperties, final SysMenuService sysMenuService, final SysRoleService sysRoleService, final SysDeptService sysDeptService, final SysUserRoleService sysUserRoleService, final SysDeptRelationService sysDeptRelationService, final StringRedisTemplate redisTemplate, final List<String> writeMobiles) {
+    public SysUserServiceImpl(
+            final AuthConfigProperties authConfigProperties,
+            final SysMenuService sysMenuService,
+            final SysRoleService sysRoleService,
+            final SysDeptService sysDeptService,
+            final SysUserRoleService sysUserRoleService,
+            final SysDeptRelationService sysDeptRelationService,
+            final StringRedisTemplate redisTemplate,
+            final List<String> writeMobiles) {
         this.authConfigProperties = authConfigProperties;
         this.sysMenuService = sysMenuService;
         this.sysRoleService = sysRoleService;

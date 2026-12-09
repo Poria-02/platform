@@ -7,6 +7,8 @@ import cn.hutool.system.SystemUtil;
 import java.net.Inet4Address;
 
 /**
+ * 使用 Snowflake 算法生成字符串形式的 ID。
+ *
  * @author zhangchunlei
  * @date 2022年12月06日 5:16 下午
  */

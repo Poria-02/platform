@@ -1,20 +1,110 @@
 <template>
-  <el-dialog v-model="editor.open" class="business-dialog" :title="editor.editing ? '编辑模板' : '新增模板'" width="min(760px, calc(100vw - 32px))" append-to-body :show-close="!editor.saving" :close-on-click-modal="!editor.saving" :close-on-press-escape="!editor.saving">
-    <el-form ref="formRef" :model="editor.form" :rules="formRules" :validate-on-rule-change="false" :disabled="editor.saving" scroll-to-error :scroll-into-view-options="{ block: 'center', inline: 'nearest' }" label-position="top" class="editor-form">
-      <el-form-item label="模板标题" prop="title"><el-input v-model="editor.form.title" placeholder="请输入模板标题" @update:model-value="clearFieldError('title')" /></el-form-item>
-      <el-form-item label="模板 Key" prop="templateKey"><el-input v-model="editor.form.templateKey" placeholder="请输入唯一的模板 Key" @update:model-value="clearFieldError('templateKey')" /></el-form-item>
-      <el-form-item label="模板类型" prop="type"><el-select v-model="editor.form.type" style="width:100%" @change="clearFieldError('content')"><el-option v-for="option in templateTypes" :key="option.value" :label="option.label" :value="option.value" /></el-select></el-form-item>
-      <el-form-item label="状态" prop="status"><el-select v-model="editor.form.status" style="width:100%"><el-option v-for="option in templateStatuses" :key="option.value" :label="option.label" :value="option.value" /></el-select></el-form-item>
-      <el-form-item label="模板分类" prop="category"><el-input v-model="editor.form.category" placeholder="请输入模板分类（可选）" /></el-form-item>
-      <el-form-item v-if="editor.form.type === '1'" label="短信平台" prop="platform"><el-select v-model="editor.form.platform" filterable allow-create default-first-option style="width:100%" placeholder="请选择短信平台"><el-option v-for="option in smsPlatforms" :key="option.value" :label="option.label" :value="option.value" /></el-select></el-form-item>
+  <el-dialog
+    v-model="editor.open"
+    class="business-dialog"
+    :title="editor.editing ? '编辑模板' : '新增模板'"
+    width="min(760px, calc(100vw - 32px))"
+    append-to-body
+    :show-close="!editor.saving"
+    :close-on-click-modal="!editor.saving"
+    :close-on-press-escape="!editor.saving"
+  >
+    <el-form
+      ref="formRef"
+      :model="editor.form"
+      :rules="formRules"
+      :validate-on-rule-change="false"
+      :disabled="editor.saving"
+      scroll-to-error
+      :scroll-into-view-options="{ block: 'center', inline: 'nearest' }"
+      label-position="top"
+      class="editor-form"
+    >
+      <el-form-item label="模板标题" prop="title">
+        <el-input
+          v-model="editor.form.title"
+          placeholder="请输入模板标题"
+          @update:model-value="clearFieldError('title')"
+        />
+      </el-form-item>
+      <el-form-item label="模板 Key" prop="templateKey">
+        <el-input
+          v-model="editor.form.templateKey"
+          placeholder="请输入唯一的模板 Key"
+          @update:model-value="clearFieldError('templateKey')"
+        />
+      </el-form-item>
+      <el-form-item label="模板类型" prop="type">
+        <el-select v-model="editor.form.type" style="width:100%" @change="clearFieldError('content')">
+          <el-option
+            v-for="option in templateTypes"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="状态" prop="status">
+        <el-select v-model="editor.form.status" style="width:100%">
+          <el-option
+            v-for="option in templateStatuses"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
+        </el-select>
+      </el-form-item>
+      <el-form-item label="模板分类" prop="category">
+        <el-input v-model="editor.form.category" placeholder="请输入模板分类（可选）" />
+      </el-form-item>
+      <el-form-item v-if="editor.form.type === '1'" label="短信平台" prop="platform">
+        <el-select
+          v-model="editor.form.platform"
+          filterable
+          allow-create
+          default-first-option
+          style="width:100%"
+          placeholder="请选择短信平台"
+        >
+          <el-option
+            v-for="option in smsPlatforms"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
+        </el-select>
+      </el-form-item>
       <el-form-item label="模板内容" prop="content" class="form-field--wide">
-        <el-input v-model="editor.form.content" type="textarea" :rows="8" placeholder="请输入模板内容" @update:model-value="clearFieldError('content')" />
+        <el-input
+          v-model="editor.form.content"
+          type="textarea"
+          :rows="8"
+          placeholder="请输入模板内容"
+          @update:model-value="clearFieldError('content')"
+        />
         <p class="template-hint">{{ contentHint }}</p>
       </el-form-item>
-      <el-form-item :label="editor.form.type === '4' ? '小程序跳转页面' : '消息跳转 URL'" prop="url" class="form-field--wide"><el-input v-model="editor.form.url" :placeholder="editor.form.type === '4' ? '例如 pages/order/detail?id=${orderId}（可选）' : '请输入消息跳转 URL（可选）'" /></el-form-item>
-      <el-form-item label="参数映射配置" prop="paramMapping" class="form-field--wide"><el-input v-model="editor.form.paramMapping" type="textarea" :rows="3" placeholder="请输入参数映射配置（可选）" /></el-form-item>
+      <el-form-item
+        :label="editor.form.type === '4' ? '小程序跳转页面' : '消息跳转 URL'"
+        prop="url"
+        class="form-field--wide"
+      >
+        <el-input v-model="editor.form.url" :placeholder="editor.form.type === '4' ? '例如 pages/order/detail?id=${orderId}（可选）' : '请输入消息跳转 URL（可选）'" />
+      </el-form-item>
+      <el-form-item label="参数映射配置" prop="paramMapping" class="form-field--wide">
+        <el-input v-model="editor.form.paramMapping" type="textarea" :rows="3" placeholder="请输入参数映射配置（可选）" />
+      </el-form-item>
     </el-form>
-    <template #footer><el-button :disabled="editor.saving" @click="editor.open = false">取消</el-button><el-button :disabled="!(editor.editing ? canEdit : canCreate)" type="primary" v-stable-loading="editor.saving" :loading="editor.saving" @click="save">保存</el-button></template>
+    <template #footer>
+      <el-button :disabled="editor.saving" @click="editor.open = false">取消</el-button>
+      <el-button
+        :disabled="!(editor.editing ? canEdit : canCreate)"
+        type="primary"
+        v-stable-loading="editor.saving"
+        :loading="editor.saving"
+        @click="save"
+      >保存</el-button>
+    </template>
   </el-dialog>
 </template>
 

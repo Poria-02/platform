@@ -102,6 +102,7 @@ public class SysRoleController {
     @Operation(summary = "更新角色菜单", description = "更新角色菜单 (sys_role_perm)")
     public R saveRoleMenus(@RequestBody RoleMenuModel roleMenuModel) {
         SysRole sysRole = this.sysRoleService.getById(roleMenuModel.getRoleId());
-        return R.ok(this.sysRoleMenuService.saveRoleMenus(sysRole.getRoleCode(), roleMenuModel.getRoleId(), roleMenuModel.getMenuIds()));
+        return R.ok(this.sysRoleMenuService.saveRoleMenus(
+                sysRole.getRoleCode(), roleMenuModel.getRoleId(), roleMenuModel.getMenuIds()));
     }
 }

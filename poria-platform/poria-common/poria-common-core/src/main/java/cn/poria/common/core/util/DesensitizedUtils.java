@@ -3,7 +3,7 @@ package cn.poria.common.core.util;
 import cn.hutool.core.util.StrUtil;
 
 /**
- * 脱敏工具类
+ * 按姓名、证件号和手机号等规则生成带掩码的字符串。
  **/
 public class DesensitizedUtils {
 	/**

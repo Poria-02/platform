@@ -22,7 +22,10 @@ public class SysDeptRelationServiceImpl extends ServiceImpl<SysDeptRelationMappe
 
     @Transactional(rollbackFor = {Exception.class})
     public void insertDeptRelation(SysDept sysDept) {
-        List<SysDeptRelation> relationList = this.sysDeptRelationMapper.selectList(Wrappers.<SysDeptRelation>lambdaQuery().eq(SysDeptRelation::getDescendant, sysDept.getParentId())).stream().peek((relation) -> relation.setDescendant(sysDept.getDeptId())).collect(Collectors.toList());
+        List<SysDeptRelation> relationList = this.sysDeptRelationMapper.selectList(Wrappers.<SysDeptRelation>lambdaQuery()
+                        .eq(SysDeptRelation::getDescendant, sysDept.getParentId())).stream()
+                .peek((relation) -> relation.setDescendant(sysDept.getDeptId()))
+                .collect(Collectors.toList());
         if (CollUtil.isNotEmpty(relationList)) {
             this.saveBatch(relationList);
         }

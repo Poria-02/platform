@@ -8,7 +8,7 @@ import org.apache.ibatis.session.Configuration;
 import java.util.List;
 
 /**
- * 支持自定义数据权限方法注入
+ * 在 Mapper 中注册带数据权限的列表、分页和计数查询映射。
  *
  * @date 2020-06-17
  */

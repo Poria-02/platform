@@ -11,6 +11,9 @@ import org.springframework.context.annotation.Configuration;
 
 import java.io.IOException;
 
+/**
+ * 根据 Redis 连接配置创建 Redisson 客户端，供分布式锁等组件使用。
+ */
 @Setter
 @Configuration
 @ConfigurationProperties(prefix="spring.data.redis")

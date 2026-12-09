@@ -5,6 +5,7 @@ import cn.poria.common.excel.handler.SheetWriteHandler;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.MethodParameter;
+import org.springframework.core.ResolvableType;
 import org.springframework.util.Assert;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.support.HandlerMethodReturnValueHandler;
@@ -15,6 +16,7 @@ import java.util.List;
 
 /**
  * 处理@ResponseExcel 返回值
+ * 按返回值结构选择写出处理器，由处理器将 Excel 写入 HTTP 响应。
  *
  */
 @Slf4j
@@ -53,7 +55,24 @@ public class ResponseExcelReturnValueHandler implements HandlerMethodReturnValue
 		sheetWriteHandlerList.stream()
 			.filter(handler -> handler.support(o))
 			.findFirst()
-			.ifPresent(handler -> handler.export(o, response, responseExcel));
+			.ifPresentOrElse(handler -> handler.export(o, response, responseExcel),
+				() -> exportEmptyList(o, parameter, response, responseExcel));
+	}
+
+	private void exportEmptyList(Object o, MethodParameter parameter, HttpServletResponse response,
+			ResponseExcel responseExcel) {
+		if (!(o instanceof List<?> rows) || !rows.isEmpty()) {
+			return;
+		}
+		Class<?> rowType = ResolvableType.forMethodParameter(parameter).as(List.class).getGeneric(0).resolve();
+		if (rowType == null) {
+			return;
+		}
+		for (SheetWriteHandler handler : sheetWriteHandlerList) {
+			if (handler.exportEmpty(rowType, response, responseExcel)) {
+				return;
+			}
+		}
 	}
 
 }

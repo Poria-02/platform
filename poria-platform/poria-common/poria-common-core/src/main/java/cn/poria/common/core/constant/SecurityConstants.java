@@ -1,5 +1,8 @@
 package cn.poria.common.core.constant;
 
+/**
+ * 定义 OAuth2 授权、令牌、验证码和服务间认证使用的常量。
+ */
 public interface SecurityConstants {
 	/**
 	 * 刷新

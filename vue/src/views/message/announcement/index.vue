@@ -1,51 +1,225 @@
 <template>
   <div class="message-page">
     <header class="page-heading">
-      <div class="page-heading__copy"><div class="page-eyebrow">PORIA / 消息中心</div><h1>公示公告</h1><p>集中查看公告通知，及时了解重要事项。</p></div>
-      <div class="page-heading__actions"><el-button @click="load">刷新</el-button><el-button :disabled="!canManage" @click="toggleManagement">{{ managing ? '我的公告' : '公告管理' }}</el-button><el-button :disabled="!permissions.canCreate" type="primary" @click="edit()">新增公告</el-button></div>
+      <div class="page-heading__copy">
+        <div class="page-eyebrow">PORIA / 消息中心</div>
+        <h1>公示公告</h1>
+        <p>集中查看公告通知，及时了解重要事项。</p>
+      </div>
+      <div class="page-heading__actions">
+        <el-button @click="load">刷新</el-button>
+        <el-button :disabled="!canManage" @click="toggleManagement">{{ managing ? '我的公告' : '公告管理' }}</el-button>
+        <el-button :disabled="!permissions.canCreate" type="primary" @click="edit()">新增公告</el-button>
+      </div>
     </header>
-    <div v-if="error" class="resource-error" role="alert"><span>{{ error }}</span><el-button link @click="load">重试</el-button></div>
+    <div v-if="error" class="resource-error" role="alert">
+      <span>{{ error }}</span>
+      <el-button link @click="load">重试</el-button>
+    </div>
     <section class="message-layout message-layout--notice">
       <aside class="message-list-pane">
-        <div class="message-list-heading"><div><strong>{{ managing ? '公告记录' : '我的公告' }}</strong><small>共 {{ total }} 条</small></div><el-button v-if="!managing" link :disabled="busy || loading" @click="readAll">全部已读</el-button></div>
-        <div class="message-search"><el-input v-model="keyword" clearable :maxlength="managing ? 100 : 20" placeholder="搜索标题或内容" @keyup.enter="search" @clear="search" /><el-button @click="search">搜索</el-button></div>
-        <div v-if="managing" class="message-filters"><el-select v-model="noticeStatus" @change="search"><el-option label="已发布" :value="1" /><el-option :disabled="!permissions.canViewDrafts" label="草稿" :value="0" /><el-option :disabled="!permissions.canViewDrafts" label="已撤回" :value="2" /></el-select></div>
-        <div v-else class="message-filter-read"><el-checkbox v-model="onlyUnread" @change="search">只看未读</el-checkbox></div>
+        <div class="message-list-heading">
+          <div>
+            <strong>{{ managing ? '公告记录' : '我的公告' }}</strong>
+            <small>共 {{ total }} 条</small>
+          </div>
+          <el-button v-if="!managing" link :disabled="busy || loading" @click="readAll">全部已读</el-button>
+        </div>
+        <div class="message-search">
+          <el-input
+            v-model="keyword"
+            clearable
+            :maxlength="managing ? 100 : 20"
+            placeholder="搜索标题或内容"
+            @keyup.enter="search"
+            @clear="search"
+          />
+          <el-button @click="search">搜索</el-button>
+        </div>
+        <div v-if="managing" class="message-filters">
+          <el-select v-model="noticeStatus" @change="search">
+            <el-option label="已发布" :value="1" />
+            <el-option :disabled="!permissions.canViewDrafts" label="草稿" :value="0" />
+            <el-option :disabled="!permissions.canViewDrafts" label="已撤回" :value="2" />
+          </el-select>
+        </div>
+        <div v-else class="message-filter-read">
+          <el-checkbox v-model="onlyUnread" @change="search">只看未读</el-checkbox>
+        </div>
         <div v-loading="loading" class="message-list" :aria-busy="loading">
-          <button v-for="item in rows" :key="item.id" type="button" class="message-list-item" :class="{ selected: selected?.id === item.id, unread: !managing && item.status === 0 }" @click="selectMessage(item.id)">
-            <span class="message-item-icon"><MenuIcon name="bell" /></span>
-            <span class="message-item-copy"><span class="message-item-meta"><span>{{ managing ? (item.publisher || '系统公告') : '公示公告' }}</span><time>{{ date(item.publishTime || item.createTime, true) }}</time></span><strong>{{ item.title }}</strong><span class="message-preview">{{ item.content }}</span><span v-if="managing" class="message-state">{{ noticeState(item.status) }}</span></span>
+          <button
+            v-for="item in rows"
+            :key="item.id"
+            type="button"
+            class="message-list-item"
+            :class="{ selected: selected?.id === item.id, unread: !managing && item.status === 0 }"
+            @click="selectMessage(item.id)"
+          >
+            <span class="message-item-icon">
+              <MenuIcon name="bell" />
+            </span>
+            <span class="message-item-copy">
+              <span class="message-item-meta">
+                <span>{{ managing ? (item.publisher || '系统公告') : '公示公告' }}</span>
+                <time>{{ date(item.publishTime || item.createTime, true) }}</time>
+              </span>
+              <strong>{{ item.title }}</strong>
+              <span class="message-preview">{{ item.content }}</span>
+              <span v-if="managing" class="message-state">{{ noticeState(item.status) }}</span>
+            </span>
             <span v-if="!managing && item.status === 0" class="message-unread-dot" aria-label="未读" />
           </button>
-          <div v-if="!loading && !rows.length" class="message-empty"><MenuIcon name="bell" /><strong>暂无公告</strong><span>{{ !managing && onlyUnread ? '当前没有未读消息' : '新的消息会显示在这里' }}</span></div>
+          <div v-if="!loading && !rows.length" class="message-empty">
+            <MenuIcon name="bell" />
+            <strong>暂无公告</strong>
+            <span>{{ !managing && onlyUnread ? '当前没有未读消息' : '新的消息会显示在这里' }}</span>
+          </div>
         </div>
-        <div v-if="total > 0" class="message-pagination"><el-pagination small :current-page="current" :page-size="size" :total="total" layout="prev, pager, next" :disabled="loading" @update:current-page="changePage" /></div>
+        <div v-if="total > 0" class="message-pagination">
+          <el-pagination
+            small
+            :current-page="current"
+            :page-size="size"
+            :total="total"
+            layout="prev, pager, next"
+            :disabled="loading"
+            @update:current-page="changePage"
+          />
+        </div>
       </aside>
       <article v-loading="detailLoading" class="message-detail">
         <template v-if="selected">
-          <div class="message-detail-heading"><span class="message-detail-category">公示公告</span><h2>{{ selected.title }}</h2><div class="message-detail-meta"><span>{{ managing ? (selected.publisher || '系统公告') : '公告通知' }}</span><time>{{ date(selected.publishTime || selected.createTime) }}</time><el-tag v-if="managing" size="small">{{ noticeState(selected.status) }}</el-tag><el-tag v-else size="small" :type="selected.status === 0 ? 'warning' : 'info'">{{ selected.status === 0 ? '未读' : '已读' }}</el-tag></div></div>
+          <div class="message-detail-heading">
+            <span class="message-detail-category">公示公告</span>
+            <h2>{{ selected.title }}</h2>
+            <div class="message-detail-meta">
+              <span>{{ managing ? (selected.publisher || '系统公告') : '公告通知' }}</span>
+              <time>{{ date(selected.publishTime || selected.createTime) }}</time>
+              <el-tag v-if="managing" size="small">{{ noticeState(selected.status) }}</el-tag>
+              <el-tag v-else size="small" :type="selected.status === 0 ? 'warning' : 'info'">{{ selected.status === 0 ? '未读' : '已读' }}</el-tag>
+            </div>
+          </div>
           <div class="message-detail-actions">
-            <el-button v-if="!managing && selected.status === 0" size="small" :disabled="busy" @click="markRead">标记已读</el-button>
-            <template v-if="managing"><el-button size="small" :disabled="!permissions.canEdit || (busy)" @click="edit(selected)">编辑</el-button><el-button size="small" :disabled="!permissions.canSend || (busy)" type="primary" plain @click="sendNotice">{{ selected.status === 1 ? '再次发布' : '发布公告' }}</el-button><el-button v-if="selected.status === 1" size="small" :disabled="!permissions.canEdit || (busy)" @click="withdrawNotice">撤回公告</el-button><el-button size="small" :disabled="!permissions.canDelete || (busy)" type="danger" plain @click="removeSelected">删除</el-button></template>
+            <el-button
+              v-if="!managing && selected.status === 0"
+              size="small"
+              :disabled="busy"
+              @click="markRead"
+            >标记已读</el-button>
+            <template v-if="managing">
+              <el-button size="small" :disabled="!permissions.canEdit || (busy)" @click="edit(selected)">编辑</el-button>
+              <el-button
+                size="small"
+                :disabled="!permissions.canSend || (busy)"
+                type="primary"
+                plain
+                @click="sendNotice"
+              >{{ selected.status === 1 ? '再次发布' : '发布公告' }}</el-button>
+              <el-button
+                v-if="selected.status === 1"
+                size="small"
+                :disabled="!permissions.canEdit || (busy)"
+                @click="withdrawNotice"
+              >撤回公告</el-button>
+              <el-button
+                size="small"
+                :disabled="!permissions.canDelete || (busy)"
+                type="danger"
+                plain
+                @click="removeSelected"
+              >删除</el-button>
+            </template>
           </div>
           <div class="message-body">{{ selected.content }}</div>
         </template>
-        <div v-else class="message-detail-empty"><MenuIcon name="bell" /><strong>选择一条公告</strong><span>公告正文会显示在这里。</span></div>
+        <div v-else class="message-detail-empty">
+          <MenuIcon name="bell" />
+          <strong>选择一条公告</strong>
+          <span>公告正文会显示在这里。</span>
+        </div>
       </article>
     </section>
-    <el-dialog v-model="editorOpen" :title="`${editingId ? '编辑' : '新增'}公告`" width="min(680px, 94vw)" destroy-on-close :close-on-click-modal="false" :before-close="closeEditor">
-      <el-form ref="editorForm" :model="draft" :rules="rules" scroll-to-error :scroll-into-view-options="{ block: 'center', inline: 'nearest' }" label-position="top">
-        <el-form-item label="接收人" prop="userIds"><MessageRecipients v-model="draft.userIds" :disabled="!permissions.canSend || (saving)" @loading="recipientsLoading = $event" /><p class="message-editor-hint">保存草稿可不选接收人，发布时至少选择一人。</p></el-form-item>
-        <el-form-item label="标题" prop="title"><el-input v-model="draft.title" maxlength="200" show-word-limit /></el-form-item>
-        <el-form-item label="正文" prop="content"><el-input v-model="draft.content" type="textarea" :rows="12" maxlength="20000" show-word-limit /></el-form-item>
+    <el-dialog
+      v-model="editorOpen"
+      :title="`${editingId ? '编辑' : '新增'}公告`"
+      width="min(680px, 94vw)"
+      destroy-on-close
+      :close-on-click-modal="false"
+      :before-close="closeEditor"
+    >
+      <el-form
+        ref="editorForm"
+        :model="draft"
+        :rules="rules"
+        scroll-to-error
+        :scroll-into-view-options="{ block: 'center', inline: 'nearest' }"
+        label-position="top"
+      >
+        <el-form-item label="接收人" prop="userIds">
+          <MessageRecipients
+            v-model="draft.userIds"
+            :disabled="!permissions.canSend || (saving)"
+            @loading="recipientsLoading = $event"
+          />
+          <p class="message-editor-hint">保存草稿可不选接收人，发布时至少选择一人。</p>
+        </el-form-item>
+        <el-form-item label="标题" prop="title">
+          <el-input v-model="draft.title" maxlength="200" show-word-limit />
+        </el-form-item>
+        <el-form-item label="正文" prop="content">
+          <el-input v-model="draft.content" type="textarea" :rows="12" maxlength="20000" show-word-limit />
+        </el-form-item>
       </el-form>
       <p class="message-editor-hint">保存后可单独发布公告。每次发布生成新的通知，已发送通知保留原内容和阅读状态。</p>
-      <template #footer><el-button :disabled="saving || recipientsLoading" @click="editorOpen = false">取消</el-button><el-button :loading="saving" :disabled="!(editingId ? permissions.canEdit : permissions.canCreate) || (recipientsLoading)" @click="save(false)">保存草稿</el-button><el-button type="primary" :loading="saving" :disabled="!(editingId ? permissions.canEdit : permissions.canCreate) || (!permissions.canSend || (recipientsLoading))" @click="save(true)">保存并发布</el-button></template>
+      <template #footer>
+        <el-button :disabled="saving || recipientsLoading" @click="editorOpen = false">取消</el-button>
+        <el-button
+          :loading="saving"
+          :disabled="!(editingId ? permissions.canEdit : permissions.canCreate) || (recipientsLoading)"
+          @click="save(false)"
+        >保存草稿</el-button>
+        <el-button
+          type="primary"
+          :loading="saving"
+          :disabled="!(editingId ? permissions.canEdit : permissions.canCreate) || (!permissions.canSend || (recipientsLoading))"
+          @click="save(true)"
+        >保存并发布</el-button>
+      </template>
     </el-dialog>
-    <el-dialog v-model="sendDialog.open" title="发布公告" width="min(680px, 94vw)" destroy-on-close :close-on-click-modal="false" :before-close="closeSendDialog">
-      <el-form ref="sendForm" :model="sendDialog" :rules="{ userIds: recipientRules }" scroll-to-error :scroll-into-view-options="{ block: 'center', inline: 'nearest' }" label-position="top"><el-form-item label="接收人" prop="userIds"><MessageRecipients v-model="sendDialog.userIds" :disabled="busy" @loading="recipientsLoading = $event" /></el-form-item></el-form>
+    <el-dialog
+      v-model="sendDialog.open"
+      title="发布公告"
+      width="min(680px, 94vw)"
+      destroy-on-close
+      :close-on-click-modal="false"
+      :before-close="closeSendDialog"
+    >
+      <el-form
+        ref="sendForm"
+        :model="sendDialog"
+        :rules="{ userIds: recipientRules }"
+        scroll-to-error
+        :scroll-into-view-options="{ block: 'center', inline: 'nearest' }"
+        label-position="top"
+      >
+        <el-form-item label="接收人" prop="userIds">
+          <MessageRecipients
+            v-model="sendDialog.userIds"
+            :disabled="busy"
+            @loading="recipientsLoading = $event"
+          />
+        </el-form-item>
+      </el-form>
       <p v-if="error" class="resource-error" role="alert">{{ error }}</p>
-      <template #footer><el-button :disabled="busy || recipientsLoading" @click="sendDialog.open = false">取消</el-button><el-button type="primary" :loading="busy" :disabled="!permissions.canSend || (recipientsLoading)" @click="confirmSendNotice">发布</el-button></template>
+      <template #footer>
+        <el-button :disabled="busy || recipientsLoading" @click="sendDialog.open = false">取消</el-button>
+        <el-button
+          type="primary"
+          :loading="busy"
+          :disabled="!permissions.canSend || (recipientsLoading)"
+          @click="confirmSendNotice"
+        >发布</el-button>
+      </template>
     </el-dialog>
   </div>
 </template>

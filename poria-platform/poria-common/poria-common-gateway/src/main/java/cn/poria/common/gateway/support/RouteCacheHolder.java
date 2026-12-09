@@ -2,76 +2,77 @@
 
 package cn.poria.common.gateway.support;
 
-import cn.hutool.cache.Cache;
-import cn.hutool.cache.CacheUtil;
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONArray;
 import cn.hutool.json.JSONUtil;
 import cn.poria.common.core.dto.RouteDto;
 import cn.poria.common.gateway.vo.RouteDefinitionVo;
-import lombok.experimental.UtilityClass;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.FilterDefinition;
 import org.springframework.cloud.gateway.handler.predicate.PredicateDefinition;
 
 import java.net.URI;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * @date 2019-08-16
  * <p>
  * 路由缓存工具类
  */
-@UtilityClass
 @Slf4j
 public class RouteCacheHolder {
 
-	private final Cache<String, RouteDefinitionVo> cache = CacheUtil.newLFUCache(200);
+	// null 表示尚未加载，空列表表示已发布的路由表为空。
+	private volatile List<RouteDefinitionVo> routes;
 
 	/**
 	 * 获取缓存的全部对象
 	 * @return routeList
 	 */
 	public List<RouteDefinitionVo> getRouteList() {
-		List<RouteDefinitionVo> routeList = new ArrayList<>();
-		cache.forEach(routeList::add);
-		return routeList;
+		return routes;
 	}
 
 	/**
 	 * 更新缓存
 	 * @param routeList 缓存列表
 	 */
-	public  List<RouteDefinitionVo> setRouteList(List<RouteDto> routeList) {
+	public List<RouteDefinitionVo> setRouteList(List<RouteDto> routeList) {
 
 		log.info("转换路由:{}",JSONUtil.toJsonStr(routeList));
-		routeList.forEach(route -> {
-
+		List<RouteDefinitionVo> nextRoutes = new ArrayList<>(routeList.size());
+		Set<String> routeIds = new HashSet<>();
+		for (RouteDto route : routeList) {
+			if (StrUtil.isBlank(route.getRouteId()) || !routeIds.add(route.getRouteId())) {
+				throw new IllegalArgumentException("路由标识为空或重复");
+			}
 			RouteDefinitionVo vo = new RouteDefinitionVo();
 			vo.setId(route.getRouteId());
 			vo.setRouteName(route.getRouteName());
-			JSONArray predicatesArray = JSONUtil.parseArray(route.getPredicates());
+			JSONArray predicatesArray = JSONUtil.parseArray(StrUtil.blankToDefault(route.getPredicates(), "[]"));
 			List<PredicateDefinition> predicateDefinitionList = predicatesArray.toList(PredicateDefinition.class);
-			JSONArray filtersArray = JSONUtil.parseArray( route.getFilters());
+			JSONArray filtersArray = JSONUtil.parseArray(StrUtil.blankToDefault(route.getFilters(), "[]"));
 			List<FilterDefinition> filterDefinitionList = filtersArray.toList(FilterDefinition.class);
 			vo.setPredicates(predicateDefinitionList);
 			vo.setFilters(filterDefinitionList);
-			vo.setUri(URI.create(route.getUri()));
-			vo.setOrder( route.getOrder());
-			if (route.getMetadata() != null) {
+			URI uri = URI.create(route.getUri());
+			if (!uri.isAbsolute()) {
+				throw new IllegalArgumentException("路由目标地址不合法");
+			}
+			vo.setUri(uri);
+			if (route.getOrder() != null) {
+				vo.setOrder(route.getOrder());
+			}
+			if (StrUtil.isNotBlank(route.getMetadata())) {
 				vo.setMetadata(JSONUtil.parseObj(route.getMetadata()));
 			}
-			cache.put(vo.getId(), vo);
-		});
-
-		return getRouteList();
-	}
-
-	/**
-	 * 清空缓存
-	 */
-	public void removeRouteList() {
-		cache.clear();
+			nextRoutes.add(vo);
+		}
+		routes = List.copyOf(nextRoutes);
+		return routes;
 	}
 
 }

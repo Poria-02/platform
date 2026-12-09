@@ -7,7 +7,7 @@ import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.mapping.SqlSource;
 
 /**
- * 扩展支持COUNT查询数量
+ * 构建按数据范围统计记录数量的 Mapper 查询映射。
  *
  * @date 2020/6/17
  */

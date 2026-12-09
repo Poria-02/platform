@@ -9,7 +9,7 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * 对象脱敏注解
+ * 声明字段输出为 JSON 时使用的脱敏规则、保留位数和掩码。
  */
 @JacksonAnnotationsInside
 @Target(ElementType.FIELD)

@@ -4,6 +4,9 @@ import lombok.NoArgsConstructor;
 
 import java.io.Serial;
 
+/**
+ * 包装可在调用链中直接传播的异常信息或原始原因。
+ */
 @NoArgsConstructor
 public class CheckedException extends RuntimeException {
 

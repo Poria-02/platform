@@ -1,6 +1,6 @@
 package cn.poria.common.excel.handler;
 
-import com.alibaba.excel.context.AnalysisContext;
+import org.apache.fesod.sheet.context.AnalysisContext;
 import cn.poria.common.excel.annotation.ExcelLine;
 import cn.poria.common.excel.kit.Validators;
 import cn.poria.common.excel.vo.ErrorMessage;
@@ -15,6 +15,7 @@ import java.util.stream.Collectors;
 
 /**
  * 默认的 AnalysisEventListener
+ * 逐行校验导入数据，分别收集通过校验的行和带行号的错误信息。
  *
  * @author L.cm
  * @date 2021/4/16

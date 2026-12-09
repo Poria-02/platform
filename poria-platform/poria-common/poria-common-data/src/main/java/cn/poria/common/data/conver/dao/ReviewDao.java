@@ -5,6 +5,8 @@ import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import org.apache.ibatis.annotations.*;
 
 /**
+ * 提供内容审核涉及的原文读取、记录写入、内容更新和违规记录查询。
+ *
  * author qiaodi
  * date 2025/9/18 09:43
  * version 6.7.3

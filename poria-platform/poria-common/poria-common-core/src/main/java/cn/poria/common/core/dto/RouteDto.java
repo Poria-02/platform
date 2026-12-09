@@ -9,6 +9,8 @@ import java.io.Serializable;
 import java.util.Date;
 
 /**
+ * 传递动态路由配置，包括路由标识、目标地址、断言、过滤器和顺序。
+ *
  * @author zhangchunlei
  * @date 2023年03月01日 5:34 PM
  */

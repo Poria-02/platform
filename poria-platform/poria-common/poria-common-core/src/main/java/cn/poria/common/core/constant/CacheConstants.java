@@ -1,7 +1,7 @@
 package cn.poria.common.core.constant;
 
 /**
- * 缓存的key 常量
+ * 定义菜单、字典、令牌和路由等模块使用的缓存名称、Redis 键和消息主题。
  */
 public interface CacheConstants {
 

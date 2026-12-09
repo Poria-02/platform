@@ -11,7 +11,7 @@
         <el-button :disabled="!canCreate || refreshing" type="primary" @click="openCreate()">新增路由</el-button>
       </div>
     </div>
-    <p v-if="needsRefresh" class="route-refresh-hint" role="status">路由配置已变更，请手动点击“刷新网关路由”使配置生效。</p>
+    <p v-if="needsRefresh" class="route-refresh-hint" role="status">路由配置已变更，发布失败。请点击“刷新网关路由”重试。</p>
     <section class="surface-card">
       <div v-if="loadError" class="resource-error" role="alert"><span>{{ loadError }}</span><el-button :disabled="!canRead" link type="primary" @click="load">重试</el-button></div>
 
@@ -105,9 +105,10 @@ async function remove(row) {
   try { await ElMessageBox.confirm("确认删除这条路由吗？", '确认删除', { type: 'warning' }) } catch { return }
   try {
     const result = await api.remove(row.id)
-    if (result === false) { ElMessage.error('删除未完成'); return }
-    needsRefresh.value = true
-    ElMessage.success('删除成功，请手动刷新网关路由后生效')
+    if (result.data === false) { ElMessage.error('删除未完成'); return }
+    needsRefresh.value = Boolean(result.msg)
+    if (result.msg) ElMessage.warning(result.msg)
+    else ElMessage.success('已删除并发布路由')
 
     await load()
 
@@ -116,8 +117,8 @@ async function remove(row) {
 
 onMounted(load)
 
-function handleSaved() {
-  needsRefresh.value = true
+function handleSaved(publishFailed) {
+  needsRefresh.value = publishFailed
   void load()
 }
 
@@ -130,7 +131,7 @@ async function openEdit(row) {
   editConfirming.value = true
   try {
     try {
-      await ElMessageBox.confirm('修改网关路由属于专业运维操作，配置错误可能影响服务访问。请确认目标地址、匹配规则和过滤器配置，保存后需手动刷新网关路由生效。是否继续编辑？', '修改路由提醒', { type: 'warning', confirmButtonText: '继续编辑', cancelButtonText: '取消' })
+      await ElMessageBox.confirm('保存后会自动发布路由。请核对目标地址、匹配规则和过滤器配置。是否继续编辑？', '修改路由提醒', { type: 'warning', confirmButtonText: '继续编辑', cancelButtonText: '取消' })
     } catch { return }
     if (canEdit.value && !refreshing.value) await editorRef.value?.openEdit(row)
   } finally { editConfirming.value = false }

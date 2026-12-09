@@ -10,7 +10,7 @@ import org.springframework.context.annotation.Configuration;
 import java.util.List;
 
 /**
- * CacheManagerCustomizers配置
+ * 汇集缓存管理器定制器，供 Redis 缓存管理器创建时应用。
  *
  * @author L.cm
  */

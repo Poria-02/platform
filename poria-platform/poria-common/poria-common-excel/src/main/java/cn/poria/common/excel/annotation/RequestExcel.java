@@ -7,6 +7,7 @@ import java.lang.annotation.*;
 
 /**
  * 导入excel
+ * 标在 Controller 的行数据列表参数上，可配置上传字段、表头行数和读取监听器。
  *
  * @author L.cm
  * @date 2021/4/16

@@ -56,7 +56,9 @@ public class SysDictServiceImpl extends ServiceImpl<SysDictMapper, SysDict> impl
 
     public R updateDict(SysDict dict) {
         SysDict sysDict = this.getById(dict.getId());
-        return DictTypeEnum.SYSTEM.getType().equals(sysDict.getSystem()) ? R.failed("系统内置字典不能修改") : R.ok(this.updateById(dict));
+        return DictTypeEnum.SYSTEM.getType().equals(sysDict.getSystem())
+                ? R.failed("系统内置字典不能修改")
+                : R.ok(this.updateById(dict));
     }
 
     public void exportDict(ExportDictModel exportDictModel, HttpServletResponse response) throws IOException {
@@ -119,7 +121,8 @@ public class SysDictServiceImpl extends ServiceImpl<SysDictMapper, SysDict> impl
         }
 
         for (SysDictVO info : dicts) {
-            SysDict existing = this.getOne(Wrappers.<SysDict>lambdaQuery().eq(SysDict::getType, info.getType()));
+            SysDict existing = this.getOne(Wrappers.<SysDict>lambdaQuery()
+                    .eq(SysDict::getType, info.getType()));
             SysDict dict = new SysDict();
             BeanUtil.copyProperties(info, dict, "id", "delFlag");
             dict.setId(existing == null ? null : existing.getId());
@@ -127,7 +130,8 @@ public class SysDictServiceImpl extends ServiceImpl<SysDictMapper, SysDict> impl
             if (!this.saveOrUpdate(dict)) {
                 throw new ServiceException("保存字典失败：" + info.getType());
             }
-            this.sysDictItemService.remove(Wrappers.<SysDictItem>lambdaQuery().eq(SysDictItem::getDictId, dict.getId()));
+            this.sysDictItemService.remove(Wrappers.<SysDictItem>lambdaQuery()
+                    .eq(SysDictItem::getDictId, dict.getId()));
             List<SysDictItem> items = new ArrayList<>();
             for (SysDictItem source : info.getItems()) {
                 SysDictItem item = new SysDictItem();

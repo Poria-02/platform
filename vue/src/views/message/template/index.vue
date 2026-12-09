@@ -1,43 +1,123 @@
 <template>
   <div class="resource-page">
     <header class="page-heading">
-      <div class="page-heading__copy"><div class="page-eyebrow">PORIA / 消息管理</div><h1>模板管理</h1><p>维护消息模板、发送配置和启用状态。</p></div>
+      <div class="page-heading__copy">
+        <div class="page-eyebrow">PORIA / 消息管理</div>
+        <h1>模板管理</h1>
+        <p>维护消息模板、发送配置和启用状态。</p>
+      </div>
     </header>
     <div class="resource-toolbar">
       <div class="filter-bar">
-        <el-input :disabled="!canRead" v-model="query.keywords" placeholder="搜索标题、内容或模板 Key" clearable @keyup.enter="search" />
-        <el-input :disabled="!canRead" v-model="query.templateKey" placeholder="模板 Key（精确匹配）" clearable @keyup.enter="search" />
-        <el-select :disabled="!canRead" v-model="query.type" placeholder="全部模板类型" clearable><el-option v-for="option in templateTypes" :key="option.value" :label="option.label" :value="option.value" /></el-select>
-        <el-select :disabled="!canRead" v-model="query.status" placeholder="全部状态" clearable><el-option v-for="option in templateStatuses" :key="option.value" :label="option.label" :value="option.value" /></el-select>
+        <el-input
+          :disabled="!canRead"
+          v-model="query.keywords"
+          placeholder="搜索标题、内容或模板 Key"
+          clearable
+          @keyup.enter="search"
+        />
+        <el-input
+          :disabled="!canRead"
+          v-model="query.templateKey"
+          placeholder="模板 Key（精确匹配）"
+          clearable
+          @keyup.enter="search"
+        />
+        <el-select :disabled="!canRead" v-model="query.type" placeholder="全部模板类型" clearable>
+          <el-option
+            v-for="option in templateTypes"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
+        </el-select>
+        <el-select :disabled="!canRead" v-model="query.status" placeholder="全部状态" clearable>
+          <el-option
+            v-for="option in templateStatuses"
+            :key="option.value"
+            :label="option.label"
+            :value="option.value"
+          />
+        </el-select>
         <el-button :disabled="!canRead" type="primary" plain @click="search">查询</el-button>
         <el-button :disabled="!canRead" @click="resetSearch">重置</el-button>
       </div>
       <div class="page-heading__actions">
         <el-button :disabled="!canRead" @click="load">刷新</el-button>
-        <el-button type="primary" :disabled="!canCreate || (openingId !== null || busyId !== null)" @click="editorRef?.openCreate()">新增模板</el-button>
+        <el-button
+          type="primary"
+          :disabled="!canCreate || (openingId !== null || busyId !== null)"
+          @click="editorRef?.openCreate()"
+        >新增模板</el-button>
       </div>
     </div>
     <section class="surface-card">
-      <div v-if="loadError" class="resource-error" role="alert"><span>{{ loadError }}</span><el-button :disabled="!canRead" link type="primary" @click="load">重试</el-button></div>
-      <el-table v-loading="loading" :data="rows" row-key="id" class="data-table" empty-text="暂无数据" style="width:100%">
+      <div v-if="loadError" class="resource-error" role="alert">
+        <span>{{ loadError }}</span>
+        <el-button :disabled="!canRead" link type="primary" @click="load">重试</el-button>
+      </div>
+      <el-table
+        v-loading="loading"
+        :data="rows"
+        row-key="id"
+        class="data-table"
+        empty-text="暂无数据"
+        style="width:100%"
+      >
         <el-table-column prop="title" label="模板标题" min-width="180" show-overflow-tooltip />
         <el-table-column prop="templateKey" label="模板 Key" min-width="180" show-overflow-tooltip />
-        <el-table-column prop="type" label="类型" min-width="140"><template #default="scope">{{ displayResourceValue(scope.row.type, {}, templateTypes) }}</template></el-table-column>
+        <el-table-column prop="type" label="类型" min-width="140">
+          <template #default="scope">{{ displayResourceValue(scope.row.type, {}, templateTypes) }}</template>
+        </el-table-column>
         <el-table-column prop="content" label="模板内容" min-width="240" show-overflow-tooltip />
-        <el-table-column prop="status" label="状态" min-width="100"><template #default="scope">{{ displayResourceValue(scope.row.status, {}, templateStatuses) }}</template></el-table-column>
+        <el-table-column prop="status" label="状态" min-width="100">
+          <template #default="scope">{{ displayResourceValue(scope.row.status, {}, templateStatuses) }}</template>
+        </el-table-column>
         <el-table-column prop="createTime" label="创建时间" min-width="180" show-overflow-tooltip />
         <el-table-column label="操作" min-width="240" fixed="right">
           <template #default="scope">
-            <el-button link type="primary" :loading="openingId === scope.row.id" :disabled="!canDetail || (openingId !== null || busyId !== null)" @click="openTemplate(scope.row, false)">详情</el-button>
-            <el-button link type="primary" :disabled="!canEdit || (openingId !== null || busyId !== null)" @click="openTemplate(scope.row, true)">编辑</el-button>
-            <el-button v-if="[1, 2].includes(Number(scope.row.status))" link type="primary" :loading="busyId === scope.row.id" :disabled="!canStatus || (openingId !== null || busyId !== null)" @click="changeStatus(scope.row)">{{ Number(scope.row.status) === 1 ? '停用' : '启用' }}</el-button>
-            <el-button link type="danger" :disabled="!canRemove || (openingId !== null || busyId !== null)" @click="remove(scope.row)">删除</el-button>
+            <el-button
+              link
+              type="primary"
+              :loading="openingId === scope.row.id"
+              :disabled="!canDetail || (openingId !== null || busyId !== null)"
+              @click="openTemplate(scope.row, false)"
+            >详情</el-button>
+            <el-button
+              link
+              type="primary"
+              :disabled="!canEdit || (openingId !== null || busyId !== null)"
+              @click="openTemplate(scope.row, true)"
+            >编辑</el-button>
+            <el-button
+              v-if="[1, 2].includes(Number(scope.row.status))"
+              link
+              type="primary"
+              :loading="busyId === scope.row.id"
+              :disabled="!canStatus || (openingId !== null || busyId !== null)"
+              @click="changeStatus(scope.row)"
+            >{{ Number(scope.row.status) === 1 ? '停用' : '启用' }}</el-button>
+            <el-button
+              link
+              type="danger"
+              :disabled="!canRemove || (openingId !== null || busyId !== null)"
+              @click="remove(scope.row)"
+            >删除</el-button>
           </template>
         </el-table-column>
       </el-table>
       <div v-if="total > 0" class="table-footer">
         <span>共 {{ total }} 条记录</span>
-        <el-pagination :current-page="page.current" :page-size="page.size" :disabled="!canRead || (loading)" :page-sizes="[10, 20, 50]" :total="total" layout="sizes, prev, pager, next" @update:page-size="changePageSize" @update:current-page="changePage" />
+        <el-pagination
+          :current-page="page.current"
+          :page-size="page.size"
+          :disabled="!canRead || (loading)"
+          :page-sizes="[10, 20, 50]"
+          :total="total"
+          layout="sizes, prev, pager, next"
+          @update:page-size="changePageSize"
+          @update:current-page="changePage"
+        />
       </div>
     </section>
     <EditDialog ref="editorRef" :can-create="canCreate" :can-edit="canEdit" @saved="load" />

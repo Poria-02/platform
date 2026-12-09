@@ -1,7 +1,7 @@
 package cn.poria.common.data.datascope;
 
 /**
- * data scope 判断处理器,抽象服务扩展
+ * 定义计算用户数据范围的契约，由实现类判断查询是否需要过滤并设置允许范围。
  */
 public interface DataScopeHandle {
 

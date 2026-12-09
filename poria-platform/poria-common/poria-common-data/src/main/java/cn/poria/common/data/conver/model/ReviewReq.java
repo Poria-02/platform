@@ -4,6 +4,8 @@ import lombok.Data;
 
 
 /**
+ * 承载内容审核需要的业务标识、账户、原文、新内容及审核信息。
+ *
  * author qiaodi
  * date 2025/9/18 09:54
  * version 6.7.3

@@ -11,13 +11,11 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /**
- * 敏感数据加密(例身份证)
+ * 对映射字段在写入数据库时加密，在读取时解密。
  * 实体类添加@TableName(value = "表名",autoResultMap = true)
  * 加密字段上添加 @TableField(typeHandler = EncryptTypeHandler.class)
- * 使用sql查询时需要对加密字段映射配置 例如：添加 gender 字段的映射配置 -->
- *  <result column="idCard" property="idCard" jdbcType="INTEGER" typeHandler="cn.poria.common.data.handler.EncryptTypeHandler"/>
- * @return
- * @throws IOException
+ * 使用自定义 SQL 查询时，在结果映射中为相应字段显式配置此类型处理器。
+ * {@code <result column="idCard" property="idCard" jdbcType="INTEGER" typeHandler="cn.poria.common.data.handler.EncryptTypeHandler"/>}
  */
 public class EncryptTypeHandler implements TypeHandler {
 

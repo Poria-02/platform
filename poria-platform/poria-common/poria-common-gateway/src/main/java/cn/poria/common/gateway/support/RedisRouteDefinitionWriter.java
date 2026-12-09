@@ -2,7 +2,6 @@
 
 package cn.poria.common.gateway.support;
 
-import cn.hutool.core.collection.CollUtil;
 import cn.hutool.json.JSONUtil;
 import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.dto.RouteDto;
@@ -12,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springdoc.core.properties.AbstractSwaggerUiConfigProperties;
 import org.springdoc.core.properties.SwaggerUiConfigProperties;
+import org.springframework.cloud.gateway.event.RefreshRoutesEvent;
 import org.springframework.cloud.gateway.route.RouteDefinition;
 import org.springframework.cloud.gateway.route.RouteDefinitionRepository;
 import org.springframework.cloud.gateway.support.NameUtils;
@@ -22,6 +22,7 @@ import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
 
 import java.util.*;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 
 /**
@@ -37,6 +38,10 @@ public class RedisRouteDefinitionWriter implements RouteDefinitionRepository {
 	private final ReactiveRedisTemplate<String, RouteDto> routeRedisTemplate;
 
 	private final ReactiveStringRedisTemplate redisTemplate;
+
+	private final RouteCacheHolder routeCache = new RouteCacheHolder();
+	private final AtomicLong refreshSequence = new AtomicLong();
+	private long publishedSequence;
 
 	@Override
 	public Mono<Void> save(Mono<RouteDefinition> route) {
@@ -72,44 +77,62 @@ public class RedisRouteDefinitionWriter implements RouteDefinitionRepository {
 	/**
 	 * 动态路由入口
 	 * <p>
-	 * 1. 先从内存中获取 2. 为空加载Redis中数据 3. 更新内存
-	 * @return
+	 * 首次加载读取 Redis，后续读取最近一次完整发布的快照。
+	 * @return 当前路由定义
 	 */
 	@Override
 	public Flux<RouteDefinition> getRouteDefinitions() {
 		return Flux.defer(() -> {
-			List<RouteDefinitionVo> routeList = RouteCacheHolder.getRouteList();
-			if (CollUtil.isNotEmpty(routeList)) {
+			List<RouteDefinitionVo> routeList = routeCache.getRouteList();
+			if (routeList != null) {
 				log.debug("内存 中路由定义条数： {}， {}", routeList.size(), routeList);
 				return Flux.fromIterable(routeList);
 			}
 
-			return routeRedisTemplate.<String, RouteDto>opsForHash().values(CacheConstants.ROUTE_KEY)
-					.collectList()
-					.flatMapMany(values -> {
-						List<RouteDefinitionVo> routes = RouteCacheHolder.setRouteList(values);
-						log.info("redis 中路由定义条数： {}， {}", values.size(), JSONUtil.toJsonStr(values));
-
-						try {
-							SwaggerUiConfigProperties swaggerUiConfigProperties = SpringContextHolder.getBean(SwaggerUiConfigProperties.class);
-
-							swaggerUiConfigProperties.setUrls(routes.stream().flatMap(routeDefinition -> routeDefinition.getPredicates().stream()
-								.filter(predicateDefinition -> "Path".equalsIgnoreCase(predicateDefinition.getName()))
-								.map(predicateDefinition ->
-										swaggerUrl(routeDefinition.getId() + "-" + routeDefinition.getRouteName(),
-												predicateDefinition.getArgs().get(NameUtils.GENERATED_NAME_PREFIX + "0").replace("/**", "")
-										)
-								)).collect(Collectors.toSet()));
-						}catch (Exception e){
-							log.error("加载swagger路由失败:{}",e.getMessage());
-						}
-
-						log.info("刷新路由:{}", JSONUtil.toJsonStr(routes));
-						return Flux.fromIterable(routes);
-					});
+			return loadRoutes(false).flatMapMany(Flux::fromIterable);
 		});
 	}
 
+	public Mono<List<RouteDefinitionVo>> reloadRoutes() {
+		return loadRoutes(true);
+	}
+
+	private Mono<List<RouteDefinitionVo>> loadRoutes(boolean notifyGateway) {
+		return Mono.defer(() -> {
+			long sequence = refreshSequence.incrementAndGet();
+			return routeRedisTemplate.<String, RouteDto>opsForHash().values(CacheConstants.ROUTE_KEY)
+					.collectList()
+					.map(values -> replaceRoutes(sequence, values, notifyGateway));
+		});
+	}
+
+	private synchronized List<RouteDefinitionVo> replaceRoutes(long sequence, List<RouteDto> values, boolean notifyGateway) {
+		// 较早开始的读取可能较晚完成，不能覆盖已发布的新快照。
+		if (sequence < publishedSequence) {
+			return routeCache.getRouteList();
+		}
+		List<RouteDefinitionVo> routes = routeCache.setRouteList(values);
+		publishedSequence = sequence;
+		log.info("redis 中路由定义条数： {}， {}", values.size(), JSONUtil.toJsonStr(values));
+
+		try {
+			SwaggerUiConfigProperties swaggerUiConfigProperties = SpringContextHolder.getBean(SwaggerUiConfigProperties.class);
+			swaggerUiConfigProperties.setUrls(routes.stream().flatMap(routeDefinition -> routeDefinition.getPredicates().stream()
+					.filter(predicateDefinition -> "Path".equalsIgnoreCase(predicateDefinition.getName()))
+					.map(predicateDefinition ->
+							swaggerUrl(routeDefinition.getId() + "-" + routeDefinition.getRouteName(),
+									predicateDefinition.getArgs().get(NameUtils.GENERATED_NAME_PREFIX + "0").replace("/**", "")
+							)
+					)).collect(Collectors.toSet()));
+		} catch (Exception e) {
+			log.error("加载swagger路由失败:{}",e.getMessage());
+		}
+		log.info("刷新路由:{}", JSONUtil.toJsonStr(routes));
+		if (notifyGateway) {
+			SpringContextHolder.publishEvent(new RefreshRoutesEvent(this));
+		}
+		return routes;
+	}
 
 	private AbstractSwaggerUiConfigProperties.SwaggerUrl swaggerUrl(String name , String path){
 		AbstractSwaggerUiConfigProperties.SwaggerUrl swaggerUrl = new AbstractSwaggerUiConfigProperties.SwaggerUrl();

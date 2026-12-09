@@ -15,6 +15,8 @@ import java.time.LocalDateTime;
 import java.util.Objects;
 
 /**
+ * 在导出方法执行前计算文件名，并将结果保存到当前请求供写出处理器使用。
+ *
  * @date 2020/3/29
  */
 @Aspect

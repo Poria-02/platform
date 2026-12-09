@@ -1,12 +1,13 @@
 package cn.poria.common.excel.handler;
 
-import com.alibaba.excel.event.AnalysisEventListener;
+import org.apache.fesod.sheet.event.AnalysisEventListener;
 import cn.poria.common.excel.vo.ErrorMessage;
 
 import java.util.List;
 
 /**
  * list analysis EventListener
+ * 约定导入监听器如何提供读取后的行数据和行校验错误。
  *
  * @author L.cm
  */

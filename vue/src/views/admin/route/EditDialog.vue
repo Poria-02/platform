@@ -72,10 +72,11 @@ async function save() {
     const form = { ...editor.form }
 
     const result = await (editor.editing ? api.update(form) : api.create(form))
-    if (result === false) { ElMessage.error('保存未完成'); return }
-    ElMessage.success('保存成功，请手动刷新网关路由后生效')
+    if (result.data === false) { ElMessage.error('保存未完成'); return }
+    if (result.msg) ElMessage.warning(result.msg)
+    else ElMessage.success('已保存并发布路由')
     editor.open = false
-    emit('saved')
+    emit('saved', Boolean(result.msg))
 
   } catch {
     // 请求层显示错误，保留填写内容。

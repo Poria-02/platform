@@ -14,7 +14,7 @@ import java.util.Locale;
 import java.util.TimeZone;
 
 /**
- * JacksonConfig
+ * 配置 Jackson 的语言环境、时区和日期格式，并注册平台的类型转换模块。
  */
 @Configuration
 @ConditionalOnClass(ObjectMapper.class)

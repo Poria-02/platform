@@ -4,7 +4,7 @@ import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.exception.ServiceException;
 
 /**
- * copy的 hutool的Assert类,将抛出异常改为ServiceException
+ * 检查业务条件、空值及空白文本，检查失败时抛出 {@link ServiceException}。
  */
 public class Assert {
 

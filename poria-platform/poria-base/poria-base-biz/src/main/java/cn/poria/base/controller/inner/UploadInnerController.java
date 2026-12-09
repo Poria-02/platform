@@ -67,14 +67,18 @@ public class UploadInnerController {
         byte[] imageByte = Base64.decode(fileUploadModel.getFile());
         SerialBlob serialBlob = new SerialBlob(imageByte);
 
-        String fileName = fileUploadModel.getPath() + "/" + IdUtil.fastSimpleUUID() + "." + FileUtil.extName(fileUploadModel.getFileName());
+        String fileName = fileUploadModel.getPath() + "/" + IdUtil.fastSimpleUUID() + "."
+                + FileUtil.extName(fileUploadModel.getFileName());
         if (AssetFileTypeUtil.fileType(FileUtil.extName(fileUploadModel.getFileName()))) {
             throw new ServiceException("上传失败,不支持该文件类型上传");
         }
         template.createBucket(publicBucket);
 
-        template.putObject(publicBucket, fileName, serialBlob.getBinaryStream(), imageByte.length,
-                StrUtil.isBlank(fileUploadModel.getContextType()) ? "application/octet-stream" : fileUploadModel.getContextType());
+        template.putObject(
+                publicBucket, fileName, serialBlob.getBinaryStream(), imageByte.length,
+                StrUtil.isBlank(fileUploadModel.getContextType())
+                        ? "application/octet-stream"
+                        : fileUploadModel.getContextType());
 
         String url = template.getObjectURL(publicBucket, fileName, 7);
 
@@ -114,13 +118,17 @@ public class UploadInnerController {
 //                .upload();
 //
 //        return R.ok("//" + objName);
-        String fileName = fileUploadModel.getPath() + "/" + IdUtil.fastSimpleUUID() + "." + FileUtil.extName(fileUploadModel.getFileName());
+        String fileName = fileUploadModel.getPath() + "/" + IdUtil.fastSimpleUUID() + "."
+                + FileUtil.extName(fileUploadModel.getFileName());
         if (AssetFileTypeUtil.fileType(FileUtil.extName(fileUploadModel.getFileName()))) {
             throw new ServiceException("上传失败,不支持该文件类型上传");
         }
         template.createBucket(privateBucket);
-        template.putObject(privateBucket, fileName, serialBlob.getBinaryStream(), imageByte.length,
-                StrUtil.isBlank(fileUploadModel.getContextType()) ? "application/octet-stream" : fileUploadModel.getContextType());
+        template.putObject(
+                privateBucket, fileName, serialBlob.getBinaryStream(), imageByte.length,
+                StrUtil.isBlank(fileUploadModel.getContextType())
+                        ? "application/octet-stream"
+                        : fileUploadModel.getContextType());
         BaseFile baseFile = baseFileService.saveBase64File(fileName, privateBucket, FileTypeConstant.PRIVATE);
         return R.ok(baseFile.getId());
     }
@@ -151,11 +159,11 @@ public class UploadInnerController {
     @Inner
     @PostMapping("/private/transfer")
     @Operation(summary = "将远程文件转存为私有文件", description = "将远程文件转存为私有文件")
-    public R<String> privateTransferFile(@RequestParam("url") String fileUrl,
-                                         @RequestParam("path") String path,
-                                         @RequestParam(value = "name", required = false) String name,
-                                         @RequestParam(value = "type", required = false) String type) {
-
+    public R<String> privateTransferFile(
+            @RequestParam("url") String fileUrl,
+            @RequestParam("path") String path,
+            @RequestParam(value = "name", required = false) String name,
+            @RequestParam(value = "type", required = false) String type) {
         URL url = URLUtil.toUrlForHttp(fileUrl);
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         InputStream inputStream = connection.getInputStream();
@@ -175,7 +183,9 @@ public class UploadInnerController {
         }
 
         // 将文件上传到S3
-        template.putObject(privateBucket, fileName, inputStream, connection.getContentLength(), StrUtil.isBlank(type) ? "application/octet-stream" : type);
+        template.putObject(
+                privateBucket, fileName, inputStream, connection.getContentLength(),
+                StrUtil.isBlank(type) ? "application/octet-stream" : type);
         inputStream.close();
 
         BaseFile baseFile = baseFileService.saveBase64File(fileName, privateBucket, FileTypeConstant.PRIVATE);

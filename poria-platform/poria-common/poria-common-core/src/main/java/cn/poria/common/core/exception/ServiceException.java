@@ -3,6 +3,9 @@ package cn.poria.common.core.exception;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
+/**
+ * 表示业务处理失败，可携带业务错误码及提示信息。
+ */
 @Data
 @EqualsAndHashCode(callSuper = true)
 public class ServiceException extends RuntimeException {

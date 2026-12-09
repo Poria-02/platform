@@ -4,7 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * 数据权限函数类型
+ * 区分数据权限查询返回明细或执行计数。
  *
  * @date 2020-06-17
  */

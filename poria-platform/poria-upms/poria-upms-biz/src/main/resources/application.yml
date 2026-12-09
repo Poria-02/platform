@@ -3,7 +3,7 @@ server:
 
 spring:
   application:
-    name: poria-upms-biz
+    name: poria-upms
   profiles:
     active: dev
   data:

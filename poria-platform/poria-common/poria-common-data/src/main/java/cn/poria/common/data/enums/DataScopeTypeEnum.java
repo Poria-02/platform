@@ -4,7 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * 数据权限类型
+ * 定义全部、自定义、本级和本级及下级对应的数据权限编码。
  */
 @Getter
 @AllArgsConstructor

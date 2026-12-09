@@ -14,7 +14,7 @@ import java.io.IOException;
 import java.util.Objects;
 
 /**
- * 脱敏序列化
+ * 读取字段的脱敏注解并应用相应规则，将脱敏结果写入 JSON。
  */
 @NoArgsConstructor
 @AllArgsConstructor

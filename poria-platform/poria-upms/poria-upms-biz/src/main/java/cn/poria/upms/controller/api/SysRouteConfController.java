@@ -62,7 +62,8 @@ public class SysRouteConfController {
         log.info("修改路由信息：{}", JSONUtil.toJsonStr(routeDto));
         SysRouteConf sysRouteConf = new SysRouteConf();
         BeanUtils.copyProperties(routeDto, sysRouteConf);
-        return R.ok(this.sysRouteConfService.saveOrUpdate(sysRouteConf));
+        boolean saved = this.sysRouteConfService.saveOrUpdate(sysRouteConf);
+        return this.sysRouteConfService.publishAfterChange(R.ok(saved));
     }
 
     @SysLog("删除路由信息")
@@ -70,6 +71,7 @@ public class SysRouteConfController {
     @PreAuthorize("@pms.hasPermission('sys_route_del')")
     @DeleteMapping({"delete/{id}"})
     public R<Boolean> remove(@PathVariable("id") Integer id) {
-        return R.ok(this.sysRouteConfService.removeById(id));
+        boolean removed = this.sysRouteConfService.removeById(id);
+        return this.sysRouteConfService.publishAfterChange(R.ok(removed));
     }
 }

@@ -4,9 +4,9 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
+ * 定义数据范围计算使用的全部、自定义、本级和本级及下级四种权限类型。
+ *
  * @date 2018/12/26
- * <p>
- * 数据权限类型
  */
 @Getter
 @AllArgsConstructor

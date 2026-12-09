@@ -30,6 +30,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * 根据标签定义提取名称、图标或颜色等属性，并回填结果的目标字段。
+ */
 @Slf4j
 @Aspect
 @Component

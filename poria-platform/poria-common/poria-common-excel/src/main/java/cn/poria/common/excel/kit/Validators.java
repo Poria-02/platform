@@ -5,6 +5,7 @@ import java.util.Set;
 
 /**
  * 校验工具
+ * 为导入行对象执行 Jakarta Bean Validation，返回违反约束的明细。
  *
  * @author L.cm
  */

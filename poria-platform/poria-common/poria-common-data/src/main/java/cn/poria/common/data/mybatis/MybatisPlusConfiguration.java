@@ -35,6 +35,8 @@ import java.util.List;
 import java.util.Properties;
 
 /**
+ * 装配 Mapper 扫描、分页、数据权限和公共字段填充等 MyBatis-Plus 组件。
+ *
  * @author
  * @date 2020-02-08
  */

@@ -3,6 +3,9 @@ package cn.poria.common.data.conver.model;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
+/**
+ * 承载标签项的值、名称、图标、颜色和备注。
+ */
 @Data
 public class TagItem {
 

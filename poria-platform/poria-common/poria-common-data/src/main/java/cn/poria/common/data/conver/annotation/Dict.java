@@ -4,6 +4,9 @@ import cn.poria.common.data.conver.DictType;
 
 import java.lang.annotation.*;
 
+/**
+ * 声明结果字段的字典类型、字典编码和转换后的写入位置。
+ */
 @Target({ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented

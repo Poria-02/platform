@@ -4,6 +4,9 @@ import org.springframework.data.redis.core.RedisTemplate;
 
 import java.util.Collection;
 
+/**
+ * 封装 Redis Hash 字段的写入、删除及全部值的读取。
+ */
 public class RedisUtil {
 
     public static RedisTemplate redisTemplate = SpringContextHolder.getBean(RedisTemplate.class);

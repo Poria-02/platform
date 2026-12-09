@@ -4,6 +4,9 @@ import cn.hutool.core.util.IdcardUtil;
 import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 
+/**
+ * 按 {@link IdCard} 的配置检查空值、允许的字符及身份证号码有效性。
+ */
 public class IdCardValidator implements ConstraintValidator<IdCard, Object> {
 
 

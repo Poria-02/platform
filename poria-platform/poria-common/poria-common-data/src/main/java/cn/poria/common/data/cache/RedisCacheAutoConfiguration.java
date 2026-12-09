@@ -24,7 +24,7 @@ import java.util.Map;
 import java.util.Objects;
 
 /**
- * 扩展redis-cache支持注解cacheName添加超时时间
+ * 基于 Redis 连接工厂和 Spring 缓存属性创建支持按名称指定过期时间的缓存管理器。
  *
  * @author L.cm
  */

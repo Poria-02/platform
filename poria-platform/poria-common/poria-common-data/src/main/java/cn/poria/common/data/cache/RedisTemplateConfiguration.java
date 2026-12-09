@@ -10,7 +10,7 @@ import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.serializer.RedisSerializer;
 
 /**
- * RedisTemplate 配置
+ * 开启 Spring 缓存并注册主 Redis 模板，统一键与值的序列化方式。
  *
  * @author L.cm
  */

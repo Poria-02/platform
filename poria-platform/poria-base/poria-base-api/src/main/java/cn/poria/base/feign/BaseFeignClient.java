@@ -83,7 +83,12 @@ public interface BaseFeignClient {
      * @return 转存后的私有文件标识
      */
     @PostMapping("/inner/upload/private/transfer")
-    R<String> privateTransferFile(@RequestParam("url") String url, @RequestParam("path") String path, @RequestParam("name") String name, @RequestParam("type") String type, @RequestHeader(SecurityConstants.FROM) String from);
+    R<String> privateTransferFile(
+            @RequestParam("url") String url,
+            @RequestParam("path") String path,
+            @RequestParam("name") String name,
+            @RequestParam("type") String type,
+            @RequestHeader(SecurityConstants.FROM) String from);
 
     /**
      * 删除公有文件

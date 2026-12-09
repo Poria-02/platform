@@ -9,6 +9,9 @@ import org.apache.ibatis.annotations.Select;
 import java.util.List;
 import java.util.Set;
 
+/**
+ * 按一组键批量查找配置指定的值，为字段转换提供数据。
+ */
 @Mapper
 public interface ConverDao extends BaseMapper {
 

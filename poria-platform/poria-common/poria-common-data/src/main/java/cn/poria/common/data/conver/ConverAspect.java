@@ -37,6 +37,9 @@ import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
+/**
+ * 执行结果字段转换规则，从本地数据或远程服务获取对应值并回填。
+ */
 @Aspect
 @Component
 @Slf4j

@@ -14,7 +14,7 @@ import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 
 /**
- * 类工具类
+ * 扩展 Spring 的类处理工具，提供方法参数信息和方法、类上的合并注解查询。
  */
 @UtilityClass
 public class ClassUtils extends org.springframework.util.ClassUtils {

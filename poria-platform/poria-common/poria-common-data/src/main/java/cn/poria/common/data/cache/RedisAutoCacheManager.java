@@ -14,7 +14,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Map;
 
 /**
- * redis cache 扩展cache name自动化配置
+ * 从缓存名称的 {@code #ttl} 后缀解析过期时间，以前缀作为实际缓存名称。
  *
  * @author L.cm
  * <p>

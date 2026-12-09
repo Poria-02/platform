@@ -23,6 +23,9 @@ import org.springframework.stereotype.Component;
 import java.lang.reflect.Method;
 import java.util.concurrent.TimeUnit;
 
+/**
+ * 解析请求锁的键表达式，通过 Redisson 获取锁并在方法执行结束后释放。
+ */
 @Slf4j
 @Aspect
 @Component

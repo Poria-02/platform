@@ -1,20 +1,19 @@
 package cn.poria.common.excel.handler;
 
-import com.alibaba.excel.EasyExcel;
-import com.alibaba.excel.ExcelWriter;
-import com.alibaba.excel.converters.Converter;
-import com.alibaba.excel.write.metadata.WriteSheet;
+import org.apache.fesod.sheet.ExcelWriter;
+import org.apache.fesod.sheet.converters.Converter;
 import cn.poria.common.excel.annotation.ResponseExcel;
 import cn.poria.common.excel.config.ExcelConfigProperties;
 import cn.poria.common.excel.enhance.WriterBuilderEnhancer;
 import cn.poria.common.excel.kit.ExcelException;
 import org.springframework.beans.factory.ObjectProvider;
-import org.springframework.util.CollectionUtils;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 
 /**
+ * 处理单层数据列表的导出，根据配置直接写表或填充模板。
+ *
  * @author L.cm
  * @date 2020/3/29
  * <p>
@@ -45,29 +44,23 @@ public class SingleSheetWriteHandler extends AbstractSheetWriteHandler {
 
 	@Override
 	public void write(Object obj, HttpServletResponse response, ResponseExcel responseExcel) {
-		List<?> eleList = (List<?>) obj;
-		ExcelWriter excelWriter = getExcelWriter(response, responseExcel);
+		writeRows((List<?>) obj, null, response, responseExcel);
+	}
 
-		WriteSheet sheet;
-		if (CollectionUtils.isEmpty(eleList)) {
-			sheet = EasyExcel.writerSheet(responseExcel.sheets()[0].sheetName()).build();
+	@Override
+	public boolean exportEmpty(Class<?> rowType, HttpServletResponse response, ResponseExcel responseExcel) {
+		if (rowType == null || List.class.isAssignableFrom(rowType)) {
+			return false;
 		}
-		else {
-			// 有模板则不指定sheet名
-			Class<?> dataClass = eleList.getFirst().getClass();
-			sheet = this.sheet(responseExcel.sheets()[0], dataClass, responseExcel.template(),
-					responseExcel.headGenerator());
-		}
+		prepareResponse(response, responseExcel);
+		writeRows(List.of(), rowType, response, responseExcel);
+		return true;
+	}
 
-		// 填充 sheet
-		if (responseExcel.fill()) {
-			excelWriter.fill(eleList, sheet);
+	private void writeRows(List<?> rows, Class<?> emptyRowType, HttpServletResponse response, ResponseExcel responseExcel) {
+		try (ExcelWriter excelWriter = getExcelWriter(response, responseExcel)) {
+			writeSheet(excelWriter, responseExcel.sheets()[0], rows, emptyRowType, responseExcel);
 		}
-		else {
-			// 写入sheet
-			excelWriter.write(eleList, sheet);
-		}
-		excelWriter.finish();
 	}
 
 }

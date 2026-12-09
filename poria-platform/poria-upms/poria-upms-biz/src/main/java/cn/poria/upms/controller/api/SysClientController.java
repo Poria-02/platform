@@ -27,7 +27,8 @@ public class SysClientController {
     @PreAuthorize("@pms.hasPermission('sys_client_get')")
     @Operation(summary = "通过ID查询", description = "通过ID查询 (sys_client_get)")
     public R getByClientId(@PathVariable String clientId) {
-        return R.ok(this.clientDetailsService.list(Wrappers.<SysOauthClientDetails>lambdaQuery().eq(SysOauthClientDetails::getClientId, clientId)));
+        return R.ok(this.clientDetailsService.list(Wrappers.<SysOauthClientDetails>lambdaQuery()
+                .eq(SysOauthClientDetails::getClientId, clientId)));
     }
 
     @GetMapping({"/page"})

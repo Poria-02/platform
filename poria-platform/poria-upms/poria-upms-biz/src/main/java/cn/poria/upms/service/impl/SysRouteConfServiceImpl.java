@@ -1,60 +1,57 @@
 package cn.poria.upms.service.impl;
 
-import cn.hutool.json.JSONUtil;
 import cn.poria.common.core.dto.RouteDto;
-import cn.poria.common.core.event.DynamicRouteInitEvent;
+import cn.poria.common.core.util.R;
 import cn.poria.upms.api.entity.SysRouteConf;
 import cn.poria.upms.api.vo.response.route.RouteVo;
 import cn.poria.upms.mapper.SysRouteConfMapper;
 import cn.poria.upms.service.SysRouteConfService;
+import cn.poria.upms.support.RouteSnapshotStore;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import lombok.RequiredArgsConstructor;
+import jakarta.annotation.Resource;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
-import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.data.redis.core.RedisTemplate;
-import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 import reactor.core.publisher.Mono;
 
 import java.util.List;
 import java.util.stream.Collectors;
 
-@RequiredArgsConstructor
 @Service
 @Slf4j
 public class SysRouteConfServiceImpl extends ServiceImpl<SysRouteConfMapper, SysRouteConf> implements SysRouteConfService {
 
-    private final RedisTemplate redisTemplate;
+    @Resource
+    private RouteSnapshotStore routeSnapshotStore;
 
-    private final ApplicationEventPublisher applicationEventPublisher;
-
-    @Transactional(rollbackFor = {Exception.class})
+    @Override
     public Mono<Void> refresh() {
-        Boolean result = this.redisTemplate.delete("gateway_route_key");
-        log.info("清空网关路由 {} ", result);
-        List<SysRouteConf> routeConfList = this.list();
-
-        try {
-            routeConfList.forEach((value) -> {
+        this.routeSnapshotStore.replace(() -> {
+            List<SysRouteConf> routes = this.list();
+            return routes.stream().map(route -> {
                 RouteDto routeDto = new RouteDto();
-                BeanUtils.copyProperties(value, routeDto);
-                log.info("加载路由：{}", JSONUtil.toJsonStr(routeDto));
-                this.redisTemplate.setHashValueSerializer(new Jackson2JsonRedisSerializer(RouteDto.class));
-                this.redisTemplate.opsForHash().put("gateway_route_key", routeDto.getRouteId(), routeDto);
-            });
-            log.debug("更新网关路由结束 ");
-            this.redisTemplate.convertAndSend("gateway_jvm_route_reload_topic", "UPMS路由信息,网关缓存更新");
-        } catch (Exception e) {
-            log.error("路由配置解析失败", e);
-            this.applicationEventPublisher.publishEvent(new DynamicRouteInitEvent(this));
-            throw new RuntimeException(e);
-        }
-
+                BeanUtils.copyProperties(route, routeDto);
+                return routeDto;
+            }).toList();
+        });
+        log.info("网关路由快照刷新完成");
         return Mono.empty();
     }
 
+    @Override
+    public R<Boolean> publishAfterChange(R<Boolean> result) {
+        if (result.isSuccess() && Boolean.TRUE.equals(result.getData())) {
+            try {
+                this.refresh();
+            } catch (RuntimeException e) {
+                log.warn("路由配置已变更，快照发布失败", e);
+                return R.ok(Boolean.TRUE, "配置已变更，但路由发布失败，请手动重试发布");
+            }
+        }
+        return result;
+    }
+
+    @Override
     public List<RouteVo> queryList() {
         return this.list().stream().map((sysRouteConf) -> {
             RouteVo routeVo = new RouteVo();

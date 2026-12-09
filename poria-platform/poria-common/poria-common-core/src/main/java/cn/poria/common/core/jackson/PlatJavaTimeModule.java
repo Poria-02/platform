@@ -17,8 +17,8 @@ import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 
-/*
- * java 8 时间默认序列化
+/**
+ * 注册本地日期和时间类型的序列化、反序列化规则，以及 Hutool 空值的序列化器。
  */
 public class PlatJavaTimeModule extends SimpleModule {
 

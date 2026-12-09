@@ -4,6 +4,9 @@ import lombok.Data;
 
 import java.util.Set;
 
+/**
+ * 承载批量字段转换请求中的待转换键和查询配置。
+ */
 @Data
 public class ConverReq {
 

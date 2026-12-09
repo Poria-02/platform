@@ -43,7 +43,10 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept> impl
 
     @Transactional(rollbackFor = {Exception.class})
     public Boolean removeDeptById(Long id) {
-        List<Long> idList = this.sysDeptRelationService.list(Wrappers.<SysDeptRelation>lambdaQuery().eq(SysDeptRelation::getAncestor, id)).stream().map(SysDeptRelation::getDescendant).collect(Collectors.toList());
+        List<Long> idList = this.sysDeptRelationService.list(Wrappers.<SysDeptRelation>lambdaQuery()
+                        .eq(SysDeptRelation::getAncestor, id)).stream()
+                .map(SysDeptRelation::getDescendant)
+                .collect(Collectors.toList());
         if (CollUtil.isNotEmpty(idList)) {
             this.removeByIds(idList);
         }
@@ -88,7 +91,8 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept> impl
     public List<DeptTree> selectTree(Long departId) {
         DataScope dataScope = new DataScope();
         dataScope.getDeptList().add(departId);
-        List<SysDeptRelation> list = this.sysDeptRelationService.list(Wrappers.<SysDeptRelation>lambdaQuery().eq(SysDeptRelation::getAncestor, departId));
+        List<SysDeptRelation> list = this.sysDeptRelationService.list(Wrappers.<SysDeptRelation>lambdaQuery()
+                .eq(SysDeptRelation::getAncestor, departId));
         if (CollectionUtil.isNotEmpty(list)) {
             dataScope.getDeptList().addAll(list.stream().map(SysDeptRelation::getDescendant).toList());
         }
@@ -97,17 +101,23 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept> impl
     }
 
     private List<DeptTree> getDeptTree(List<SysDept> depts) {
-        List<DeptTree> treeList = depts.stream().filter((dept) -> !dept.getDeptId().equals(dept.getParentId())).sorted(Comparator.comparingInt(SysDept::getSort)).map((dept) -> {
-            DeptTree node = new DeptTree();
-            node.setId(dept.getDeptId());
-            node.setParentId(dept.getParentId());
-            node.setName(dept.getName());
-            return node;
-        }).collect(Collectors.toList());
+        List<DeptTree> treeList = depts.stream()
+                .filter((dept) -> !dept.getDeptId().equals(dept.getParentId()))
+                .sorted(Comparator.comparingInt(SysDept::getSort))
+                .map((dept) -> {
+                    DeptTree node = new DeptTree();
+                    node.setId(dept.getDeptId());
+                    node.setParentId(dept.getParentId());
+                    node.setName(dept.getName());
+                    return node;
+                })
+                .collect(Collectors.toList());
         log.info("treeList:{}", treeList);
         if (CollUtil.isEmpty(treeList)) {
             return new ArrayList<>();
         }
-        return TreeUtil.build(treeList, depts.stream().min(Comparator.comparingLong(SysDept::getDeptId)).get().getParentId());
+        return TreeUtil.build(treeList, depts.stream()
+                .min(Comparator.comparingLong(SysDept::getDeptId))
+                .get().getParentId());
     }
 }

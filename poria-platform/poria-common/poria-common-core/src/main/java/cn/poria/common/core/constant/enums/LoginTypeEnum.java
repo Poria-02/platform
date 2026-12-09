@@ -4,7 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * 社交登录类型
+ * 定义账号密码、验证码及第三方登录的类型编码。
  */
 @Getter
 @AllArgsConstructor

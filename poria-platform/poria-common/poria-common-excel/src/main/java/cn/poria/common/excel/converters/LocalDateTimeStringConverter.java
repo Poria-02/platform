@@ -1,12 +1,12 @@
 package cn.poria.common.excel.converters;
 
-import com.alibaba.excel.converters.Converter;
-import com.alibaba.excel.enums.CellDataTypeEnum;
-import com.alibaba.excel.metadata.GlobalConfiguration;
-import com.alibaba.excel.metadata.data.ReadCellData;
-import com.alibaba.excel.metadata.data.WriteCellData;
-import com.alibaba.excel.metadata.property.ExcelContentProperty;
-import com.alibaba.excel.util.DateUtils;
+import org.apache.fesod.sheet.converters.Converter;
+import org.apache.fesod.sheet.enums.CellDataTypeEnum;
+import org.apache.fesod.sheet.metadata.GlobalConfiguration;
+import org.apache.fesod.sheet.metadata.data.ReadCellData;
+import org.apache.fesod.sheet.metadata.data.WriteCellData;
+import org.apache.fesod.sheet.metadata.property.ExcelContentProperty;
+import org.apache.fesod.sheet.util.DateUtils;
 
 import java.text.ParseException;
 import java.time.LocalDateTime;
@@ -14,6 +14,7 @@ import java.time.format.DateTimeFormatter;
 
 /**
  * LocalDateTime and string converter
+ * 读入时根据列配置或输入文本选择时间格式，写出时默认保留到秒。
  *
  * @author L.cm
  */

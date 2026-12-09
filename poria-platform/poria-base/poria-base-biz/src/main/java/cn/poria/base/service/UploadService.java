@@ -80,7 +80,8 @@ public class UploadService {
         }
 
         template.createBucket(publicBucket);
-        template.putObject(publicBucket, fileName, file.getInputStream(), file.getSize(), file.getContentType());
+        template.putObject(
+                publicBucket, fileName, file.getInputStream(), file.getSize(), file.getContentType());
 
         String url = template.getObjectURL(publicBucket, fileName, 7);
 
@@ -112,7 +113,8 @@ public class UploadService {
         }
         template.createBucket(privateBucket);
 
-        template.putObject(privateBucket, fileName, file.getInputStream(), file.getSize(), file.getContentType());
+        template.putObject(
+                privateBucket, fileName, file.getInputStream(), file.getSize(), file.getContentType());
 
         BaseFile baseFile = baseFileService.saveBaseFile(file, fileName, privateBucket, FileTypeConstant.PRIVATE);
 
@@ -174,7 +176,8 @@ public class UploadService {
 
         OSS client = new OSSClientBuilder().build(endpoint, accessKey, secretKey);
 
-        String host = "https://" + ("public".equals(model.getType()) ? publicBucket : privateBucket) + "." + endpoint.replace("https://", "");
+        String host = "https://" + ("public".equals(model.getType()) ? publicBucket : privateBucket)
+                + "." + endpoint.replace("https://", "");
 
         long expireTime = 3600;
         long expireEndTime = System.currentTimeMillis() + expireTime * 1000;
@@ -210,8 +213,11 @@ public class UploadService {
     }
 
     private void checkFile(String contentType) {
-        if (!(StrUtil.isBlank(contentType) || contentType.startsWith("image/") || contentType.startsWith("video/") ||
-                contentType.startsWith("audio/") || contentType.startsWith("application/pdf"))) {
+        if (!(StrUtil.isBlank(contentType)
+                || contentType.startsWith("image/")
+                || contentType.startsWith("video/")
+                || contentType.startsWith("audio/")
+                || contentType.startsWith("application/pdf"))) {
             log.error("不支持的文件类型");
             throw new ServiceException("上传失败,不支持该文件上传");
         }

@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 import java.util.Date;
 
 /**
- * 注入公共字段
+ * 在 MyBatis 写入和更新记录时填充操作者、时间和来源等公共字段。
  */
 @Slf4j
 @Component

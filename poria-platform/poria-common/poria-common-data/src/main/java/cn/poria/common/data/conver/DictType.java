@@ -1,5 +1,8 @@
 package cn.poria.common.data.conver;
 
+/**
+ * 区分结果转换所用的普通列表字典和分级字典。
+ */
 public enum DictType {
 
 	ITEM (1,"普通列表字典"),

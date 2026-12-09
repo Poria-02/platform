@@ -7,6 +7,9 @@ import com.fasterxml.jackson.databind.SerializerProvider;
 
 import java.io.IOException;
 
+/**
+ * 将 Hutool 的 {@code JSONNull} 写为 JSON 的空值。
+ */
 public class JSONNullSerializer extends JsonSerializer<JSONNull> {
 
     @Override

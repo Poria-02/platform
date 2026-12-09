@@ -1,5 +1,8 @@
 package cn.poria.common.core.constant;
 
+/**
+ * 定义公共响应码、数据状态、请求头及分页参数等共享常量。
+ */
 public interface CommonConstants {
 	/**
 	 * header 中租户ID
@@ -53,10 +56,6 @@ public interface CommonConstants {
 	 */
 	Integer FAIL = 1;
 
-	/**
-	 * 默认存储bucket
-	 */
-	String BUCKET_NAME = "ih";
 
 	/**
 	 * JSON 资源

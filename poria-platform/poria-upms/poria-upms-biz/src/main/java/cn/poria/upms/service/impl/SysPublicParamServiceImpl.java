@@ -18,7 +18,8 @@ public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper,
 
     @Cacheable(value = {"params_details"}, key = "#publicKey", unless = "#result == null ")
     public String getSysPublicParamKeyToValue(String publicKey) {
-        SysPublicParam sysPublicParam = this.baseMapper.selectOne(Wrappers.<SysPublicParam>lambdaQuery().eq(SysPublicParam::getPublicKey, publicKey));
+        SysPublicParam sysPublicParam = this.baseMapper.selectOne(Wrappers.<SysPublicParam>lambdaQuery()
+                .eq(SysPublicParam::getPublicKey, publicKey));
         return sysPublicParam != null ? sysPublicParam.getPublicValue() : null;
     }
 
@@ -28,19 +29,25 @@ public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper,
         if (DictTypeEnum.SYSTEM.getType().equals(param.getSystem())) {
             return R.failed("系统内置参数不能删除");
         } else {
-            SysPublicParam one = this.getOne(new LambdaQueryWrapper<SysPublicParam>().eq(SysPublicParam::getPublicKey, sysPublicParam.getPublicKey()));
-            return one != null && !one.getPublicId().equals(param.getPublicId()) ? R.failed("键重复，请核对后添加") : R.ok(this.updateById(sysPublicParam));
+            SysPublicParam one = this.getOne(new LambdaQueryWrapper<SysPublicParam>()
+                    .eq(SysPublicParam::getPublicKey, sysPublicParam.getPublicKey()));
+            return one != null && !one.getPublicId().equals(param.getPublicId())
+                    ? R.failed("键重复，请核对后添加")
+                    : R.ok(this.updateById(sysPublicParam));
         }
     }
 
     @CacheEvict(value = {"params_details"}, allEntries = true)
     public R removeParam(Long publicId) {
         SysPublicParam param = this.getById(publicId);
-        return DictTypeEnum.SYSTEM.getType().equals(param.getSystem()) ? R.failed("系统内置参数不能删除") : R.ok(this.removeById(publicId));
+        return DictTypeEnum.SYSTEM.getType().equals(param.getSystem())
+                ? R.failed("系统内置参数不能删除")
+                : R.ok(this.removeById(publicId));
     }
 
     public R saveParam(SysPublicParam sysPublicParam) {
-        SysPublicParam one = this.getOne(new LambdaQueryWrapper<SysPublicParam>().eq(SysPublicParam::getPublicKey, sysPublicParam.getPublicKey()));
+        SysPublicParam one = this.getOne(new LambdaQueryWrapper<SysPublicParam>()
+                .eq(SysPublicParam::getPublicKey, sysPublicParam.getPublicKey()));
         if (one != null) {
             throw new ServiceException("键重复，请核对后添加");
         } else {

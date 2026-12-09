@@ -53,8 +53,10 @@ public class AppVersionApiController {
         page.addOrder(OrderItem.desc("create_time"));
 
         LambdaQueryWrapper<BaseAppVersion> lambdaQueryWrapper = new LambdaQueryWrapper();
-        lambdaQueryWrapper.eq(StrUtil.isNotBlank(queryModel.getAppName()), BaseAppVersion::getAppName, queryModel.getAppName());
-        lambdaQueryWrapper.eq(StrUtil.isNotBlank(queryModel.getAppOs()), BaseAppVersion::getAppOs, queryModel.getAppOs());
+        lambdaQueryWrapper.eq(StrUtil.isNotBlank(queryModel.getAppName()),
+                BaseAppVersion::getAppName, queryModel.getAppName());
+        lambdaQueryWrapper.eq(StrUtil.isNotBlank(queryModel.getAppOs()),
+                BaseAppVersion::getAppOs, queryModel.getAppOs());
         return R.ok(baseAppVersionService.page(page, lambdaQueryWrapper).convert(version -> {
             AppVersionVo vo = new AppVersionVo();
             BeanUtils.copyProperties(version, vo);

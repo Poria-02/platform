@@ -30,6 +30,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
 
+/**
+ * 执行字典转换注解，将结果中的字典编码转换为对应的显示值。
+ */
 @Slf4j
 @Aspect
 @Component

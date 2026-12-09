@@ -7,6 +7,9 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+/**
+ * 使用参数值替换文本模板中的占位符，供消息内容渲染复用。
+ */
 public class TemplateUtil {
 
     private static final String REGEX = "\\$\\{(.+?)\\}";

@@ -25,6 +25,8 @@ import java.util.List;
 import java.util.Map;
 
 /**
+ * 为携带数据范围参数的 MyBatis 查询应用权限条件，并处理排序和计数。
+ *
  * @date 2020/11/29
  */
 public class DataScopeInnerInterceptor implements DataScopeInterceptor {
@@ -147,6 +149,9 @@ public class DataScopeInnerInterceptor implements DataScopeInterceptor {
 		}
 	}
 
+	/**
+	 * 保存分离排序后的 SQL、外层排序子句及其中的参数数量。
+	 */
 	private record OrderedSql(String sql, String orderBy, int orderParameters) { }
 
 	/**

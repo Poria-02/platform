@@ -8,7 +8,7 @@ import cn.poria.common.excel.handler.ManySheetWriteHandler;
 import cn.poria.common.excel.handler.SheetWriteHandler;
 import cn.poria.common.excel.handler.SingleSheetWriteHandler;
 import cn.poria.common.excel.head.I18nHeaderCellWriteHandler;
-import com.alibaba.excel.converters.Converter;
+import org.apache.fesod.sheet.converters.Converter;
 import lombok.RequiredArgsConstructor;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
@@ -19,6 +19,8 @@ import org.springframework.context.annotation.Bean;
 import java.util.List;
 
 /**
+ * 组装单表、多表和返回值处理器，在容器提供消息源时注册国际化表头处理器。
+ *
  * @author Hccake 2020/10/28
  * @version 1.0
  */
@@ -44,8 +46,8 @@ public class ExcelHandlerConfiguration {
 	 */
 	@Bean
 	@ConditionalOnMissingBean
-	public SingleSheetWriteHandler singleSheetWriteHandler() {
-		return new SingleSheetWriteHandler(configProperties, converterProvider, writerBuilderEnhancer());
+	public SingleSheetWriteHandler singleSheetWriteHandler(WriterBuilderEnhancer enhancer) {
+		return new SingleSheetWriteHandler(configProperties, converterProvider, enhancer);
 	}
 
 	/**
@@ -53,8 +55,8 @@ public class ExcelHandlerConfiguration {
 	 */
 	@Bean
 	@ConditionalOnMissingBean
-	public ManySheetWriteHandler manySheetWriteHandler() {
-		return new ManySheetWriteHandler(configProperties, converterProvider, writerBuilderEnhancer());
+	public ManySheetWriteHandler manySheetWriteHandler(WriterBuilderEnhancer enhancer) {
+		return new ManySheetWriteHandler(configProperties, converterProvider, enhancer);
 	}
 
 	/**

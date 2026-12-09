@@ -7,6 +7,9 @@ import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.mapping.SqlSource;
 
 
+/**
+ * 构建按数据范围查询记录列表的 Mapper 查询映射。
+ */
 public class SelectListByScope extends AbstractMethod {
 
 	public SelectListByScope() {

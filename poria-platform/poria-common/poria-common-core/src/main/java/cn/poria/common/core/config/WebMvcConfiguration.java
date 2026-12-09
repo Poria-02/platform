@@ -29,9 +29,9 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import static org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication.Type.SERVLET;
 
 /**
+ * 注册 Servlet 请求参数的日期和时间格式，以及国际化消息资源。
+ *
  * @date 2019-06-24
- * <p>
- * 注入自自定义SQL 过滤
  */
 @AutoConfiguration
 @ConditionalOnWebApplication(type = SERVLET)

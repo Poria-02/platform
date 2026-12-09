@@ -15,7 +15,7 @@ import lombok.extern.slf4j.Slf4j;
 import java.util.*;
 
 /**
- * 根据当前用户的有效角色计算范围；调用方指定的范围只能缩小权限。
+ * 按当前用户的有效角色和部门关系计算可见部门。调用方指定的部门只能收窄该范围。
  */
 @Slf4j
 @RequiredArgsConstructor

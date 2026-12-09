@@ -10,6 +10,8 @@ import org.springframework.expression.spel.standard.SpelExpressionParser;
 import java.lang.reflect.Method;
 
 /**
+ * 按名称配置解析导出文件名，包含井号的配置使用 Spring SpEL 求值。
+ *
  * @date 2020/3/29
  */
 public class NameSpelExpressionProcessor implements NameProcessor {

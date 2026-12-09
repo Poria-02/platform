@@ -22,9 +22,9 @@ import java.util.Optional;
 import java.util.function.Predicate;
 
 /**
+ * 将请求中的分页和排序参数绑定到 MyBatis-Plus Page，并过滤排序字段中的不允许关键字。
+ *
  * @date 2019-06-24
- * <p>
- * 解决Mybatis Plus Order By SQL注入问题
  */
 @Slf4j
 public class SqlFilterArgumentResolver implements HandlerMethodArgumentResolver {

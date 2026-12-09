@@ -3,6 +3,8 @@ package cn.poria.common.data.conver.annotation;
 import java.lang.annotation.*;
 
 /**
+ * 声明内容审核所需的业务标识、目标字段和审核方式。
+ *
  * author qiaodi
  * date 2025/9/18 09:03
  * version 6.7.3

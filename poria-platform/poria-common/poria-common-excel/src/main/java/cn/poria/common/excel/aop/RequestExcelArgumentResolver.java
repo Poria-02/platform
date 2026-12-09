@@ -3,7 +3,7 @@ package cn.poria.common.excel.aop;
 import cn.poria.common.excel.annotation.RequestExcel;
 import cn.poria.common.excel.converters.*;
 import cn.poria.common.excel.handler.ListAnalysisEventListener;
-import com.alibaba.excel.EasyExcel;
+import org.apache.fesod.sheet.FesodSheet;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.SneakyThrows;
 import lombok.extern.slf4j.Slf4j;
@@ -25,6 +25,7 @@ import java.util.List;
 
 /**
  * 上传excel 解析注解
+ * 将请求中 Excel 的首个工作表映射为目标 DTO 列表，并通过 {@code BindingResult} 提供行校验明细。
  *
  * @author L.cm
  * @date 2021/4/16
@@ -69,7 +70,7 @@ public class RequestExcelArgumentResolver implements HandlerMethodArgumentResolv
         Class<?> excelModelClass = ResolvableType.forMethodParameter(parameter).getGeneric(0).resolve();
 
         // 这里需要指定读用哪个 class 去读，然后读取第一个 sheet 文件流会自动关闭
-        EasyExcel.read(inputStream, excelModelClass, readListener)
+        FesodSheet.read(inputStream, excelModelClass, readListener)
                 .registerConverter(LocalDateStringConverter.INSTANCE)
                 .registerConverter(LocalTimeStringConverter.INSTANCE)
                 .registerConverter(LocalDateTimeStringConverter.INSTANCE)

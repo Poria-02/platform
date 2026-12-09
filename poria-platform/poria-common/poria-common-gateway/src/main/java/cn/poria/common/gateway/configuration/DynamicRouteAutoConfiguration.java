@@ -2,11 +2,9 @@ package cn.poria.common.gateway.configuration;
 
 import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.dto.RouteDto;
-import cn.poria.common.core.util.SpringContextHolder;
-import cn.poria.common.gateway.support.RouteCacheHolder;
+import cn.poria.common.gateway.support.RedisRouteDefinitionWriter;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
-import org.springframework.cloud.gateway.event.RefreshRoutesEvent;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ComponentScan;
 import org.springframework.context.annotation.Configuration;
@@ -47,14 +45,14 @@ public class DynamicRouteAutoConfiguration {
 	 * @return
 	 */
 	@Bean
-	public RedisMessageListenerContainer redisContainer(RedisConnectionFactory redisConnectionFactory) {
+	public RedisMessageListenerContainer redisContainer(RedisConnectionFactory redisConnectionFactory,
+			RedisRouteDefinitionWriter routeRepository) {
 		RedisMessageListenerContainer container = new RedisMessageListenerContainer();
 		container.setConnectionFactory(redisConnectionFactory);
 		container.addMessageListener((message, bytes) -> {
 			log.info("接收到重新JVM 重新加载路由事件");
-			RouteCacheHolder.removeRouteList();
-			// 发送刷新路由事件
-			SpringContextHolder.publishEvent(new RefreshRoutesEvent(this));
+			routeRepository.reloadRoutes().subscribe(null,
+					error -> log.error("加载 Redis 路由失败，保留当前路由", error));
 		}, new ChannelTopic(CacheConstants.ROUTE_JVM_RELOAD_TOPIC));
 		return container;
 	}

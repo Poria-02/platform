@@ -6,6 +6,9 @@ import com.baomidou.mybatisplus.core.metadata.TableInfo;
 import org.apache.ibatis.mapping.MappedStatement;
 import org.apache.ibatis.mapping.SqlSource;
 
+/**
+ * 构建按数据范围分页查询记录的 Mapper 查询映射。
+ */
 public class SelectPageByScope extends AbstractMethod {
 
 	public SelectPageByScope() {

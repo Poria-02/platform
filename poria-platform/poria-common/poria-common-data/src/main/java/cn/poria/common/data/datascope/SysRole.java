@@ -8,7 +8,7 @@ import lombok.Data;
 import java.time.LocalDateTime;
 
 /**
- * 角色表
+ * 承载角色标识、数据权限类型和自定义范围等数据权限角色信息。
  */
 @Data
 public class SysRole  {

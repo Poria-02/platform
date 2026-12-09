@@ -4,7 +4,7 @@ import lombok.AllArgsConstructor;
 import lombok.Getter;
 
 /**
- * 字典类型
+ * 区分系统内置字典与业务字典。
  */
 @Getter
 @AllArgsConstructor

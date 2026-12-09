@@ -21,6 +21,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
+ * 注册 Excel 导入参数解析器和导出返回值处理器，并将它们接入 Spring MVC。
+ *
  * @date 2020/3/29
  * <p>
  * 配置初始化

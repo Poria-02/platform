@@ -1,9 +1,9 @@
 package cn.poria.common.core.util;
 
 /**
+ * 定义从输入字符串提取所需内容及获取对应键的契约。
+ *
  * @date 2020/9/29
- * <p>
- * 字符串处理，方便其他模块解耦处理
  */
 public interface KeyStrResolver {
 

@@ -12,11 +12,11 @@ spring:
         security.protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
         sasl.mechanism: ${KAFKA_SASL_MECHANISM:SCRAM-SHA-512}
         sasl.jaas.config: ${KAFKA_SASL_JAAS_CONFIG:}
-    poria-producer:
+    producer:
       key-serializer: org.apache.kafka.common.serialization.StringSerializer
       value-serializer: org.apache.kafka.common.serialization.StringSerializer
       properties:
-        max.request.size: 10485760
-        security.protocol: ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
-        sasl.mechanism: ${KAFKA_SASL_MECHANISM:SCRAM-SHA-512}
-        sasl.jaas.config: ${KAFKA_SASL_JAAS_CONFIG:}
+        "[max.request.size]": 10485760
+        "[security.protocol]": ${KAFKA_SECURITY_PROTOCOL:PLAINTEXT}
+        "[sasl.mechanism]": ${KAFKA_SASL_MECHANISM:SCRAM-SHA-512}
+        "[sasl.jaas.config]": ${KAFKA_SASL_JAAS_CONFIG:}

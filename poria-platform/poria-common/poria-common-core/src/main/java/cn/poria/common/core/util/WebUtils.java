@@ -38,6 +38,8 @@ import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
 /**
+ * 提供请求和响应获取、Cookie 操作、客户端标识解析及 Web 方法注解判断。
+ *
  * Miscellaneous utilities for web applications.
  *
  * @author L.cm

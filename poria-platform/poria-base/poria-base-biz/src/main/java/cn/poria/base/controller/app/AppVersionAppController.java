@@ -37,9 +37,10 @@ public class AppVersionAppController {
     @Inner(value = false)
     @GetMapping("/checkVersion/{appName}/{appOs}/{version}")
     @Operation(summary = "校验app版本", description = "校验APP版本")
-    public R<CheckVersionVo> checkVersion(@PathVariable("appName") String appName,
-                                          @PathVariable("appOs") String appOs,
-                                          @PathVariable("version") String version) {
+    public R<CheckVersionVo> checkVersion(
+            @PathVariable("appName") String appName,
+            @PathVariable("appOs") String appOs,
+            @PathVariable("version") String version) {
         return R.ok(baseAppVersionService.checkVersion(appName, appOs, version));
     }
 

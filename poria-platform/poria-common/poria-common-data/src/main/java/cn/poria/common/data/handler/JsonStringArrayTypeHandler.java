@@ -15,7 +15,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 
 /**
- * Mybatis数组,符串互转
+ * 在 {@code String[]} 与逗号分隔的数据库字符串之间转换。
  * <p>
  * MappedJdbcTypes 数据库中的数据类型 MappedTypes java中的的数据类型
  *
