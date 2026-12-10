@@ -18,6 +18,7 @@ import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.IPUtils;
 import cn.poria.common.core.util.R;
 import cn.poria.common.data.datascope.DataScope;
+import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.AdminSendCodeDTO;
 import cn.poria.upms.api.dto.UserDTO;
@@ -77,6 +78,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     private final SysDeptRelationService sysDeptRelationService;
 
     private final StringRedisTemplate redisTemplate;
+
+    private final PlatRedisOAuth2AuthorizationService authorizationService;
 
     @Value("#{'${write.mobiles}'.split(',')}")
     private List<String> writeMobiles;
@@ -180,6 +183,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         return Boolean.TRUE;
     }
 
+    @Transactional(rollbackFor = {Exception.class})
     @CacheEvict(value = {"user_details"}, key = "#userDto.username")
     public R<Boolean> updateUserInfo(UserDTO userDto) {
         AES aes = new AES(
@@ -227,7 +231,17 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
             sysUser.setUserId(userVO.getUserId());
             sysUser.setAvatar(userDto.getAvatar());
-            return R.ok(this.updateById(sysUser));
+            if (sysUser.getPassword() == null) {
+                return R.ok(this.updateById(sysUser));
+            }
+            boolean updated = this.update(sysUser, Wrappers.<SysUser>lambdaUpdate()
+                    .eq(SysUser::getUserId, userVO.getUserId())
+                    .eq(SysUser::getPassword, userVO.getPassword()));
+            if (!updated) {
+                return R.failed("密码已变更，请重新登录");
+            }
+            this.authorizationService.revokeAdminSessions(userVO.getUserId().toString(), sysUser.getPassword());
+            return R.ok(true);
         }
     }
 
@@ -241,6 +255,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     }
 
+    @Transactional(rollbackFor = {Exception.class})
     @CacheEvict(value = {"user_details"}, key = "#userDto.username")
     public R<Boolean> updateUserPwd(UserPwdUpdateDTO userDto) {
         AES aes = new AES(
@@ -264,10 +279,17 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 return R.failed("密码必须包含大小写字母、数字和特殊符号，长度为8–20位");
             } else {
                 this.weakPwdCheck(userDto.getNewpassword1());
-                return R.ok(this.update(new LambdaUpdateWrapper<SysUser>()
-                        .set(SysUser::getPassword, ENCODER.encode(userDto.getNewpassword1()))
+                String encodedPassword = ENCODER.encode(userDto.getNewpassword1());
+                boolean updated = this.update(new LambdaUpdateWrapper<SysUser>()
+                        .set(SysUser::getPassword, encodedPassword)
                         .set(SysUser::getLastPwdUpdateTime, new Date())
-                        .eq(SysUser::getUserId, existUser.getUserId())));
+                        .eq(SysUser::getUserId, existUser.getUserId())
+                        .eq(SysUser::getPassword, existUser.getPassword()));
+                if (!updated) {
+                    return R.failed("密码已变更，请重新登录");
+                }
+                this.authorizationService.revokeAdminSessions(existUser.getUserId().toString(), encodedPassword);
+                return R.ok(true);
             }
         } else {
             return R.failed("参数错误");
@@ -283,7 +305,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         }
 
         SysUser sysUser = new SysUser();
-        BeanUtils.copyProperties(userDto, sysUser);
+        BeanUtils.copyProperties(userDto, sysUser, "password", "lastPwdUpdateTime");
         sysUser.setUpdateTime(LocalDateTime.now());
         if (StrUtil.isNotBlank(userDto.getPassword())) {
             AES aes = new AES(
@@ -303,7 +325,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             this.redisTemplate.delete("ADMIN_PWD_LIMIT_KEY:" + sysUser.getUserId());
         }
 
-        this.updateById(sysUser);
+        if (!this.updateById(sysUser)) {
+            return false;
+        }
         this.sysUserRoleService.remove(Wrappers.<SysUserRole>lambdaUpdate()
                 .eq(SysUserRole::getUserId, userDto.getUserId()));
         userDto.getRole().forEach((roleId) -> {
@@ -312,6 +336,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             userRole.setRoleId(roleId);
             userRole.insert();
         });
+        if (sysUser.getPassword() != null) {
+            this.authorizationService.revokeAdminSessions(sysUser.getUserId().toString(), sysUser.getPassword());
+        }
         return Boolean.TRUE;
     }
 
@@ -420,6 +447,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             final SysUserRoleService sysUserRoleService,
             final SysDeptRelationService sysDeptRelationService,
             final StringRedisTemplate redisTemplate,
+            final PlatRedisOAuth2AuthorizationService authorizationService,
             final List<String> writeMobiles) {
         this.authConfigProperties = authConfigProperties;
         this.sysMenuService = sysMenuService;
@@ -428,6 +456,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         this.sysUserRoleService = sysUserRoleService;
         this.sysDeptRelationService = sysDeptRelationService;
         this.redisTemplate = redisTemplate;
+        this.authorizationService = authorizationService;
         this.writeMobiles = writeMobiles;
     }
 }

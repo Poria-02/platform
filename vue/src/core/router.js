@@ -28,7 +28,7 @@ export function installMenuRoutes(menus) {
     const route = {
       path: menu.path.slice(1),
       name: `menu:${menu.path}`,
-      meta: { title: menu.title, icon: menu.icon, menuPath: menu.path, expectedFiles: pageFiles(menu.path, menu.title) },
+      meta: { title: menu.title, icon: menu.icon, menuPath: menu.path, available: Boolean(component || redirect), expectedFiles: pageFiles(menu.path, menu.title) },
       ...(redirect ? { redirect } : { component: component || (() => import('@/views/not-found/index.vue')) })
     }
     router.addRoute('console', route)
@@ -41,20 +41,35 @@ export function clearMenuRoutes() {
   installed.clear()
 }
 
-router.beforeEach(async to => {
+// 站内菜单使用静态路径段。查询参数和锚点随目标页恢复。
+export function loginReturnPath(target) {
+  if (typeof target !== 'string') return ''
+  const path = target.split(/[?#]/, 1)[0]
+  if (!/^\/[\w-]+(?:\/[\w-]+)*\/?$/.test(path) || /^\/login\/?$/i.test(path)) return ''
+  return target
+}
+
+export function loginLocation(target) {
+  const redirect = loginReturnPath(target)
+  return redirect ? { name: 'login', query: { redirect } } : { name: 'login' }
+}
+
+router.beforeEach(async (to, from) => {
   const session = useSession()
   if (to.meta.public) return session.authenticated ? '/index' : true
-  if (!session.authenticated) return { path: '/login', query: { redirect: to.fullPath } }
+  if (!session.authenticated) return loginLocation(to.fullPath)
   if (to.name === 'home') return true
   if (!session.menusReady) {
     try {
       installMenuRoutes(await session.ensureMenus())
-      return { path: to.fullPath, replace: true }
+      return { path: to.path, query: to.query, hash: to.hash, replace: true }
     } catch {
-      if (!session.authenticated) return { path: '/login', query: { redirect: to.fullPath } }
+      if (!session.authenticated) return loginLocation(to.fullPath)
       return to.path === '/index' ? true : '/index'
     }
   }
+  if (from.name === 'login' && (to.name === 'not-found' || to.meta.available === false ||
+      (to.name === 'profile' && !session.hasPermission('sys_user_profile')))) return '/index'
   return true
 })
 

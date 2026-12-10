@@ -28,7 +28,7 @@ export function startIdleMonitor() {
     if (revoking || !session.authenticated) return
     revoking = true
     clearTimeout(timer)
-    try { await session.signOut() }
+    try { await session.expireSession(session.current.idleId) }
     catch { session.clearLocal(); await session.redirectToLogin() }
     ElMessage.info('已超过 30 分钟未操作，请重新登录')
     revoking = false

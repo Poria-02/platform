@@ -16,6 +16,7 @@
 
 package cn.poria.auth.endpoint;
 
+import cn.hutool.core.collection.ListUtil;
 import cn.hutool.core.date.DatePattern;
 import cn.hutool.core.date.TemporalAccessorUtil;
 import cn.hutool.core.map.MapUtil;
@@ -30,6 +31,7 @@ import cn.poria.common.core.util.R;
 import cn.poria.common.core.util.RetOps;
 import cn.poria.common.core.util.SpringContextHolder;
 import cn.poria.common.security.annotation.Inner;
+import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.upms.api.entity.SysOauthClientDetails;
 import cn.poria.upms.api.feign.RemoteClientDetailsService;
 import cn.poria.upms.api.vo.response.token.TokenVo;
@@ -52,7 +54,6 @@ import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenRespon
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
-import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.web.authentication.AuthenticationFailureHandler;
@@ -61,10 +62,10 @@ import org.springframework.util.StringUtils;
 import org.springframework.web.bind.annotation.*;
 
 import java.security.Principal;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -81,7 +82,7 @@ public class PlatTokenEndpoint {
     private final HttpMessageConverter<OAuth2AccessTokenResponse> accessTokenHttpResponseConverter = new OAuth2AccessTokenResponseHttpMessageConverter();
     private final AuthenticationFailureHandler authenticationFailureHandler = new PlatAuthenticationFailureHandler();
 
-    private final OAuth2AuthorizationService authorizationService;
+    private final PlatRedisOAuth2AuthorizationService authorizationService;
 
     private final RemoteClientDetailsService clientDetailsService;
 
@@ -209,11 +210,20 @@ public class PlatTokenEndpoint {
         int current = MapUtil.getInt(params, CommonConstants.CURRENT);
         int size = MapUtil.getInt(params, CommonConstants.SIZE);
         Set<String> keys = redisTemplate.keys(key);
-        List<String> pages = keys.stream().skip((current - 1) * size).limit(size).collect(Collectors.toList());
+        long offset = ((long) current - 1) * size;
+        long total = 0;
+        List<OAuth2Authorization> pageAuthorizations = new ArrayList<>();
+        for (List<String> batch : ListUtil.partition(new ArrayList<>(keys), 100)) {
+            for (OAuth2Authorization authorization : authorizationService.findActiveAccessTokens(batch)) {
+                if (total >= offset && pageAuthorizations.size() < size) {
+                    pageAuthorizations.add(authorization);
+                }
+                total++;
+            }
+        }
         Page result = new Page(current, size);
 
-        List<TokenVo> tokenVoList = Objects.requireNonNull(redisTemplate.opsForValue().multiGet(pages)).stream().map(obj -> {
-            OAuth2Authorization authorization = (OAuth2Authorization) obj;
+        List<TokenVo> tokenVoList = pageAuthorizations.stream().map(authorization -> {
             TokenVo tokenVo = new TokenVo();
             tokenVo.setClientId(authorization.getRegisteredClientId());
             tokenVo.setId(authorization.getId());
@@ -231,7 +241,7 @@ public class PlatTokenEndpoint {
             return tokenVo;
         }).collect(Collectors.toList());
         result.setRecords(tokenVoList);
-        result.setTotal(keys.size());
+        result.setTotal(total);
         return R.ok(result);
     }
 

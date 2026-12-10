@@ -78,7 +78,7 @@ function formatTime(value) {
 async function handleSaved(mode) {
   if (mode === 'password') {
     profile.value = null
-    await session.signOut()
+    await session.signOut({ rememberTarget: true })
   } else { await loadProfile() }
 }
 

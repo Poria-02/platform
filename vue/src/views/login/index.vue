@@ -42,6 +42,7 @@ import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index.mjs'
 import { useSession } from '@/core/session'
+import { loginReturnPath } from '@/core/router'
 import { captcha } from './api'
 import ExpiredPasswordDialog from './ExpiredPasswordDialog.vue'
 
@@ -87,8 +88,7 @@ async function submit() {
   try {
     if (!(await formRef.value.validate().catch(() => false))) return
     await session.signIn({ ...form })
-    const redirect = String(route.query.redirect || '')
-    await router.replace(redirect.startsWith('/') && !redirect.startsWith('//') ? redirect : '/index')
+    await router.replace(loginReturnPath(route.query.redirect) || '/index')
   } catch (error) {
     if (error.code === 602) {
       passwordDialog.value.open(form.username.trim())

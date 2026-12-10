@@ -58,6 +58,7 @@
 import { computed, nextTick, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { normalizeSelectValue } from '@/core/resourceValues'
+import { useSession } from '@/core/session'
 
 import * as api from './api'
 
@@ -72,6 +73,7 @@ const props = defineProps({
   roleChoices: { type: Array, required: true }
 })
 const emit = defineEmits(["saved"])
+const session = useSession()
 
 async function prepareEdit(row) {
   const user = await api.detail(row.userId)
@@ -87,7 +89,7 @@ async function prepareEdit(row) {
   }
 }
 
-const editor = reactive({ open: false, editing: false, saving: false, changePassword: false, originalPhone: '', form: {} })
+const editor = reactive({ open: false, editing: false, editingSelf: false, saving: false, changePassword: false, originalPhone: '', form: {} })
 
 const formRef = ref()
 const passwordActive = computed(() => !editor.editing || editor.changePassword)
@@ -114,6 +116,9 @@ function showEditor(form, editing) {
   form.role = normalizeSelectValue(form.role, { multiple: true }, props.roleChoices)
   form.lockFlag = normalizeSelectValue(form.lockFlag, { dictionary: 'status_type' }, props.lockFlagChoices)
   editor.editing = editing
+  editor.editingSelf = editing && (session.current?.userId != null
+    ? String(form.userId) === String(session.current.userId)
+    : form.username === session.current?.username)
   editor.changePassword = false
   editor.originalPhone = form.phone
   form.password = ''
@@ -162,11 +167,17 @@ async function save() {
     if (!passwordActive.value) delete form.password
     if (editor.editing && form.phone === editor.originalPhone) delete form.phone
 
+    const sessionId = session.current?.idleId
     const result = await (editor.editing ? api.update(form) : api.create(form))
     if (result === false) { ElMessage.error('保存未完成'); return }
-    ElMessage.success(editor.editing && editor.changePassword ? '用户资料和密码已更新' : '保存成功')
     editor.open = false
     clearPasswords()
+    if (editor.editingSelf && editor.changePassword) {
+      ElMessage.success('密码已修改，请重新登录')
+      await session.expireSession(sessionId)
+      return
+    }
+    ElMessage.success(editor.editing && editor.changePassword ? '用户资料和密码已更新' : '保存成功')
     emit('saved')
 
   } catch {

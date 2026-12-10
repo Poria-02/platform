@@ -53,19 +53,15 @@ export const useSession = defineStore('session', {
       return refreshers.get(this)(options)
     },
     async expireSession(id) {
-      if (this.current?.idleId !== id) return
-      const accessToken = this.current.accessToken
-      this.clearLocal()
-      void logout(accessToken).catch(() => undefined)
-      await this.redirectToLogin()
+      if (!this.current || this.current.idleId !== id) return
+      await this.signOut({ rememberTarget: true })
     },
-    async redirectToLogin() {
-      const { default: router, clearMenuRoutes } = await import('./router')
+    async redirectToLogin(rememberTarget = true) {
+      const { default: router, clearMenuRoutes, loginLocation } = await import('./router')
       if (this.current) return
       clearMenuRoutes()
-      if (router.currentRoute.value.path !== '/login') {
-        await router.replace('/login')
-      }
+      const route = router.currentRoute.value
+      if (route.name !== 'login') await router.replace(loginLocation(rememberTarget ? route.fullPath : ''))
     },
     async ensureMenus({ force = false } = {}) {
       const sessionId = this.current?.idleId
@@ -110,11 +106,11 @@ export const useSession = defineStore('session', {
       this.menuError = ''
       this.menusLoading = null
     },
-    async signOut() {
+    async signOut({ rememberTarget = false } = {}) {
       const accessToken = this.current?.accessToken
       this.clearLocal()
       if (accessToken) void logout(accessToken).catch(() => undefined)
-      await this.redirectToLogin()
+      await this.redirectToLogin(rememberTarget)
     }
   }
 })
@@ -143,6 +139,6 @@ export function startPageSessionMonitor() {
   const session = useSession()
   window.addEventListener('pageshow', event => {
     // 从浏览器前进/后退缓存恢复的页面也不复用旧账号。
-    if (event.persisted && session.authenticated) void session.signOut()
+    if (event.persisted && session.authenticated) void session.expireSession(session.current.idleId)
   })
 }

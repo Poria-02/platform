@@ -28,6 +28,7 @@ export function tokenDetails(data, previous = {}, now = Date.now()) {
   return {
     accessToken,
     refreshToken,
+    userId: user?.id ?? previous.userId ?? null,
     departmentId: user ? user.orgId ?? null : previous.departmentId ?? null,
     permissions: Array.isArray(authorities)
       ? authorities.map(item => typeof item === 'string' ? item : item?.authority).filter(Boolean)
@@ -42,6 +43,7 @@ export function tokenDetails(data, previous = {}, now = Date.now()) {
 export function readSession() {
   try {
     const value = JSON.parse(sessionStorage.getItem(storageKey) || 'null')
+    if (value?.protocol === 'pkce') return null
     if (!value?.accessToken || (value.expiresAt && Date.now() >= value.expiresAt && !value.refreshToken)) return null
     return value
   } catch {

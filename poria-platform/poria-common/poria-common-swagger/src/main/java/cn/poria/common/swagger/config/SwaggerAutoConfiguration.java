@@ -9,16 +9,10 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 
 /**
- * swagger配置
+ * 由 {@code @EnablePaltDoc} 导入的 Swagger 配置。
  *
- * <p>
- * 禁用方法1：使用注解@Profile({"dev","test"})
- *
- * 表示在开发或测试环境开启，而在生产关闭。（推荐使用） 禁用方法2：使用注解@ConditionalOnProperty(name = "swagger.enable",
- *
- * havingValue = "true") 然后在测试配置或者开发配置中添加swagger.enable=true即可开启，生产环境不填则默认关闭Swagger.
- * </p>
- *
+ * <p>{@code swagger.enabled} 默认开启，设为 {@code false} 时跳过此配置类。
+ * 业务服务通过 {@code springdoc.api-docs.enabled} 控制接口文档端点。</p>
  */
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "swagger.enabled", matchIfMissing = true)

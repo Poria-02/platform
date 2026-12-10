@@ -18,7 +18,7 @@ import java.util.Map;
 public class SwaggerProperties {
 
 	/**
-	 * 是否开启swagger
+	 * 是否加载本模块的 Swagger 配置，默认为 true
 	 */
 	private Boolean enabled = true;
 
