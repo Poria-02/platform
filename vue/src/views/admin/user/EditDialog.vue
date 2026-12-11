@@ -18,7 +18,6 @@
         <div class="user-editor-grid">
           <el-form-item label="所属部门" prop="deptId">
             <el-tree-select v-model="editor.form.deptId" :data="editor.editing ? editDepartments : departments" :props="{ label: 'name', children: 'children' }" node-key="id" popper-class="department-tree-popper" :indent="22" highlight-current check-strictly filterable style="width:100%" placeholder="请选择所属部门" @visible-change="visible => !editor.editing && loadDepartments(visible)" /><span v-if="!editor.editing && departmentError" class="department-error">{{ departmentError }}</span>
-            <span v-if="!editor.editing && !administrator" class="assignment-hint">仅可选择本级及下级部门</span>
           </el-form-item>
           <el-form-item label="角色" prop="role">
             <el-select v-model="editor.form.role" multiple :disabled="editor.editing && !roleChoices.length" style="width:100%" placeholder="请选择角色" @update:model-value="clearFieldError('role')"><el-option v-for="option in formRoleChoices" :key="option.value" :label="option.label" :value="option.value" :disabled="option.disabled" /></el-select>
@@ -64,7 +63,6 @@ import * as api from './api'
 
 const props = defineProps({
   departments: { type: Array, required: true },
-  administrator: { type: Boolean, required: true },
   departmentError: { type: String, required: true },
   loadDepartments: { type: Function, required: true },
   canCreate: { type: Boolean, required: true },
@@ -210,7 +208,6 @@ defineExpose({ openCreate, openEdit })
 :global(.business-dialog.user-editor-dialog .el-dialog__footer) { flex-shrink: 0; }
 :global(.business-dialog.user-editor-dialog .el-dialog__body) { flex: 0 1 auto; max-height: none; scrollbar-gutter: stable; }
 .department-error { color: #a94637; font-size: 13px; }
-.assignment-hint { display: block; margin-top: 6px; color: var(--muted); font-size: 12px; }
 .user-editor-form { display: block; }
 .user-editor-section + .user-editor-section { margin-top: 4px; padding-top: 22px; border-top: 1px solid #eee; }
 .section-heading { display: block; margin-bottom: 18px; }

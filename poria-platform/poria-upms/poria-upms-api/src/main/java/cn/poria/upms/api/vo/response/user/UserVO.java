@@ -66,6 +66,9 @@ public class UserVO implements Serializable {
     @Schema(description = "当前账号能否打开编辑表单并修改该用户")
     private boolean canEdit;
 
+    @Schema(description = "当前账号能否删除该用户")
+    private boolean canDelete;
+
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "编辑详情中的可选目标部门")
     private List<DeptTree> editableDepartments;

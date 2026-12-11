@@ -18,7 +18,6 @@ import org.springframework.beans.BeanUtils;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -113,11 +112,6 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept> impl
                 })
                 .collect(Collectors.toList());
         log.info("treeList:{}", treeList);
-        if (CollUtil.isEmpty(treeList)) {
-            return new ArrayList<>();
-        }
-        return TreeUtil.build(treeList, depts.stream()
-                .min(Comparator.comparingLong(SysDept::getDeptId))
-                .get().getParentId());
+        return TreeUtil.build(treeList);
     }
 }

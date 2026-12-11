@@ -1,5 +1,6 @@
 package cn.poria.upms.controller.inner;
 
+import cn.poria.common.core.constant.CommonConstants;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
 import cn.poria.common.security.annotation.Inner;
@@ -25,6 +26,14 @@ public class SysUserInnerController {
 
     @Resource
     private final SysUserService userService;
+
+    @Inner
+    @GetMapping("/session/frozen/{userId}")
+    @Operation(summary = "查询管理端账号冻结状态")
+    public R<Boolean> isFrozen(@PathVariable Long userId) {
+        return R.ok(this.userService.exists(Wrappers.<SysUser>lambdaQuery()
+                .eq(SysUser::getUserId, userId).eq(SysUser::getLockFlag, CommonConstants.STATUS_LOCK)));
+    }
 
     @Inner
     @GetMapping({"/info/{username}", "/info/{username}/{userType}"})

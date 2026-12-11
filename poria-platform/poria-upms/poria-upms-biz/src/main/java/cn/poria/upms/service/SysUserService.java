@@ -21,7 +21,7 @@ public interface SysUserService extends IService<SysUser> {
 
    IPage getUsersWithRolePage(Page page, UserDTO userDTO);
 
-   Boolean deleteUserById(SysUser sysUser);
+   Boolean deleteUserById(Long userId);
 
    R<Boolean> updateUserInfo(UserProfileUpdateModel model);
 

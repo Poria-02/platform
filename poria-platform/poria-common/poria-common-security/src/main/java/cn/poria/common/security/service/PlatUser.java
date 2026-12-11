@@ -76,6 +76,11 @@ public class PlatUser extends User implements OAuth2AuthenticatedPrincipal {
     @Getter
     private String loginType;
 
+    /** 管理端登录时的冻结版本，刷新令牌时沿用登录快照。 */
+    @Getter
+    @Setter
+    private String freezeVersion;
+
     @Setter
     @Getter
     private Set<String> roles;

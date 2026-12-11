@@ -14,6 +14,7 @@ import cn.poria.common.core.util.R;
 import cn.poria.common.security.component.AuthConfigProperties;
 import cn.poria.common.security.constant.PlatLoginType;
 import cn.poria.common.security.service.PlatAuthenticationToken;
+import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.service.PlatUserLoginService;
 import cn.poria.common.security.util.AuthConstant;
@@ -53,6 +54,9 @@ public class AdminPwdLoginServiceImpl implements PlatUserLoginService {
 
 	@Resource
     private AuthConfigProperties authConfigProperties;
+
+    @Resource
+    private PlatRedisOAuth2AuthorizationService authorizationService;
 
     @Override
     public UserDetails loadUser(PlatAuthenticationToken token, boolean checkVerifyCode) {
@@ -125,8 +129,10 @@ public class AdminPwdLoginServiceImpl implements PlatUserLoginService {
         boolean enabled = StrUtil.equals(user.getLockFlag(), CommonConstants.STATUS_NORMAL);
 
 
-        return new PlatUser(user.getUserId().toString(), user.getDeptId(), user.getPhone(), user.getAvatar(), user.getUserId().toString(),
+        PlatUser principal = new PlatUser(user.getUserId().toString(), user.getDeptId(), user.getPhone(), user.getAvatar(), user.getUserId().toString(),
                 user.getUsername(), user.getPassword(), token.getLoginModel().getLoginType(), enabled, true, true,
                 !CommonConstants.STATUS_LOCK.equals(user.getLockFlag()), authorities, roleIds);
+        principal.setFreezeVersion(authorizationService.getAdminFreezeVersion(principal.getId()));
+        return principal;
     }
 }

@@ -29,6 +29,7 @@ import org.springframework.util.CollectionUtils;
 import java.security.Principal;
 import java.util.Collection;
 import java.util.LinkedHashSet;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
@@ -146,6 +147,7 @@ public class PlatAuthenticationProvider implements AuthenticationProvider {
             OAuth2Authorization.Builder authorizationBuilder = OAuth2Authorization
                     .withRegisteredClient(registeredClient).principalName(userDetails.getUsername())
                     .authorizationGrantType(platAuthenticationToken.getAuthorizationGrantType())
+                    .attribute(Principal.class.getName(), usernamePasswordAuthenticationToken)
                     .authorizedScopes(authorizedScopes);
 
             // ----- Access token -----
@@ -163,10 +165,7 @@ public class PlatAuthenticationProvider implements AuthenticationProvider {
                 authorizationBuilder.id(accessToken.getTokenValue())
                         .token(accessToken,
                                 (metadata) -> metadata.put(OAuth2Authorization.Token.CLAIMS_METADATA_NAME,
-                                        ((ClaimAccessor) generatedAccessToken).getClaims()))
-                        // 0.4.0 新增的方法
-                        .authorizedScopes(authorizedScopes)
-                        .attribute(Principal.class.getName(), usernamePasswordAuthenticationToken);
+                                        ((ClaimAccessor) generatedAccessToken).getClaims()));
             } else {
                 authorizationBuilder.id(accessToken.getTokenValue()).accessToken(accessToken);
             }
@@ -195,7 +194,7 @@ public class PlatAuthenticationProvider implements AuthenticationProvider {
             log.debug("returning OAuth2AccessTokenAuthenticationToken");
 
             return new OAuth2AccessTokenAuthenticationToken(registeredClient, clientPrincipal, accessToken,
-                    refreshToken, Objects.requireNonNull(authorization.getAccessToken().getClaims()));
+                    refreshToken, Objects.requireNonNullElse(authorization.getAccessToken().getClaims(), Map.of()));
 
         } catch (OAuth2AuthenticationException ex) {
             throw ex;

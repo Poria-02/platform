@@ -5,9 +5,27 @@ import cn.poria.upms.api.dto.TreeNode;
 import cn.poria.upms.api.entity.SysMenu;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class TreeUtil {
+
+    /** 将已过滤的节点组树，父节点在可见范围外时，该节点作为根展示。 */
+    public static <T extends TreeNode> List<T> build(List<T> treeNodes) {
+        Map<Long, T> byId = new HashMap<>();
+        treeNodes.forEach(node -> byId.put(node.getId(), node));
+        List<T> roots = new ArrayList<>();
+        for (T node : treeNodes) {
+            T parent = byId.get(node.getParentId());
+            if (parent == null || parent == node) {
+                roots.add(node);
+            } else {
+                parent.add(node);
+            }
+        }
+        return roots;
+    }
 
     public static <T extends TreeNode> List<T> build(List<T> treeNodes, Object root) {
         List<T> trees = new ArrayList<>();

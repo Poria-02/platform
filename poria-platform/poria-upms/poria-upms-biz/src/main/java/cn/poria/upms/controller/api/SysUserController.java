@@ -5,7 +5,6 @@ import cn.poria.common.log.annotation.SysLog;
 import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.UserDTO;
-import cn.poria.upms.api.entity.SysUser;
 import cn.poria.upms.api.vo.request.user.UserProfileUpdateModel;
 import cn.poria.upms.api.vo.response.user.UserVO;
 import cn.poria.upms.api.vo.response.user.UserProfileVO;
@@ -60,9 +59,8 @@ public class SysUserController {
     @DeleteMapping({"/{id}"})
     @PreAuthorize("@pms.hasPermission('sys_user_del')")
     @Operation(summary = "删除用户", description = "根据ID删除用户（sys_user_del）")
-    public R userDel(@PathVariable Integer id) {
-        SysUser sysUser = this.userService.getById(id);
-        return R.ok(this.userService.deleteUserById(sysUser));
+    public R userDel(@PathVariable Long id) {
+        return R.ok(this.userService.deleteUserById(id));
     }
 
     @SysLog("添加用户")

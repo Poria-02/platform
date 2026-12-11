@@ -14,22 +14,25 @@ import cn.hutool.http.HttpUtil;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import cn.poria.common.core.constant.CacheConstants;
+import cn.poria.common.core.constant.CommonConstants;
 import cn.poria.common.core.constant.enums.LoginTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.IPUtils;
 import cn.poria.common.core.util.R;
+import cn.poria.common.data.datascope.DataScope;
 import cn.poria.common.data.datascope.DepartmentScope;
 import cn.poria.common.security.component.AuthConfigProperties;
+import cn.poria.common.security.component.PermissionService;
 import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.AdminSendCodeDTO;
-import cn.poria.upms.api.dto.DeptTree;
 import cn.poria.upms.api.dto.UserDTO;
 import cn.poria.upms.api.dto.UserInfo;
 import cn.poria.upms.api.dto.UserPwdUpdateDTO;
 import cn.poria.upms.api.entity.*;
 import cn.poria.upms.api.util.ParamResolver;
+import cn.poria.upms.api.util.TreeUtil;
 import cn.poria.upms.api.vo.request.user.UserProfileUpdateModel;
 import cn.poria.upms.api.vo.response.menu.MenuVO;
 import cn.poria.upms.api.vo.response.user.UserProfileVO;
@@ -60,7 +63,6 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.time.LocalDateTime;
-import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
 import java.util.HashMap;
@@ -78,6 +80,7 @@ import java.util.stream.Collectors;
 public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> implements SysUserService {
 
     private final AuthConfigProperties authConfigProperties;
+    private final PermissionService permissionService;
 
     private static final PasswordEncoder ENCODER = new BCryptPasswordEncoder();
     private static final String USER_PAGE = "sys_user_page";
@@ -106,6 +109,12 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     @Transactional(rollbackFor = {Exception.class})
     public Boolean saveUser(UserDTO userDto) {
+        Long deptId = userDto.getDeptId();
+        DataScope scope = new DataScope();
+        if (deptId == null || this.baseMapper.lockDepartmentForCreate(deptId, scope) == null
+                || (!scope.isAllDepartments() && !scope.getResolvedDeptList().contains(deptId))) {
+            throw new AccessDeniedException("目标部门不存在或不在可新增范围内");
+        }
         if (StrUtil.isNotBlank(userDto.getPassword())) {
             AES aes = new AES(
                     Mode.CFB, Padding.NoPadding,
@@ -192,8 +201,14 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     public IPage<UserVO> getUsersWithRolePage(Page page, UserDTO userDTO) {
         Map<String, DepartmentScope> scopes = scopesFor(USER_PAGE, USER_GET, USER_EDIT);
         IPage<UserVO> users = this.baseMapper.getUserVosPage(page, userDTO, scopes.get(USER_PAGE));
+        Set<Long> deletable = Set.of();
+        if (!users.getRecords().isEmpty() && this.permissionService.hasPermission("sys_user_del")) {
+            List<Long> ids = users.getRecords().stream().map(UserVO::getUserId).toList();
+            deletable = usersForDelete(ids, false).stream().map(SysUser::getUserId).collect(Collectors.toSet());
+        }
         for (UserVO user : users.getRecords()) {
             user.setCanEdit(scopes.get(USER_GET).allows(user.getDeptId()) && scopes.get(USER_EDIT).allows(user.getDeptId()));
+            user.setCanDelete(deletable.contains(user.getUserId()));
         }
         return users;
     }
@@ -208,19 +223,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         DepartmentScope editScope = scopes.get(USER_EDIT);
         user.setCanEdit(editScope.allows(user.getDeptId()));
         if (user.isCanEdit()) {
-            List<DeptTree> departments = this.baseMapper.listEditableDepartments(editScope);
-            Map<Long, DeptTree> byId = new HashMap<>();
-            departments.forEach(dept -> byId.put(dept.getId(), dept));
-            List<DeptTree> roots = new ArrayList<>();
-            for (DeptTree dept : departments) {
-                DeptTree parent = byId.get(dept.getParentId());
-                if (parent == null || parent == dept) {
-                    roots.add(dept);
-                } else {
-                    parent.add(dept);
-                }
-            }
-            user.setEditableDepartments(roots);
+            user.setEditableDepartments(TreeUtil.build(this.baseMapper.listEditableDepartments(editScope)));
         }
         return user;
     }
@@ -259,10 +262,26 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         return profile;
     }
 
-    @CacheEvict(value = {"user_details"}, key = "#sysUser.username")
-    public Boolean deleteUserById(SysUser sysUser) {
+    private List<SysUser> usersForDelete(List<Long> ids, boolean lockRows) {
+        DataScope scope = new DataScope();
+        List<SysUser> users = this.baseMapper.listUsersForDelete(ids, scope, lockRows);
+        if (scope.isAllDepartments()) {
+            return users;
+        }
+        Set<Long> departments = new HashSet<>(scope.getResolvedDeptList());
+        return users.stream().filter(user -> departments.contains(user.getDeptId())).toList();
+    }
+
+    @Transactional(rollbackFor = {Exception.class})
+    public Boolean deleteUserById(Long userId) {
+        SysUser sysUser = usersForDelete(List.of(userId), true).stream().findFirst()
+                .orElseThrow(() -> new AccessDeniedException("用户不存在或不在可删除范围内"));
         this.sysUserRoleService.deleteByUserId(sysUser.getUserId());
-        this.removeById(sysUser.getUserId());
+        if (!this.removeById(sysUser.getUserId())) {
+            throw new ServiceException("用户删除失败");
+        }
+        new TransactionAwareCacheDecorator(Objects.requireNonNull(this.cacheManager.getCache(CacheConstants.USER_DETAILS)))
+                .evict(sysUser.getUsername());
         return Boolean.TRUE;
     }
 
@@ -435,6 +454,12 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         if (sysUser.getPassword() != null) {
             this.authorizationService.revokeAdminSessions(sysUser.getUserId().toString(), sysUser.getPassword());
         }
+        if (sysUser.getLockFlag() != null) {
+            boolean frozen = CommonConstants.STATUS_LOCK.equals(sysUser.getLockFlag());
+            if (frozen != CommonConstants.STATUS_LOCK.equals(one.getLockFlag())) {
+                this.authorizationService.changeAdminFreezeState(sysUser.getUserId().toString(), frozen);
+            }
+        }
         return Boolean.TRUE;
     }
 
@@ -537,6 +562,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     public SysUserServiceImpl(
             final AuthConfigProperties authConfigProperties,
+            final PermissionService permissionService,
             final SysMenuService sysMenuService,
             final SysRoleService sysRoleService,
             final SysDeptService sysDeptService,
@@ -547,6 +573,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             final CacheManager cacheManager,
             final List<String> writeMobiles) {
         this.authConfigProperties = authConfigProperties;
+        this.permissionService = permissionService;
         this.sysMenuService = sysMenuService;
         this.sysRoleService = sysRoleService;
         this.sysDeptService = sysDeptService;

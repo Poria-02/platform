@@ -1,5 +1,6 @@
 package cn.poria.upms.mapper;
 
+import cn.poria.common.data.datascope.DataScope;
 import cn.poria.common.data.datascope.DepartmentScope;
 import cn.poria.upms.api.dto.DeptTree;
 import cn.poria.upms.api.dto.UserDTO;
@@ -32,4 +33,9 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
    SysUser lockUserForEdit(@Param("id") Long id, @Param("scope") DepartmentScope scope);
 
    List<DeptTree> listEditableDepartments(@Param("scope") DepartmentScope scope);
+
+   Long lockDepartmentForCreate(@Param("deptId") Long deptId, @Param("dataScope") DataScope dataScope);
+
+   List<SysUser> listUsersForDelete(@Param("ids") List<Long> ids, @Param("dataScope") DataScope dataScope,
+                                    @Param("lockRows") boolean lockRows);
 }

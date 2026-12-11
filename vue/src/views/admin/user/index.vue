@@ -40,7 +40,7 @@
           <template #default="scope">
 
             <el-button link type="primary" v-stable-loading="editingUserId === scope.row.userId" :loading="editingUserId === scope.row.userId" :disabled="!canEdit || scope.row.canEdit !== true || editingUserId !== null" @click="openEdit(scope.row)">编辑</el-button>
-            <el-button :disabled="!canRemove" link type="danger" @click="remove(scope.row)">删除</el-button>
+            <el-button :disabled="!canRemove || scope.row.canDelete !== true" link type="danger" @click="remove(scope.row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -49,7 +49,7 @@
         <el-pagination :current-page="page.current" :page-size="page.size" :disabled="!canRead || (loading)" :page-sizes="[10, 20, 50]" :total="total" layout="sizes, prev, pager, next" @update:page-size="changePageSize" @update:current-page="changePage" />
       </div>
     </section>
-    <EditDialog ref="editorRef" :departments="departments" :department-error="departmentError" :load-departments="loadDepartments" :administrator="administrator" :can-create="canCreate" :can-edit="canEdit" :lock-flag-choices="lockFlagChoices" :role-choices="roleChoices" @saved="load" />
+    <EditDialog ref="editorRef" :departments="departments" :department-error="departmentError" :load-departments="loadDepartments" :can-create="canCreate" :can-edit="canEdit" :lock-flag-choices="lockFlagChoices" :role-choices="roleChoices" @saved="load" />
   </div>
 </template>
 
@@ -72,7 +72,6 @@ const { canRead, canCreate, canEdit, canRemove } = useResourcePermissions('user'
 
 const roles = ref([])
 const session = useSession()
-const administrator = ref(false)
 const assignmentsReady = ref(false)
 
 const departments = ref([])
@@ -86,8 +85,8 @@ const lockOptions = [{ label: '正常', value: '0' }, { label: '冻结', value: 
 async function loadRoles() {
   const availableRoles = await api.roles()
   if (!Array.isArray(availableRoles)) throw new Error('角色选项格式错误')
-  administrator.value = availableRoles.some(role => role.roleCode === 'ROLE_ADMIN' && session.permissions.includes(`ROLE_${role.roleId}`))
-  roles.value = administrator.value ? availableRoles : availableRoles.filter(role => role.roleCode !== 'ROLE_ADMIN')
+  const administrator = availableRoles.some(role => role.roleCode === 'ROLE_ADMIN' && session.permissions.includes(`ROLE_${role.roleId}`))
+  roles.value = administrator ? availableRoles : availableRoles.filter(role => role.roleCode !== 'ROLE_ADMIN')
 }
 
 async function loadDepartments(visible = true) {
@@ -97,35 +96,17 @@ async function loadDepartments(visible = true) {
     try {
       const [, tree] = await Promise.all([loadRoles(), departmentTree()])
       if (!Array.isArray(tree)) throw new Error('部门选项格式错误')
-      if (administrator.value) {
-        departments.value = tree
-      } else {
-        // 兼容已有登录会话；新登录直接使用认证返回的所属部门。
-        const departmentId = session.current?.departmentId ?? (await api.currentUser(session.displayName))?.deptId
-        if (departmentId == null) throw new Error('无法获取当前账号所属部门')
-        const ownDepartment = findDepartment(tree, departmentId)
-        departments.value = ownDepartment ? [ownDepartment] : []
-      }
+      departments.value = tree
       assignmentsReady.value = true
       departmentError.value = ''
     } catch {
       roles.value = []
       departments.value = []
-      administrator.value = false
       assignmentsReady.value = false
       departmentError.value = '角色和部门选项加载失败，请重试'
     } finally { departmentsLoading = null }
   })()
   return departmentsLoading
-}
-
-function findDepartment(nodes, id) {
-  for (const node of nodes) {
-    if (String(node.id) === String(id)) return node
-    const match = findDepartment(node.children || [], id)
-    if (match) return match
-  }
-  return null
 }
 
 const loading = ref(false)
@@ -188,7 +169,7 @@ function search() { page.current = 1; return load() }
 function resetSearch() { query.username = ''; query.phone = ''; return search() }
 
 async function remove(row) {
-  if (!canRemove.value) return
+  if (!canRemove.value || row.canDelete !== true) return
   try { await ElMessageBox.confirm("确认删除这条用户吗？", '确认删除', { type: 'warning' }) } catch { return }
   try {
     const result = await api.remove(row.userId)
