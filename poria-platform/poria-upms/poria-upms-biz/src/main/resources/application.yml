@@ -2,6 +2,8 @@ server:
   port: 4000
 
 spring:
+  config:
+    import: classpath:poria-auth-encryption.yml
   application:
     name: poria-upms
   profiles:
@@ -32,10 +34,6 @@ spring:
 logging:
   level:
     cn.poria.upms.mapper: debug
-
-auth:
-  enable: ${ENCRYPT_ENABLE:true}
-  encodeKey: ${ENCODE_KEY:Poriabanxiaqiu02}
 
 write:
   mobiles: ${LOGIN_MOBILES:}

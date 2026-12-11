@@ -1,5 +1,6 @@
 package cn.poria.upms.api.entity;
 
+import cn.poria.common.core.constant.enums.DataScopeTypeEnum;
 import com.baomidou.mybatisplus.annotation.IdType;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
@@ -48,10 +49,14 @@ public class SysRole extends Model<SysRole> {
     @JsonIgnore
     @AssertTrue(message = "数据权限仅支持全部、自定义、本级、本级及以下；自定义范围请选择有效部门")
     public boolean isDataScopeValid() {
-        if (dsType == null || dsType == 0 || dsType == 2 || dsType == 3) {
+        if (dsType == null) {
             return true;
         }
-        if (dsType != 1 || dsScope == null || dsScope.isBlank()) {
+        DataScopeTypeEnum scope = DataScopeTypeEnum.fromType(dsType);
+        if (scope != DataScopeTypeEnum.CUSTOM) {
+            return scope != null;
+        }
+        if (dsScope == null || dsScope.isBlank()) {
             return false;
         }
         try {

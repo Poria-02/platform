@@ -1,5 +1,6 @@
 package cn.poria.upms.controller.api;
 
+import cn.poria.common.core.constant.enums.MenuTypeEnum;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
 import cn.poria.common.security.util.SecurityUtils;
@@ -14,7 +15,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Arrays;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -26,6 +30,15 @@ import java.util.stream.Collectors;
 public class SysMenuController {
 
     private final SysMenuService sysMenuService;
+
+    @GetMapping("/type-options")
+    @PreAuthorize("@pms.hasPermission('sys_menu_tree', 'sys_menu_add', 'sys_menu_edit')")
+    @Operation(summary = "查询菜单类型")
+    public R<List<Map<String, String>>> typeOptions() {
+        return R.ok(Arrays.stream(MenuTypeEnum.values())
+                .map(type -> Map.of("key", type.getDescription(), "value", type.getType(), "label", type.getLabel()))
+                .toList());
+    }
 
     @GetMapping
     @Operation(summary = "返回当前用户的树形菜单集合", description = "返回当前用户的树形菜单集合 (sys_menu_get)")

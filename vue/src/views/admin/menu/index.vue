@@ -13,10 +13,11 @@
       <div class="page-heading__actions">
 
         <el-button :disabled="!canRead" @click="load">刷新</el-button>
-        <el-button :disabled="!canCreate" type="primary" @click="openCreate()">新增菜单</el-button>
+        <el-button :disabled="!canCreate || !typeChoices.length" type="primary" @click="openCreate()">新增菜单</el-button>
       </div>
     </div>
     <section class="surface-card">
+      <div v-if="typeError" class="resource-error" role="alert"><span>菜单类型加载失败：{{ typeError }}</span><el-button link type="primary" @click="loadTypes">重试</el-button></div>
       <div v-if="loadError" class="resource-error" role="alert"><span>{{ loadError }}</span><el-button :disabled="!canRead" link type="primary" @click="load">重试</el-button></div>
 
       <el-table v-loading="loading" :data="visibleRows" row-key="id" class="data-table" empty-text="暂无数据" style="width:100%">
@@ -44,7 +45,7 @@
         <el-table-column label="操作" min-width="190" fixed="right">
           <template #default="scope">
 
-            <el-button :disabled="!canEdit" link type="primary" @click="openEdit(scope.row)">编辑</el-button>
+            <el-button :disabled="!canEdit || !typeChoices.length" link type="primary" @click="openEdit(scope.row)">编辑</el-button>
             <el-button :disabled="!canRemove" link type="danger" @click="remove(scope.row)">删除</el-button>
           </template>
         </el-table-column>
@@ -63,6 +64,7 @@ import { displayResourceValue } from '@/core/resourceValues'
 import MenuIcon from '@/ui/MenuIcon.vue'
 import { useSession } from '@/core/session'
 import { clearMenuRoutes, installMenuRoutes } from '@/core/router'
+import { useEnumOptions } from '@/core/enumOptions'
 import * as api from './api'
 import { useRequestController } from '@/core/requestController'
 import { useListRouteState } from '@/core/listRouteState'
@@ -74,7 +76,9 @@ const { canRead, canCreate, canEdit, canRemove } = useResourcePermissions('menu'
 
 const session = useSession()
 
-const menuTypes = [{ label: '菜单', value: '0' }, { label: '按钮', value: '1' }]
+const { options: typeChoices, error: typeError, load: loadTypes } = useEnumOptions(
+  api.typeOptions, () => canRead.value || canCreate.value || canEdit.value
+)
 
 async function refreshMenus() {
   try {
@@ -92,8 +96,6 @@ let loadSequence = 0
 const query = reactive({ name: '', platform: '' })
 
 const { syncListRoute } = useListRouteState({ query, reload: load, isLoading: () => loading.value })
-
-const typeChoices = computed(() => menuTypes)
 
 const expandedIds = ref(new Set())
 const visibleRows = computed(() => {

@@ -1,4 +1,5 @@
 import { http } from '@/core/http'
+export const typeOptions = config => http.get('/upms/menu/type-options', { ...config, silent: true })
 export async function list({ name = '', platform = '', ...params } = {}, config = {}) {
   const tree = await http.get('/upms/menu/tree', { ...config, params }) || []
   if (!name && !platform) return tree

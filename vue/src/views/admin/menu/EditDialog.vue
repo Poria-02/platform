@@ -46,7 +46,8 @@ const props = defineProps({
 })
 const emit = defineEmits(["saved"])
 
-const prepareEdit = row => ({ menuId: row.id, name: row.name ?? '', path: row.path ?? '', permission: row.permission ?? '', parentId: row.parentId ?? -1, icon: row.icon ?? '', type: row.type ?? '0', platform: row.platform ?? '', sort: row.sort ?? 0 })
+const defaultMenuType = computed(() => props.typeChoices.find(option => option.key === 'left')?.value)
+const prepareEdit = row => ({ menuId: row.id, name: row.name ?? '', path: row.path ?? '', permission: row.permission ?? '', parentId: row.parentId ?? -1, icon: row.icon ?? '', type: row.type ?? defaultMenuType.value, platform: row.platform ?? '', sort: row.sort ?? 0 })
 
 const editor = reactive({ open: false, editing: false, saving: false, form: {} })
 
@@ -66,7 +67,7 @@ function clearFieldError(field) { formRef.value?.clearValidate(field) }
 
 function openCreate(defaults = {}) {
   if (!props.canCreate) return
-  showEditor({ name: '', path: '', permission: '', parentId: -1, icon: '', type: '0', platform: '', sort: 0, ...defaults }, false)
+  showEditor({ name: '', path: '', permission: '', parentId: -1, icon: '', type: defaultMenuType.value, platform: '', sort: 0, ...defaults }, false)
 }
 
 async function openEdit(row) {

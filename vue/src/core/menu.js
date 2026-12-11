@@ -45,8 +45,12 @@ export function flattenMenus(items) {
   return (items || []).flatMap(item => [item, ...flattenMenus(item.children)])
 }
 
+export function isButtonMenu(item) {
+  return String(item.type) === '1'
+}
+
 export function isPageMenu(item) {
-  return String(item.type) !== '1' && item.path && item.path !== '/' && !isExternal(item.path)
+  return !isButtonMenu(item) && item.path && item.path !== '/' && !isExternal(item.path)
 }
 
 export function pageFiles(path, title = '') {
@@ -67,7 +71,7 @@ export function pageFor(path, title = '') {
 
 export function firstPagePath(items) {
   for (const item of items || []) {
-    if (String(item.type) === '1') continue
+    if (isButtonMenu(item)) continue
     if (isPageMenu(item) && pageFor(item.path, item.title)) return item.path
     const nested = firstPagePath(item.children)
     if (nested) return nested
@@ -80,5 +84,5 @@ export async function fetchMenus() {
 }
 
 export function consoleMenus(menus) {
-  return menus.filter(item => item.path !== '/index' && String(item.type) !== '1')
+  return menus.filter(item => item.path !== '/index' && !isButtonMenu(item))
 }

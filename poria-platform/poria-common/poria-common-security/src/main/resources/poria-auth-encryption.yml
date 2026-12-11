@@ -1,0 +1,3 @@
+auth:
+  enable: ${ENCRYPT_ENABLE:true}
+  encodeKey: ${ENCODE_KEY:Poriabanxiaqiu02}

@@ -13,10 +13,11 @@
       <div class="page-heading__actions">
 
         <el-button :disabled="!canRead" @click="load">刷新</el-button>
-        <el-button :disabled="!canCreate" type="primary" @click="openCreate()">新增角色</el-button>
+        <el-button :disabled="!canCreate || !dataScopeOptions.length" type="primary" @click="openCreate()">新增角色</el-button>
       </div>
     </div>
     <section class="surface-card">
+      <div v-if="scopeError" class="resource-error" role="alert"><span>数据权限选项加载失败：{{ scopeError }}</span><el-button link type="primary" @click="loadScopes">重试</el-button></div>
       <div v-if="loadError" class="resource-error" role="alert"><span>{{ loadError }}</span><el-button :disabled="!canRead" link type="primary" @click="load">重试</el-button></div>
 
       <el-table v-loading="loading" :data="rows" row-key="roleId" class="data-table" empty-text="暂无数据" style="width:100%">
@@ -30,7 +31,7 @@
           <template #default="scope">{{ displayResourceValue(scope.row.roleDesc, {}, [], scope.row) }}</template>
         </el-table-column>
         <el-table-column prop="dsType" label="数据权限" :min-width="130" show-overflow-tooltip>
-          <template #default="scope"><span :class="{ 'scope-error': !scopeOption(scope.row.dsType) }">{{ scopeOption(scope.row.dsType)?.label || `未支持（${scope.row.dsType}）` }}</span></template>
+          <template #default="scope"><span :class="{ 'scope-error': dataScopeOptions.length && !scopeOption(scope.row.dsType) }">{{ scopeOption(scope.row.dsType)?.label || (dataScopeOptions.length ? `未支持（${scope.row.dsType}）` : scope.row.dsType) }}</span></template>
         </el-table-column>
         <el-table-column prop="createTime" label="创建时间" :min-width="180" show-overflow-tooltip>
           <template #default="scope">{{ displayResourceValue(scope.row.createTime, {}, [], scope.row) }}</template>
@@ -38,7 +39,7 @@
         <el-table-column label="操作" min-width="190" fixed="right">
           <template #default="scope">
             <el-button :disabled="!canMenus" link type="primary" @click="openMenus(scope.row)">菜单权限</el-button>
-            <el-button :disabled="!canEdit" link type="primary" @click="openEdit(scope.row)">编辑</el-button>
+            <el-button :disabled="!canEdit || !dataScopeOptions.length" link type="primary" @click="openEdit(scope.row)">编辑</el-button>
             <el-button :disabled="!canRemove" link type="danger" @click="remove(scope.row)">删除</el-button>
           </template>
         </el-table-column>
@@ -48,7 +49,7 @@
         <el-pagination :current-page="page.current" :page-size="page.size" :disabled="!canRead || (loading)" :page-sizes="[10, 20, 50]" :total="total" layout="sizes, prev, pager, next" @update:page-size="changePageSize" @update:current-page="changePage" />
       </div>
     </section>
-    <EditDialog ref="editorRef" :data-scope-options="dataScopeOptions" :scope-option="scopeOption" :departments="departments" :department-error="departmentError" :scope-ids="scopeIds" :load-departments="loadDepartments" :can-create="canCreate" :can-edit="canEdit" :ds-type-choices="dsTypeChoices" @saved="load" />
+    <EditDialog ref="editorRef" :data-scope-options="dataScopeOptions" :scope-option="scopeOption" :departments="departments" :department-error="departmentError" :scope-ids="scopeIds" :load-departments="loadDepartments" :can-create="canCreate" :can-edit="canEdit" @saved="load" />
   </div>
   <MenuPermissionDialog ref="permissionRef" />
 </template>
@@ -56,9 +57,10 @@
 <script setup>
 import MenuPermissionDialog from './MenuPermissionDialog.vue'
 import EditDialog from './EditDialog.vue'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { displayResourceValue } from '@/core/resourceValues'
+import { useEnumOptions } from '@/core/enumOptions'
 import * as api from './api'
 import { useRequestController } from '@/core/requestController'
 import { useListRouteState } from '@/core/listRouteState'
@@ -68,14 +70,11 @@ const nextListRequest = useRequestController()
 
 const { canRead, canCreate, canEdit, canRemove, canMenus } = useResourcePermissions('role')
 
-const dataScopeOptions = [
-  { label: '全部', value: 0, description: '允许访问全部部门的数据。' },
-  { label: '自定义', value: 1, description: '允许访问指定部门的数据，需要在下方选择部门。' },
-  { label: '本部门', value: 2, description: '仅允许访问登录用户所属部门的数据，不包含下级部门。' },
-  { label: '本部门及下级', value: 3, description: '允许访问登录用户所属部门及其所有下级部门的数据。' }
-]
+const { options: dataScopeOptions, error: scopeError, load: loadScopes } = useEnumOptions(
+  api.dataScopeOptions, () => canRead.value || canCreate.value || canEdit.value
+)
 
-function scopeOption(value) { return dataScopeOptions.find(option => option.value === Number(value)) }
+function scopeOption(value) { return dataScopeOptions.value.find(option => String(option.value) === String(value)) }
 
 const departments = ref([])
 
@@ -108,8 +107,6 @@ const page = reactive({ current: 1, size: 10 })
 const query = reactive({ roleName: '', roleCode: '' })
 
 const { syncListRoute, changePage, changePageSize } = useListRouteState({ query, page, reload: load, isLoading: () => loading.value })
-
-const dsTypeChoices = computed(() => dataScopeOptions)
 
 async function load() {
   const sequence = ++loadSequence

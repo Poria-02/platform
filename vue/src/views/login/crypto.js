@@ -9,7 +9,7 @@ function toBase64(bytes) {
 }
 
 // 与后端 AES/CFB/NoPadding 保持一致。
-export async function encryptForAuth(value, encodeKey) {
+export async function encryptForAuth(value, encodeKey = import.meta.env.VITE_AUTH_ENCODE_KEY || 'Poriabanxiaqiu02') {
   const keyBytes = encoder.encode(encodeKey)
   if (keyBytes.length !== 16) throw new Error('认证加密密钥必须是 16 字节')
   if (!crypto?.subtle) throw new Error('当前浏览器不支持 Web Crypto')

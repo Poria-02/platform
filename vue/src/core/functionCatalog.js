@@ -1,11 +1,11 @@
-import { consoleMenus, isExternal, pageFor } from './menu'
+import { consoleMenus, isButtonMenu, isExternal, pageFor } from './menu'
 
 export function buildFunctionCatalog(menus, { includeProfile = false } = {}) {
   const entries = []
   const paths = new Set()
   function append(nodes, ancestors = []) {
     for (const menu of nodes) {
-      if (String(menu.type) === '1' || String(menu.delFlag ?? '0') === '1') continue
+      if (isButtonMenu(menu) || String(menu.delFlag ?? '0') === '1') continue
       const title = menu.title || menu.name || '未命名功能'
       const external = isExternal(menu.path)
       const path = menu.path

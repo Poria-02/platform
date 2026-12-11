@@ -11,18 +11,18 @@
         <el-input v-model="editor.form.roleDesc" type="textarea" :rows="3" placeholder="请输入描述" @update:model-value="clearFieldError('roleDesc')" />
       </el-form-item>
       <el-form-item label="数据权限" prop="dsType">
-        <el-select v-model="editor.form.dsType" style="width:100%" placeholder="请选择数据权限" @change="editor.form.dsScope = ''"><el-option v-for="option in dataScopeOptions" :key="option.value" :label="option.label" :value="option.value" /></el-select><p class="scope-hint" :class="{ 'scope-error': !scopeOption(editor.form.dsType) }">{{ scopeOption(editor.form.dsType)?.description || '此类型尚未支持，请选择以上四种数据权限之一。' }}</p>
+        <el-select v-model="editor.form.dsType" style="width:100%" placeholder="请选择数据权限" @change="editor.form.dsScope = ''"><el-option v-for="option in dataScopeOptions" :key="option.value" :label="option.label" :value="option.value" /></el-select><p class="scope-hint" :class="{ 'scope-error': !selectedScope }">{{ selectedScope?.description || '此类型尚未支持，请重新选择数据权限。' }}</p>
       </el-form-item>
       <el-form-item label="数据权限范围（自定义部门）" prop="dsScope" class="form-field--wide">
-        <template v-if="editor.form.dsType === 1">
+        <template v-if="selectedScope?.key === 'CUSTOM'">
           <el-tree-select :model-value="scopeIds(editor.form.dsScope)" :data="departments" :props="{ label: 'name', children: 'children' }" node-key="id" popper-class="department-tree-popper" :indent="22" highlight-current multiple show-checkbox check-strictly filterable style="width:100%" placeholder="选择允许访问的部门" @visible-change="loadDepartments" @update:model-value="editor.form.dsScope = $event.join(',')" />
           <span v-if="departmentError" class="scope-error">{{ departmentError }}</span>
           <p class="scope-hint">只允许选中的部门。选择父部门不会自动包含下级，需要逐个勾选。</p>
-        </template><span v-else class="scope-hint">{{ editor.form.dsType === 0 ? '全部数据无需选择部门。' : '无需选择部门，范围由登录用户所属部门确定。' }}</span>
+        </template><span v-else class="scope-hint">{{ selectedScope?.key === 'ALL' ? '全部数据无需选择部门。' : '无需选择部门，范围由登录用户所属部门确定。' }}</span>
       </el-form-item>
       <p class="scope-hint form-field--wide">用户拥有多个角色时，数据范围合并；任一角色为“全部”时，可访问全部部门数据。</p>
     </el-form>
-    <template #footer><el-button :disabled="editor.saving" @click="editor.open = false">取消</el-button><el-button :disabled="!(editor.editing ? canEdit : canCreate)" type="primary" v-stable-loading="editor.saving" :loading="editor.saving" @click="save">保存</el-button></template>
+    <template #footer><el-button :disabled="editor.saving" @click="editor.open = false">取消</el-button><el-button :disabled="!selectedScope || !(editor.editing ? canEdit : canCreate)" type="primary" v-stable-loading="editor.saving" :loading="editor.saving" @click="save">保存</el-button></template>
   </el-dialog>
 </template>
 
@@ -40,19 +40,19 @@ const props = defineProps({
   scopeIds: { type: Function, required: true },
   loadDepartments: { type: Function, required: true },
   canCreate: { type: Boolean, required: true },
-  canEdit: { type: Boolean, required: true },
-  dsTypeChoices: { type: Array, required: true }
+  canEdit: { type: Boolean, required: true }
 })
 const emit = defineEmits(["saved"])
 
 const editor = reactive({ open: false, editing: false, saving: false, form: {} })
 
+const selectedScope = computed(() => props.scopeOption(editor.form.dsType))
 const formRef = ref()
 
 const formRules = computed(() => ({ roleName: [{ required: true, message: "请填写角色名称", trigger: 'submit' }], roleCode: [{ required: true, message: "请填写角色编码", trigger: 'submit' }], dsType: [{ required: true, message: "请填写数据权限", trigger: 'submit' }] }))
 
 function showEditor(form, editing) {
-  form.dsType = normalizeSelectValue(form.dsType, {  }, props.dsTypeChoices)
+  form.dsType = normalizeSelectValue(form.dsType, {  }, props.dataScopeOptions)
   editor.editing = editing
   editor.form = form
   editor.open = true
@@ -63,7 +63,7 @@ function clearFieldError(field) { formRef.value?.clearValidate(field) }
 
 function openCreate(defaults = {}) {
   if (!props.canCreate) return
-  showEditor({ roleName: '', roleCode: '', roleDesc: '', dsType: 2, dsScope: '', ...defaults }, false)
+  showEditor({ roleName: '', roleCode: '', roleDesc: '', dsType: props.dataScopeOptions.find(option => option.key === 'OWN_LEVEL')?.value, dsScope: '', ...defaults }, false)
 }
 
 async function openEdit(row) {
@@ -73,11 +73,12 @@ async function openEdit(row) {
 }
 
 async function save() {
-  if (!(editor.editing ? props.canEdit : props.canCreate)) return
+  if (!selectedScope.value || !(editor.editing ? props.canEdit : props.canCreate)) return
   if (!(await formRef.value.validate().catch(() => false))) return
   editor.saving = true
   try {
-    const form = { ...editor.form }
+    const dsScope = selectedScope.value?.key === 'CUSTOM' ? [...new Set(props.scopeIds(editor.form.dsScope))].join(',') : ''
+    const form = { ...editor.form, dsScope }
 
     const result = await (editor.editing ? api.update(form) : api.create(form))
     if (result === false) { ElMessage.error('保存未完成'); return }

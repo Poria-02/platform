@@ -3,6 +3,7 @@ package cn.poria.common.data.datascope;
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.constant.SecurityConstants;
+import cn.poria.common.core.constant.enums.DataScopeTypeEnum;
 import cn.poria.common.core.util.R;
 import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.util.SecurityUtils;
@@ -43,7 +44,7 @@ public class PlatDefaultDatascopeHandle implements DataScopeHandle {
         SysRole role = result.getData().stream()
                 .filter(Objects::nonNull)
                 .filter(item -> roleIdList.contains(String.valueOf(item.getRoleId())))
-                .filter(item -> item.getDsType() != null && item.getDsType() >= 0 && item.getDsType() <= 3)
+                .filter(item -> DataScopeTypeEnum.fromType(item.getDsType()) != null)
                 .min(Comparator.comparingInt(SysRole::getDsType)).orElse(null);
         if (role == null) {
             return false;

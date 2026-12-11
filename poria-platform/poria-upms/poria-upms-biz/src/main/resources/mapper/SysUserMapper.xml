@@ -107,6 +107,20 @@
 			WHERE u.username = #{username}  and u.del_flag = 0
 	</select>
 
+	<select id="hasAdminPermission" resultType="boolean" useCache="false">
+        SELECT EXISTS (
+            SELECT 1 FROM sys_user u
+            JOIN sys_user_role ur ON ur.user_id = u.user_id
+            JOIN sys_role r ON r.role_id = ur.role_id AND r.del_flag = '0'
+            JOIN sys_role_menu rm ON rm.role_id = r.role_id
+            JOIN sys_menu m ON m.menu_id = rm.menu_id AND m.del_flag = '0'
+            WHERE u.user_id = #{userId} AND u.del_flag = '0' AND u.lock_flag = '0'
+              AND m.platform = 'admin'
+              <!-- 与 @PreAuthorize 的精确权限标识匹配保持一致。 -->
+              AND HEX(m.permission) = HEX(#{permission})
+        )
+	</select>
+
 	<select id="getUserVoById" resultMap="userVoResultMap">
         SELECT
 	   		<include refid="userRoleDeptSql"/>

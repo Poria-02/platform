@@ -2,6 +2,8 @@ server:
   port: 3000
 
 spring:
+  config:
+    import: classpath:poria-auth-encryption.yml
   application:
     name: @artifactId@
   profiles:
@@ -12,10 +14,6 @@ spring:
       host: ${REDIS_HOST:43.136.75.223}
       port: ${REDIS_PORT:26379}
       password: ${REDIS_PASSWORD:zyt20260831aA;}
-
-auth:
-  enable: ${ENCRYPT_ENABLE:true}
-  encodeKey: ${ENCODE_KEY:Poriabanxiaqiu02}
 
 springdoc:
   api-docs:

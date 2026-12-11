@@ -6,6 +6,7 @@ import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.UserDTO;
 import cn.poria.upms.api.entity.SysUser;
+import cn.poria.upms.api.vo.request.user.UserProfileUpdateModel;
 import cn.poria.upms.api.vo.response.user.UserVO;
 import cn.poria.upms.api.vo.response.user.UserProfileVO;
 import cn.poria.upms.service.SysUserService;
@@ -94,10 +95,10 @@ public class SysUserController {
 
     @SysLog("修改个人信息")
     @PutMapping({"/edit"})
-    @Operation(summary = "修改个人信息", description = "修改个人信息(sys_user_edit)")
-    @PreAuthorize("@pms.hasPermission('sys_user_edit')")
-    public R updateUserInfo(@RequestBody @Valid UserDTO userDto) {
-        return this.userService.updateUserInfo(userDto);
+    @PreAuthorize("@pms.hasPermission('sys_user_profile_edit')")
+    @Operation(summary = "修改个人信息", description = "仅修改当前登录用户的资料（sys_user_profile_edit）")
+    public R<Boolean> updateUserInfo(@RequestBody @Valid UserProfileUpdateModel model) {
+        return this.userService.updateUserInfo(model);
     }
 
     @GetMapping({"/ancestor/{username}"})

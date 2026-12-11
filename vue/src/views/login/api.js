@@ -10,10 +10,9 @@ function clientAuthorization() {
 
 export async function login(credentials) {
   const authorization = clientAuthorization()
-  const encodeKey = import.meta.env.VITE_AUTH_ENCODE_KEY || 'Poriabanxiaqiu02'
   const [username, password] = await Promise.all([
-    encryptForAuth(credentials.username.trim(), encodeKey),
-    encryptForAuth(credentials.password, encodeKey)
+    encryptForAuth(credentials.username.trim()),
+    encryptForAuth(credentials.password)
   ])
   return http.post('/auth/plat/login', {
     username,
@@ -36,11 +35,10 @@ export async function login(credentials) {
 }
 
 export async function updateExpiredPassword({ username, password, newpassword1 }) {
-  const encodeKey = import.meta.env.VITE_AUTH_ENCODE_KEY || 'Poriabanxiaqiu02'
   const encrypted = await Promise.all([
-    encryptForAuth(username.trim(), encodeKey),
-    encryptForAuth(password, encodeKey),
-    encryptForAuth(newpassword1, encodeKey)
+    encryptForAuth(username.trim()),
+    encryptForAuth(password),
+    encryptForAuth(newpassword1)
   ])
   return http.put('/upms/user/pwd/update', {
     username: encrypted[0],

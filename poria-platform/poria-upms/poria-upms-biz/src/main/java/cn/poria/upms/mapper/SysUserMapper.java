@@ -12,6 +12,8 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface SysUserMapper extends BaseMapper<SysUser> {
+   boolean hasAdminPermission(@Param("userId") String userId, @Param("permission") String permission);
+
    UserVO getUserVoByUsername(String username);
 
    IPage<UserVO> getUserVosPage(Page page, @Param("query") UserDTO userDTO, DataScope dataScope);

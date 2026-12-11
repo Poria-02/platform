@@ -21,7 +21,9 @@ import cn.poria.auth.service.PlatRemoteRegisteredClientRepository;
 import cn.poria.auth.support.CustomeOAuth2AccessTokenGenerator;
 import cn.poria.auth.support.plat.*;
 import cn.poria.common.core.constant.SecurityConstants;
+import cn.poria.common.security.component.AuthConfigProperties;
 import lombok.RequiredArgsConstructor;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
@@ -46,6 +48,7 @@ import org.springframework.security.web.SecurityFilterChain;
  * 认证服务器配置
  */
 @Configuration
+@EnableConfigurationProperties(AuthConfigProperties.class)
 @RequiredArgsConstructor
 public class AuthorizationServerConfiguration {
 

@@ -1,6 +1,7 @@
 package cn.poria.upms.service.impl;
 
 import cn.hutool.core.util.StrUtil;
+import cn.poria.common.core.constant.enums.MenuTypeEnum;
 import cn.poria.upms.api.entity.SysRoleMenu;
 import cn.poria.upms.api.entity.SysMenu;
 import cn.poria.upms.mapper.SysMenuMapper;
@@ -35,13 +36,14 @@ public class SysRoleMenuServiceImpl extends ServiceImpl<SysRoleMenuMapper, SysRo
     @Transactional(rollbackFor = {Exception.class})
     @CacheEvict(value = {"menu_details"}, allEntries = true)
     public Boolean saveRoleMenus(String role, Integer roleId, String menuIds) {
+        Set<String> profilePermissions = Set.of("sys_user_profile", "sys_user_profile_edit");
         List<SysMenu> personalMenus = this.sysMenuMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
                 .eq(SysMenu::getPlatform, "admin")
-                .in(SysMenu::getPermission, "sys_user_profile", "sys_user_edit"));
+                .in(SysMenu::getPermission, profilePermissions));
         Set<String> permissions = personalMenus.stream()
                 .map(SysMenu::getPermission)
                 .collect(Collectors.toSet());
-        if (!permissions.containsAll(Set.of("sys_user_profile", "sys_user_edit"))) {
+        if (!permissions.containsAll(profilePermissions)) {
             throw new ServiceException("缺少个人中心默认权限，请先在菜单管理登记查看和修改权限");
         }
         Set<Integer> ids = new LinkedHashSet<>();
@@ -57,7 +59,7 @@ public class SysRoleMenuServiceImpl extends ServiceImpl<SysRoleMenuMapper, SysRo
         // 所有角色保留消息查看入口及上级目录，不自动授予新增、编辑和删除按钮。
         List<SysMenu> pageMenus = this.sysMenuMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
                 .eq(SysMenu::getPlatform, "admin")
-                .eq(SysMenu::getType, "0"));
+                .eq(SysMenu::getType, MenuTypeEnum.LEFT_MENU.getType()));
         Map<Long, SysMenu> pagesById = new HashMap<>();
         pageMenus.forEach(menu -> pagesById.put(menu.getMenuId(), menu));
         Set<String> messagePaths = Set.of("/message/station-letter/index", "/message/announcement/index");

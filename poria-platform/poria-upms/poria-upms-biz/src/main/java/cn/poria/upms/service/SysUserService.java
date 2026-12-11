@@ -6,6 +6,7 @@ import cn.poria.upms.api.dto.UserDTO;
 import cn.poria.upms.api.dto.UserInfo;
 import cn.poria.upms.api.dto.UserPwdUpdateDTO;
 import cn.poria.upms.api.entity.SysUser;
+import cn.poria.upms.api.vo.request.user.UserProfileUpdateModel;
 import cn.poria.upms.api.vo.response.user.UserVO;
 import cn.poria.upms.api.vo.response.user.UserProfileVO;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -22,7 +23,7 @@ public interface SysUserService extends IService<SysUser> {
 
    Boolean deleteUserById(SysUser sysUser);
 
-   R<Boolean> updateUserInfo(UserDTO userDto);
+   R<Boolean> updateUserInfo(UserProfileUpdateModel model);
 
    R<Boolean> updateUserPwd(UserPwdUpdateDTO userDto);
 

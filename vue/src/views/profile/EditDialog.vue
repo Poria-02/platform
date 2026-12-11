@@ -25,7 +25,7 @@ import { updateProfile } from './api'
 const emit = defineEmits(['saved'])
 const { canEdit } = useResourcePermissions('profile')
 const formRef = ref()
-const editor = reactive({ open: false, mode: 'phone', currentPhone: '', username: '', avatar: '', saving: false, form: { phone: '', password: '', newpassword1: '', confirmation: '' } })
+const editor = reactive({ open: false, mode: 'phone', currentPhone: '', saving: false, form: { phone: '', password: '', newpassword1: '', confirmation: '' } })
 const rules = computed(() => editor.mode === 'phone' ? {
   phone: [{ required: true, message: '请输入新手机号', trigger: 'blur' }, { pattern: /^1[3-9]\d{9}$/, message: '请输入有效的11位手机号', trigger: 'blur' }]
 } : {
@@ -47,8 +47,6 @@ function open(mode, profile) {
   clearSecrets()
   editor.mode = mode
   editor.currentPhone = profile.phone || ''
-  editor.username = profile.username
-  editor.avatar = profile.avatar
   editor.open = true
 }
 async function save() {
@@ -56,7 +54,7 @@ async function save() {
   editor.saving = true
   try {
     if (!await formRef.value?.validate().catch(() => false)) return
-    const payload = { username: editor.username, avatar: editor.avatar, ...(editor.mode === 'phone' ? { phone: editor.form.phone.trim() } : { password: editor.form.password, newpassword1: editor.form.newpassword1 }) }
+    const payload = editor.mode === 'phone' ? { phone: editor.form.phone.trim() } : { password: editor.form.password, newpassword1: editor.form.newpassword1 }
     const result = await updateProfile(payload)
     if (result === false) { ElMessage.error('保存未完成，请稍后重试'); return }
     ElMessage.success(editor.mode === 'phone' ? '手机号已更新' : '密码已修改，请重新登录')

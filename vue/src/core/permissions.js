@@ -20,7 +20,7 @@ const permissions = {
   log: { read: 'sys_log_get', remove: 'sys_log_del' },
   token: { read: 'sys_token_get', remove: 'sys_token_del' },
   sensitiveLog: { read: 'sys_sensitive_page', detail: 'sys_sensitive_get' },
-  profile: { read: 'sys_user_profile', edit: 'sys_user_edit' },
+  profile: { read: 'sys_user_profile', edit: 'sys_user_profile_edit' },
   stationLetter: { create: 'message_station_add' },
   announcement: { viewDrafts: 'message_announcement_draft', create: 'message_announcement_add', edit: 'message_announcement_edit', delete: 'message_announcement_del', send: 'message_announcement_send' },
   messageTemplate: { read: 'message_template_page', detail: 'message_template_get', create: 'message_template_add', edit: ['message_template_edit', 'message_template_get'], remove: 'message_template_del', status: 'message_template_status' },

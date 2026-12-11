@@ -13,11 +13,14 @@ import cn.hutool.crypto.symmetric.AES;
 import cn.hutool.http.HttpUtil;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.constant.enums.LoginTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.IPUtils;
 import cn.poria.common.core.util.R;
 import cn.poria.common.data.datascope.DataScope;
+import cn.poria.common.security.component.AuthConfigProperties;
+import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.AdminSendCodeDTO;
@@ -26,10 +29,10 @@ import cn.poria.upms.api.dto.UserInfo;
 import cn.poria.upms.api.dto.UserPwdUpdateDTO;
 import cn.poria.upms.api.entity.*;
 import cn.poria.upms.api.util.ParamResolver;
+import cn.poria.upms.api.vo.request.user.UserProfileUpdateModel;
 import cn.poria.upms.api.vo.response.menu.MenuVO;
 import cn.poria.upms.api.vo.response.user.UserProfileVO;
 import cn.poria.upms.api.vo.response.user.UserVO;
-import cn.poria.upms.config.AuthConfigProperties;
 import cn.poria.upms.mapper.SysUserMapper;
 import cn.poria.upms.service.*;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
@@ -41,8 +44,11 @@ import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.transaction.TransactionAwareCacheDecorator;
 import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -54,6 +60,7 @@ import java.time.LocalDateTime;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
@@ -80,6 +87,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     private final StringRedisTemplate redisTemplate;
 
     private final PlatRedisOAuth2AuthorizationService authorizationService;
+
+    private final CacheManager cacheManager;
 
     @Value("#{'${write.mobiles}'.split(',')}")
     private List<String> writeMobiles;
@@ -184,69 +193,71 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     }
 
     @Transactional(rollbackFor = {Exception.class})
-    @CacheEvict(value = {"user_details"}, key = "#userDto.username")
-    public R<Boolean> updateUserInfo(UserDTO userDto) {
-        AES aes = new AES(
-                Mode.CFB, Padding.NoPadding,
-                new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"),
-                new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
-        if (StrUtil.isNotBlank(userDto.getPassword())) {
-            userDto.setPassword(aes.decryptStr(userDto.getPassword()));
+    public R<Boolean> updateUserInfo(UserProfileUpdateModel model) {
+        PlatUser principal = SecurityUtils.getUser();
+        if (principal == null) {
+            throw new AccessDeniedException("请先使用平台账号登录");
+        }
+        SysUser current = this.getById(principal.getId());
+        if (current == null) {
+            throw new ServiceException("当前账号不存在");
         }
 
-        if (StrUtil.isNotBlank(userDto.getNewpassword1())) {
-            userDto.setNewpassword1(aes.decryptStr(userDto.getNewpassword1()));
+        boolean changePhone = StrUtil.isNotEmpty(model.getPhone());
+        boolean changePassword = StrUtil.isNotBlank(model.getNewpassword1());
+        if (changePassword != StrUtil.isNotBlank(model.getPassword())) {
+            return R.failed("修改密码时请同时填写原密码和新密码");
+        }
+        if (!changePhone && !changePassword && model.getAvatar() == null) {
+            return R.failed("请填写要修改的个人资料");
+        }
+        if (changePhone) {
+            this.verifyPhone(current.getPhone(), model.getPhone());
         }
 
-        if (StrUtil.isNotEmpty(userDto.getNewpassword1())
-                && StrUtil.equals(userDto.getPassword(), userDto.getNewpassword1())) {
-            return R.failed("新密码与原密码相同，修改失败");
-        } else if (StrUtil.isNotBlank(userDto.getNewpassword1())
-                && !Pattern.matches(
-                "^(?![A-Za-z0-9]+$)(?![a-z0-9\\W]+$)(?![A-Za-z\\W]+$)(?![A-Z0-9\\W]+$)[a-zA-Z0-9\\W]{8,20}$",
-                userDto.getNewpassword1())) {
-            throw new ServiceException("密码必须包含大小写字母、数字、特殊符号，且至少8位");
-        } else {
-            UserVO userVO = this.baseMapper.getUserVoByUsername(userDto.getUsername());
-            boolean phoneBoolean = null != userDto.getPhone() && !userDto.getPhone().isEmpty();
-            if (phoneBoolean) {
-                this.verifyPhone(userVO.getPhone(), userDto.getPhone());
+        LambdaUpdateWrapper<SysUser> update = Wrappers.<SysUser>lambdaUpdate()
+                .eq(SysUser::getUserId, current.getUserId())
+                .set(changePhone, SysUser::getPhone, model.getPhone())
+                .set(model.getAvatar() != null, SysUser::getAvatar, model.getAvatar());
+        String encodedPassword = null;
+        if (changePassword) {
+            AES aes = new AES(
+                    Mode.CFB, Padding.NoPadding,
+                    new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"),
+                    new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
+            String oldPassword = aes.decryptStr(model.getPassword());
+            String newPassword = aes.decryptStr(model.getNewpassword1());
+            if (!ENCODER.matches(oldPassword, current.getPassword())) {
+                return R.failed("原密码错误，修改失败");
             }
-
-            SysUser sysUser = new SysUser();
-            if (StrUtil.isNotBlank(userDto.getPassword()) && StrUtil.isNotBlank(userDto.getNewpassword1())) {
-                if (!ENCODER.matches(userDto.getPassword(), userVO.getPassword())) {
-                    log.info("原密码错误，修改密码失败:{}", userDto.getUsername());
-                    return R.failed("原密码错误，修改失败");
-                }
-
-                sysUser.setPassword(ENCODER.encode(userDto.getNewpassword1()));
-                sysUser.setLastPwdUpdateTime(new Date());
-                this.weakPwdCheck(userDto.getNewpassword1());
+            if (StrUtil.equals(oldPassword, newPassword)) {
+                return R.failed("新密码与原密码相同，修改失败");
             }
-
-            if (phoneBoolean) {
-                sysUser.setPhone(userDto.getPhone());
+            if (!Pattern.matches(
+                    "^(?![A-Za-z0-9]+$)(?![a-z0-9\\W]+$)(?![A-Za-z\\W]+$)(?![A-Z0-9\\W]+$)[a-zA-Z0-9\\W]{8,20}$",
+                    newPassword)) {
+                throw new ServiceException("密码必须包含大小写字母、数字、特殊符号，且至少8位");
             }
-
-            sysUser.setUserId(userVO.getUserId());
-            sysUser.setAvatar(userDto.getAvatar());
-            if (sysUser.getPassword() == null) {
-                return R.ok(this.updateById(sysUser));
-            }
-            boolean updated = this.update(sysUser, Wrappers.<SysUser>lambdaUpdate()
-                    .eq(SysUser::getUserId, userVO.getUserId())
-                    .eq(SysUser::getPassword, userVO.getPassword()));
-            if (!updated) {
-                return R.failed("密码已变更，请重新登录");
-            }
-            this.authorizationService.revokeAdminSessions(userVO.getUserId().toString(), sysUser.getPassword());
-            return R.ok(true);
+            this.weakPwdCheck(newPassword);
+            encodedPassword = ENCODER.encode(newPassword);
+            update.eq(SysUser::getPassword, current.getPassword())
+                    .set(SysUser::getPassword, encodedPassword)
+                    .set(SysUser::getLastPwdUpdateTime, new Date());
         }
+
+        if (!this.update(update)) {
+            return R.failed("个人资料已变更，请刷新后重试");
+        }
+        if (changePassword) {
+            this.authorizationService.revokeAdminSessions(current.getUserId().toString(), encodedPassword);
+        }
+        new TransactionAwareCacheDecorator(Objects.requireNonNull(this.cacheManager.getCache(CacheConstants.USER_DETAILS)))
+                .evict(current.getUsername());
+        return R.ok(true);
     }
 
     private void verifyPhone(String oldPhone, String phone) {
-        if (!oldPhone.equals(phone)) {
+        if (!StrUtil.equals(oldPhone, phone)) {
             SysUser phoneUser = this.getOne(Wrappers.<SysUser>lambdaQuery().eq(SysUser::getPhone, phone));
             if (null != phoneUser) {
                 throw new ServiceException("手机号已注册");
@@ -299,6 +310,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     @Transactional(rollbackFor = {Exception.class})
     @CacheEvict(value = {"user_details"}, key = "#userDto.username")
     public Boolean updateUser(UserDTO userDto) {
+        PlatUser principal = SecurityUtils.getUser();
+        if (principal == null || !this.baseMapper.hasAdminPermission(principal.getId(), "sys_user_edit")) {
+            throw new AccessDeniedException("当前账号没有编辑后台用户的权限");
+        }
         SysUser one = this.getById(userDto.getUserId());
         if (null != userDto.getPhone() && !userDto.getPhone().isEmpty()) {
             this.verifyPhone(one.getPhone(), userDto.getPhone());
@@ -448,6 +463,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             final SysDeptRelationService sysDeptRelationService,
             final StringRedisTemplate redisTemplate,
             final PlatRedisOAuth2AuthorizationService authorizationService,
+            final CacheManager cacheManager,
             final List<String> writeMobiles) {
         this.authConfigProperties = authConfigProperties;
         this.sysMenuService = sysMenuService;
@@ -457,6 +473,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         this.sysDeptRelationService = sysDeptRelationService;
         this.redisTemplate = redisTemplate;
         this.authorizationService = authorizationService;
+        this.cacheManager = cacheManager;
         this.writeMobiles = writeMobiles;
     }
 }

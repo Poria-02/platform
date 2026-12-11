@@ -1,5 +1,6 @@
 package cn.poria.upms.controller.api;
 
+import cn.poria.common.core.constant.enums.DataScopeTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
@@ -19,7 +20,9 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Map;
 
 @RequiredArgsConstructor
 @RestController
@@ -32,6 +35,16 @@ public class SysRoleController {
     private final SysRoleMenuService sysRoleMenuService;
 
     private final DataScopeRoleProvider dataScopeRoleProvider;
+
+    @GetMapping("/data-scope-options")
+    @PreAuthorize("@pms.hasPermission('sys_role_list', 'sys_role_add', 'sys_role_edit')")
+    @Operation(summary = "查询角色数据权限类型")
+    public R<List<Map<String, Object>>> dataScopeOptions() {
+        return R.ok(Arrays.stream(DataScopeTypeEnum.values())
+                .map(scope -> Map.<String, Object>of("key", scope.name(), "value", scope.getType(),
+                        "label", scope.getLabel(), "description", scope.getDescription()))
+                .toList());
+    }
 
     /** 仅返回已认证用户自己的角色范围；不接受客户端指定角色 ID。 */
     @GetMapping("/data-scope")

@@ -1,11 +1,9 @@
-package cn.poria.auth.config;
+package cn.poria.common.security.component;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.stereotype.Component;
 
 @Data
-@Component
 @ConfigurationProperties("auth")
 public class AuthConfigProperties {
 
