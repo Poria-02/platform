@@ -10,7 +10,7 @@ const payload = async data => ({
   phone: data.phone,
   deptId: data.deptId,
   lockFlag: data.lockFlag,
-  role: data.role || [],
+  ...(data.role != null ? { role: data.role } : {}),
   ...(data.password ? { password: await encryptForAuth(data.password) } : {})
 })
 export const create = async data => http.post('/upms/user', await payload(data))

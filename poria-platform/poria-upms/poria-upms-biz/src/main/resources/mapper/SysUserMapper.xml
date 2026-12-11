@@ -94,7 +94,7 @@
 		r.create_time  rcreate_time,
 		r.update_time  rupdate_time,
 		d.name  dept_name,
-		d.dept_id
+		u.dept_id
     </sql>
 
 	<select id="getUserVoByUsername" resultMap="userVoResultMap">
@@ -107,19 +107,33 @@
 			WHERE u.username = #{username}  and u.del_flag = 0
 	</select>
 
-	<select id="hasAdminPermission" resultType="boolean" useCache="false">
-        SELECT EXISTS (
-            SELECT 1 FROM sys_user u
+	<select id="listAdminScopeGrants" resultType="cn.poria.upms.mapper.SysUserMapper$ScopeGrant" useCache="false">
+        SELECT DISTINCT m.permission, r.ds_type, r.ds_scope, u.dept_id AS user_dept_id
+            FROM sys_user u
             JOIN sys_user_role ur ON ur.user_id = u.user_id
             JOIN sys_role r ON r.role_id = ur.role_id AND r.del_flag = '0'
             JOIN sys_role_menu rm ON rm.role_id = r.role_id
             JOIN sys_menu m ON m.menu_id = rm.menu_id AND m.del_flag = '0'
             WHERE u.user_id = #{userId} AND u.del_flag = '0' AND u.lock_flag = '0'
               AND m.platform = 'admin'
-              <!-- 与 @PreAuthorize 的精确权限标识匹配保持一致。 -->
-              AND HEX(m.permission) = HEX(#{permission})
-        )
+              AND r.role_id IN
+              <foreach collection="roleIds" item="id" open="(" separator="," close=")">#{id}</foreach>
+              AND HEX(m.permission) IN
+              <foreach collection="permissions" item="permission" open="(" separator="," close=")">HEX(#{permission})</foreach>
 	</select>
+
+	<!-- departmentColumn 由下方各语句固定指定。空授权范围返回零行。 -->
+	<sql id="departmentScope">
+		<if test="!scope.allDepartments">
+			<choose>
+				<when test="!scope.departmentIds.isEmpty()">
+					AND ${departmentColumn} IN
+					<foreach collection="scope.departmentIds" item="dept" open="(" separator="," close=")">#{dept}</foreach>
+				</when>
+				<otherwise>AND 1 = 0</otherwise>
+			</choose>
+		</if>
+	</sql>
 
 	<select id="getUserVoById" resultMap="userVoResultMap">
         SELECT
@@ -127,11 +141,33 @@
         FROM
             sys_user  u
             LEFT JOIN sys_user_role  ur ON ur.user_id = u.user_id
-            LEFT JOIN sys_role  r ON r.role_id = ur.role_id
+            LEFT JOIN sys_role  r ON r.role_id = ur.role_id AND r.del_flag = '0'
             LEFT JOIN sys_dept  d ON d.dept_id = u.dept_id
         WHERE
-           u.user_id = #{id}
+           u.user_id = #{id} AND u.del_flag = '0'
+           <include refid="departmentScope"><property name="departmentColumn" value="u.dept_id"/></include>
     </select>
+
+	<select id="getAdminUserByUsername" resultType="cn.poria.upms.api.entity.SysUser">
+		SELECT u.user_id, u.username, u.phone, u.avatar, u.dept_id, u.tenant_id, u.lock_flag, u.del_flag,
+		       u.create_time, u.update_time, u.last_pwd_update_time
+		FROM sys_user u WHERE u.username = #{username} AND u.del_flag = '0'
+		<include refid="departmentScope"><property name="departmentColumn" value="u.dept_id"/></include>
+	</select>
+
+	<select id="lockUserForEdit" resultType="cn.poria.upms.api.entity.SysUser" useCache="false" flushCache="true">
+		SELECT u.user_id, u.dept_id, u.phone FROM sys_user u
+		WHERE u.user_id = #{id} AND u.del_flag = '0'
+		<include refid="departmentScope"><property name="departmentColumn" value="u.dept_id"/></include>
+		FOR UPDATE
+	</select>
+
+	<select id="listEditableDepartments" resultType="cn.poria.upms.api.dto.DeptTree">
+		SELECT d.dept_id AS id, d.parent_id AS parentId, d.name FROM sys_dept d
+		WHERE d.del_flag = '0'
+		<include refid="departmentScope"><property name="departmentColumn" value="d.dept_id"/></include>
+		ORDER BY d.sort, d.dept_id
+	</select>
 
 	<select id="getUserVosPage" resultMap="baseResultMap">
 		SELECT
@@ -155,6 +191,7 @@
 		LEFT JOIN sys_dept  d ON d.dept_id = u.dept_id
 		<where>
 			u.del_flag = '0'
+			<include refid="departmentScope"><property name="departmentColumn" value="u.dept_id"/></include>
 			<if test="query.username != null and query.username != ''">
 				AND u.username LIKE CONCAT('%',#{query.username},'%')
 			</if>

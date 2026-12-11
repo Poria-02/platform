@@ -10,7 +10,6 @@ import cn.poria.upms.api.vo.request.user.UserProfileUpdateModel;
 import cn.poria.upms.api.vo.response.user.UserVO;
 import cn.poria.upms.api.vo.response.user.UserProfileVO;
 import cn.poria.upms.service.SysUserService;
-import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.swagger.v3.oas.annotations.Operation;
@@ -54,9 +53,7 @@ public class SysUserController {
     @Operation(summary = "根据用户名查询用户信息", description = "根据用户名查询用户信息(sys_user_query)")
     @PreAuthorize("@pms.hasPermission('sys_user_query')")
     public R user(@PathVariable String username) {
-        SysUser condition = new SysUser();
-        condition.setUsername(username);
-        return R.ok(this.userService.getOne(new QueryWrapper<>(condition)));
+        return R.ok(this.userService.getAdminUserByUsername(username));
     }
 
     @SysLog("删除用户信息")

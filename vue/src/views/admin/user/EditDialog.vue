@@ -17,11 +17,11 @@
         <div class="section-heading"><h3>组织与权限</h3><p>设置所属部门、角色和账号状态。</p></div>
         <div class="user-editor-grid">
           <el-form-item label="所属部门" prop="deptId">
-            <el-tree-select v-model="editor.form.deptId" :data="departments" :props="{ label: 'name', children: 'children' }" node-key="id" popper-class="department-tree-popper" :indent="22" highlight-current check-strictly filterable style="width:100%" placeholder="请选择所属部门" @visible-change="loadDepartments" /><span v-if="departmentError" class="department-error">{{ departmentError }}</span>
-            <span v-if="!administrator" class="assignment-hint">仅可选择本级及下级部门</span>
+            <el-tree-select v-model="editor.form.deptId" :data="editor.editing ? editDepartments : departments" :props="{ label: 'name', children: 'children' }" node-key="id" popper-class="department-tree-popper" :indent="22" highlight-current check-strictly filterable style="width:100%" placeholder="请选择所属部门" @visible-change="visible => !editor.editing && loadDepartments(visible)" /><span v-if="!editor.editing && departmentError" class="department-error">{{ departmentError }}</span>
+            <span v-if="!editor.editing && !administrator" class="assignment-hint">仅可选择本级及下级部门</span>
           </el-form-item>
           <el-form-item label="角色" prop="role">
-            <el-select v-model="editor.form.role" multiple style="width:100%" placeholder="请选择角色" @update:model-value="clearFieldError('role')"><el-option v-for="option in roleChoices" :key="option.value" :label="option.label" :value="option.value" /></el-select>
+            <el-select v-model="editor.form.role" multiple :disabled="editor.editing && !roleChoices.length" style="width:100%" placeholder="请选择角色" @update:model-value="clearFieldError('role')"><el-option v-for="option in formRoleChoices" :key="option.value" :label="option.label" :value="option.value" :disabled="option.disabled" /></el-select>
           </el-form-item>
           <el-form-item label="状态" prop="lockFlag">
             <el-select v-model="editor.form.lockFlag" style="width:100%" placeholder="请选择状态" @update:model-value="clearFieldError('lockFlag')"><el-option v-for="option in lockFlagChoices" :key="option.value" :label="option.label" :value="option.value" /></el-select>
@@ -74,17 +74,22 @@ const props = defineProps({
 })
 const emit = defineEmits(["saved"])
 const session = useSession()
+const editDepartments = ref([])
+const assignedRoles = ref([])
 
 async function prepareEdit(row) {
   const user = await api.detail(row.userId)
   if (!user) throw new Error('用户不存在，请刷新列表')
+  if (user.canEdit !== true) throw new Error('该用户的编辑权限已变更，请刷新列表')
+  editDepartments.value = user.editableDepartments || []
+  assignedRoles.value = (user.roleList || []).map(role => ({ value: role.roleId, label: role.roleName }))
   return {
     userId: user.userId,
     username: user.username,
     phone: user.phone ?? '',
     deptId: user.deptId,
     lockFlag: user.lockFlag,
-    role: user.roleList?.map(role => role.roleId) || [],
+    role: assignedRoles.value.map(role => role.value),
     password: ''
   }
 }
@@ -92,6 +97,12 @@ async function prepareEdit(row) {
 const editor = reactive({ open: false, editing: false, editingSelf: false, saving: false, changePassword: false, originalPhone: '', form: {} })
 
 const formRef = ref()
+const formRoleChoices = computed(() => {
+  if (!editor.editing) return props.roleChoices
+  const available = new Set(props.roleChoices.map(role => String(role.value)))
+  const retained = assignedRoles.value.filter(role => !available.has(String(role.value)))
+  return [...props.roleChoices, ...retained.map(role => ({ ...role, disabled: true }))]
+})
 const passwordActive = computed(() => !editor.editing || editor.changePassword)
 
 const formRules = computed(() => ({
@@ -108,14 +119,14 @@ const formRules = computed(() => ({
     validator: (_rule, value, callback) => callback((editor.editing && value === editor.originalPhone) || /^1[3-9]\d{9}$/.test(value) ? undefined : new Error('请输入完整的11位手机号')), trigger: 'blur'
   }],
   deptId: [{ type: 'number', required: true, min: 1, transform: value => value == null || value === '' ? undefined : Number(value), message: '请选择所属部门', trigger: 'change' }],
-  role: [{ type: 'array', required: true, min: 1, message: '请选择角色', trigger: 'change' }]
+  role: editor.editing && !props.roleChoices.length ? [] : [{ type: 'array', required: true, min: 1, message: '请选择角色', trigger: 'change' }]
 }))
 
 function showEditor(form, editing) {
   if (editor.saving) return
-  form.role = normalizeSelectValue(form.role, { multiple: true }, props.roleChoices)
-  form.lockFlag = normalizeSelectValue(form.lockFlag, { dictionary: 'status_type' }, props.lockFlagChoices)
   editor.editing = editing
+  form.role = normalizeSelectValue(form.role, { multiple: true }, formRoleChoices.value)
+  form.lockFlag = normalizeSelectValue(form.lockFlag, { dictionary: 'status_type' }, props.lockFlagChoices)
   editor.editingSelf = editing && (session.current?.userId != null
     ? String(form.userId) === String(session.current.userId)
     : form.username === session.current?.username)
@@ -151,7 +162,7 @@ function openCreate(defaults = {}) {
 }
 
 async function openEdit(row) {
-  if (!props.canEdit || editor.saving) return
+  if (!props.canEdit || row.canEdit !== true || editor.saving) return
   try { showEditor(await prepareEdit(row), true) }
   catch (error) { if (!error?.response && !error?.config) ElMessage.error(error?.message || '编辑信息加载失败') }
 }
@@ -166,6 +177,10 @@ async function save() {
     delete form.confirmation
     if (!passwordActive.value) delete form.password
     if (editor.editing && form.phone === editor.originalPhone) delete form.phone
+    if (editor.editing) {
+      const original = new Set(assignedRoles.value.map(role => String(role.value)))
+      if (form.role.length === original.size && form.role.every(id => original.has(String(id)))) delete form.role
+    }
 
     const sessionId = session.current?.idleId
     const result = await (editor.editing ? api.update(form) : api.create(form))

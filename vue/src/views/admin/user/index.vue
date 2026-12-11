@@ -39,7 +39,7 @@
         <el-table-column label="操作" min-width="190" fixed="right">
           <template #default="scope">
 
-            <el-button link type="primary" v-stable-loading="editingUserId === scope.row.userId" :loading="editingUserId === scope.row.userId" :disabled="!canEdit || (editingUserId !== null)" @click="openEdit(scope.row)">编辑</el-button>
+            <el-button link type="primary" v-stable-loading="editingUserId === scope.row.userId" :loading="editingUserId === scope.row.userId" :disabled="!canEdit || scope.row.canEdit !== true || editingUserId !== null" @click="openEdit(scope.row)">编辑</el-button>
             <el-button :disabled="!canRemove" link type="danger" @click="remove(scope.row)">删除</el-button>
           </template>
         </el-table-column>
@@ -83,15 +83,20 @@ let departmentsLoading = null
 
 const lockOptions = [{ label: '正常', value: '0' }, { label: '冻结', value: '9' }]
 
+async function loadRoles() {
+  const availableRoles = await api.roles()
+  if (!Array.isArray(availableRoles)) throw new Error('角色选项格式错误')
+  administrator.value = availableRoles.some(role => role.roleCode === 'ROLE_ADMIN' && session.permissions.includes(`ROLE_${role.roleId}`))
+  roles.value = administrator.value ? availableRoles : availableRoles.filter(role => role.roleCode !== 'ROLE_ADMIN')
+}
+
 async function loadDepartments(visible = true) {
   if (!visible) return
   if (departmentsLoading) return departmentsLoading
   departmentsLoading = (async () => {
     try {
-      const [availableRoles, tree] = await Promise.all([api.roles(), departmentTree()])
-      if (!Array.isArray(availableRoles) || !Array.isArray(tree)) throw new Error('角色和部门选项格式错误')
-      administrator.value = availableRoles.some(role => role.roleCode === 'ROLE_ADMIN' && session.permissions.includes(`ROLE_${role.roleId}`))
-      roles.value = administrator.value ? availableRoles : availableRoles.filter(role => role.roleCode !== 'ROLE_ADMIN')
+      const [, tree] = await Promise.all([loadRoles(), departmentTree()])
+      if (!Array.isArray(tree)) throw new Error('部门选项格式错误')
       if (administrator.value) {
         departments.value = tree
       } else {
@@ -122,8 +127,6 @@ function findDepartment(nodes, id) {
   }
   return null
 }
-
-onMounted(loadDepartments)
 
 const loading = ref(false)
 const loadError = ref('')
@@ -207,11 +210,13 @@ async function openCreate(defaults = {}) {
   if (assignmentsReady.value) editorRef.value?.openCreate(defaults)
 }
 async function openEdit(row) {
-  if (!canEdit.value || editingUserId.value !== null) return
+  if (!canEdit.value || row.canEdit !== true || editingUserId.value !== null) return
   editingUserId.value = row.userId
   try {
-    await loadDepartments()
-    if (!assignmentsReady.value) return
+    roles.value = []
+    if (session.hasPermission('sys_role_list')) {
+      try { await loadRoles() } catch { /* 角色选项不可用时仍可保留原角色、编辑资料。 */ }
+    }
     await editorRef.value?.openEdit(row)
   } finally { editingUserId.value = null }
 }

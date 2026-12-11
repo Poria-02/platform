@@ -2,7 +2,10 @@ package cn.poria.upms.api.vo.response.user;
 
 import cn.poria.common.core.sensitive.Sensitive;
 import cn.poria.common.core.sensitive.SensitiveTypeEnum;
+import cn.poria.upms.api.dto.DeptTree;
 import cn.poria.upms.api.entity.SysRole;
+import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
@@ -25,9 +28,11 @@ public class UserVO implements Serializable {
     private String username;
 
     @Schema(description = "密码")
+    @JsonIgnore
     private String password;
 
     @Schema(description = "随机盐")
+    @JsonIgnore
     private String salt;
 
     @Schema(description = "微信open id")
@@ -56,7 +61,14 @@ public class UserVO implements Serializable {
     private String avatar;
 
     @Schema(description = "所属部门")
-    private Integer deptId;
+    private Long deptId;
+
+    @Schema(description = "当前账号能否打开编辑表单并修改该用户")
+    private boolean canEdit;
+
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    @Schema(description = "编辑详情中的可选目标部门")
+    private List<DeptTree> editableDepartments;
 
     @Schema(description = "所属租户")
     private Integer tenantId;

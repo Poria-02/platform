@@ -31,6 +31,8 @@ public interface SysUserService extends IService<SysUser> {
 
    UserVO selectUserVoById(Integer id);
 
+   SysUser getAdminUserByUsername(String username);
+
    UserProfileVO getUserProfile(String userId);
 
    List<SysUser> listAncestorUsers(String username);

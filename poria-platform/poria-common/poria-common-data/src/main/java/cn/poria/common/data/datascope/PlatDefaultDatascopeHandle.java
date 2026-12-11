@@ -40,7 +40,7 @@ public class PlatDefaultDatascopeHandle implements DataScopeHandle {
         if (result == null || !result.isSuccess() || result.getData() == null) {
             return false;
         }
-        // 保留原有角色类型优先级，只使用当前账号实际拥有的有效角色。
+        // 未指定业务动作的旧查询仍沿用原有优先级，避免扩大其可见范围。
         SysRole role = result.getData().stream()
                 .filter(Objects::nonNull)
                 .filter(item -> roleIdList.contains(String.valueOf(item.getRoleId())))
@@ -49,36 +49,13 @@ public class PlatDefaultDatascopeHandle implements DataScopeHandle {
         if (role == null) {
             return false;
         }
-        Integer dsType = role.getDsType();
-        boolean allDepartments = DataScopeTypeEnum.ALL.getType() == dsType;
-        Set<Long> allowedDepartments = new LinkedHashSet<>();
-        if (DataScopeTypeEnum.CUSTOM.getType() == dsType && StrUtil.isNotBlank(role.getDsScope())) {
-            try {
-                for (String value : role.getDsScope().split(StrUtil.COMMA, -1)) {
-                    long id = Long.parseLong(value.trim());
-                    if (id <= 0) {
-                        return false;
-                    }
-                    allowedDepartments.add(id);
-                }
-            } catch (NumberFormatException ex) {
-                return false;
-            }
-        }
-        if (DataScopeTypeEnum.OWN_LEVEL.getType() == dsType && user.getOrgId() != null && user.getOrgId() > 0) {
-            allowedDepartments.add(user.getOrgId());
-        }
-        if (DataScopeTypeEnum.DEPT_LEVEL.getType() == dsType) {
-            Long deptId = user.getOrgId();
-            if (deptId == null || deptId <= 0) {
-                return false;
-            }
+        DepartmentScope granted = new DepartmentScope();
+        granted.addRole(role.getDsType(), role.getDsScope(), user.getOrgId(), deptId -> {
             R<List<Long>> body = deptService.getDeptIdsWithChildrenInner(deptId, SecurityConstants.FROM_IN);
-            if (body == null || !body.isSuccess() || body.getData() == null) {
-                return false;
-            }
-            body.getData().stream().filter(id -> id != null && id > 0).forEach(allowedDepartments::add);
-        }
+            return body != null && body.isSuccess() && body.getData() != null ? body.getData() : List.of();
+        });
+        boolean allDepartments = granted.isAllDepartments();
+        Set<Long> allowedDepartments = new LinkedHashSet<>(granted.getDepartmentIds());
         // 查询部门是筛选条件，只能与账号允许的范围取交集。
         if (CollectionUtil.isNotEmpty(dataScope.getDeptList())) {
             Set<Long> requestedDepartments = new LinkedHashSet<>();

@@ -18,12 +18,13 @@ import cn.poria.common.core.constant.enums.LoginTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.IPUtils;
 import cn.poria.common.core.util.R;
-import cn.poria.common.data.datascope.DataScope;
+import cn.poria.common.data.datascope.DepartmentScope;
 import cn.poria.common.security.component.AuthConfigProperties;
 import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.AdminSendCodeDTO;
+import cn.poria.upms.api.dto.DeptTree;
 import cn.poria.upms.api.dto.UserDTO;
 import cn.poria.upms.api.dto.UserInfo;
 import cn.poria.upms.api.dto.UserPwdUpdateDTO;
@@ -49,6 +50,8 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.transaction.TransactionAwareCacheDecorator;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -57,9 +60,13 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -73,6 +80,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     private final AuthConfigProperties authConfigProperties;
 
     private static final PasswordEncoder ENCODER = new BCryptPasswordEncoder();
+    private static final String USER_PAGE = "sys_user_page";
+    private static final String USER_GET = "sys_user_get";
+    private static final String USER_EDIT = "sys_user_edit";
+    private static final String USER_QUERY = "sys_user_query";
 
     private final SysMenuService sysMenuService;
 
@@ -152,12 +163,75 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         return userInfo;
     }
 
-    public IPage<UserVO> getUsersWithRolePage(Page page, UserDTO userDTO) {
-        return this.baseMapper.getUserVosPage(page, userDTO, new DataScope());
+    private Map<String, DepartmentScope> scopesFor(String... actions) {
+        Authentication authentication = SecurityUtils.getAuthentication();
+        PlatUser user = authentication == null ? null : SecurityUtils.getUser(authentication);
+        if (user == null) {
+            throw new AccessDeniedException("请先使用平台账号登录");
+        }
+        Map<String, DepartmentScope> scopes = new HashMap<>();
+        for (String action : actions) {
+            scopes.put(action, new DepartmentScope());
+        }
+        Set<String> sessionPermissions = authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority).collect(Collectors.toSet());
+        List<String> permissions = Arrays.stream(actions).filter(sessionPermissions::contains).toList();
+        if (permissions.isEmpty() || CollectionUtil.isEmpty(user.getRoles())) {
+            return scopes;
+        }
+        List<SysUserMapper.ScopeGrant> grants = this.baseMapper.listAdminScopeGrants(user.getId(), user.getRoles(), permissions);
+        Map<Long, List<Long>> children = new HashMap<>();
+        for (SysUserMapper.ScopeGrant grant : grants) {
+            scopes.get(grant.permission()).addRole(grant.dsType(), grant.dsScope(), grant.userDeptId(),
+                    deptId -> children.computeIfAbsent(deptId, this.sysDeptService::getDeptIdsWithChildren));
+        }
+        return scopes;
     }
 
+    @Transactional(readOnly = true)
+    public IPage<UserVO> getUsersWithRolePage(Page page, UserDTO userDTO) {
+        Map<String, DepartmentScope> scopes = scopesFor(USER_PAGE, USER_GET, USER_EDIT);
+        IPage<UserVO> users = this.baseMapper.getUserVosPage(page, userDTO, scopes.get(USER_PAGE));
+        for (UserVO user : users.getRecords()) {
+            user.setCanEdit(scopes.get(USER_GET).allows(user.getDeptId()) && scopes.get(USER_EDIT).allows(user.getDeptId()));
+        }
+        return users;
+    }
+
+    @Transactional(readOnly = true)
     public UserVO selectUserVoById(Integer id) {
-        return this.baseMapper.getUserVoById(id);
+        Map<String, DepartmentScope> scopes = scopesFor(USER_GET, USER_EDIT);
+        UserVO user = this.baseMapper.getUserVoById(id, scopes.get(USER_GET));
+        if (user == null) {
+            throw new AccessDeniedException("用户不存在或不在可查看范围内");
+        }
+        DepartmentScope editScope = scopes.get(USER_EDIT);
+        user.setCanEdit(editScope.allows(user.getDeptId()));
+        if (user.isCanEdit()) {
+            List<DeptTree> departments = this.baseMapper.listEditableDepartments(editScope);
+            Map<Long, DeptTree> byId = new HashMap<>();
+            departments.forEach(dept -> byId.put(dept.getId(), dept));
+            List<DeptTree> roots = new ArrayList<>();
+            for (DeptTree dept : departments) {
+                DeptTree parent = byId.get(dept.getParentId());
+                if (parent == null || parent == dept) {
+                    roots.add(dept);
+                } else {
+                    parent.add(dept);
+                }
+            }
+            user.setEditableDepartments(roots);
+        }
+        return user;
+    }
+
+    @Override
+    public SysUser getAdminUserByUsername(String username) {
+        SysUser user = this.baseMapper.getAdminUserByUsername(username, scopesFor(USER_QUERY).get(USER_QUERY));
+        if (user == null) {
+            throw new AccessDeniedException("用户不存在或不在可查看范围内");
+        }
+        return user;
     }
 
     @Override
@@ -310,11 +384,16 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     @Transactional(rollbackFor = {Exception.class})
     @CacheEvict(value = {"user_details"}, key = "#userDto.username")
     public Boolean updateUser(UserDTO userDto) {
-        PlatUser principal = SecurityUtils.getUser();
-        if (principal == null || !this.baseMapper.hasAdminPermission(principal.getId(), "sys_user_edit")) {
-            throw new AccessDeniedException("当前账号没有编辑后台用户的权限");
+        DepartmentScope scope = scopesFor(USER_EDIT).get(USER_EDIT);
+        SysUser one = this.baseMapper.lockUserForEdit(userDto.getUserId(), scope);
+        if (one == null) {
+            throw new AccessDeniedException("用户不存在或不在可编辑范围内");
         }
-        SysUser one = this.getById(userDto.getUserId());
+        Long targetDept = userDto.getDeptId();
+        if (targetDept != null && !targetDept.equals(one.getDeptId())
+                && (!scope.allows(targetDept) || this.sysDeptService.getById(targetDept) == null)) {
+            throw new AccessDeniedException("目标部门不在可编辑范围内");
+        }
         if (null != userDto.getPhone() && !userDto.getPhone().isEmpty()) {
             this.verifyPhone(one.getPhone(), userDto.getPhone());
         }
@@ -343,14 +422,16 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         if (!this.updateById(sysUser)) {
             return false;
         }
-        this.sysUserRoleService.remove(Wrappers.<SysUserRole>lambdaUpdate()
-                .eq(SysUserRole::getUserId, userDto.getUserId()));
-        userDto.getRole().forEach((roleId) -> {
-            SysUserRole userRole = new SysUserRole();
-            userRole.setUserId(sysUser.getUserId());
-            userRole.setRoleId(roleId);
-            userRole.insert();
-        });
+        if (userDto.getRole() != null) {
+            this.sysUserRoleService.remove(Wrappers.<SysUserRole>lambdaUpdate()
+                    .eq(SysUserRole::getUserId, userDto.getUserId()));
+            userDto.getRole().forEach((roleId) -> {
+                SysUserRole userRole = new SysUserRole();
+                userRole.setUserId(sysUser.getUserId());
+                userRole.setRoleId(roleId);
+                userRole.insert();
+            });
+        }
         if (sysUser.getPassword() != null) {
             this.authorizationService.revokeAdminSessions(sysUser.getUserId().toString(), sysUser.getPassword());
         }
