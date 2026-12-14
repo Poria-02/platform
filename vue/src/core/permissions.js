@@ -7,7 +7,7 @@ const permissions = {
   role: { read: 'sys_role_list', create: 'sys_role_add', edit: 'sys_role_edit', remove: 'sys_role_del', menus: ['sys_role_perm', 'sys_menu_tree', 'sys_menu_role_tree'] },
   menu: { read: 'sys_menu_tree', create: 'sys_menu_add', edit: 'sys_menu_edit', remove: 'sys_menu_del' },
   dept: { read: 'sys_dept_tree', create: 'sys_dept_add', edit: 'sys_dept_edit', remove: 'sys_dept_del' },
-  client: { read: 'sys_client_page', create: 'sys_client_add', edit: 'sys_client_edit', remove: 'sys_client_delete', clear: 'sys_client_del' },
+  client: { read: 'sys_client_page', create: 'sys_client_add', edit: 'sys_client_edit', remove: 'sys_client_delete' },
   dict: { read: 'sys_dict_page', create: 'sys_dict_add', edit: 'sys_dict_edit', remove: 'sys_dict_del', items: 'sys_dict_item_page', import: 'sys_dict_import', export: 'sys_dict_export' },
   dictItem: { read: 'sys_dict_item_page', create: 'sys_dict_item_add', edit: 'sys_dict_item_edit', remove: 'sys_dict_item_del' },
   treeDict: { read: 'sys_treedict_page', create: 'sys_treedict_add', edit: 'sys_treedict_edit', remove: 'sys_treedict_del', items: 'sys_treedict_item_tree', import: 'sys_treedict_item_import', export: 'sys_treedict_item_export' },

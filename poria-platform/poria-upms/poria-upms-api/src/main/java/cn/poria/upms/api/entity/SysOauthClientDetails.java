@@ -1,6 +1,8 @@
 package cn.poria.upms.api.entity;
 
+import com.baomidou.mybatisplus.annotation.FieldStrategy;
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.extension.activerecord.Model;
@@ -31,7 +33,14 @@ public class SysOauthClientDetails extends Model<SysOauthClientDetails> {
     @NotBlank(message = "客户端id不能为空")
     private String clientId;
 
+    /** 仅用于 UPMS 向认证中心传递本次读取的注册版本，不作为配置写入数据库。 */
+    @TableField(exist = false)
+    @Schema(hidden = true)
+    @ToString.Exclude
+    private String clientVersion;
+
     @Schema(description = "机密客户端新增时必填，更新留空保留原密钥，公开客户端无需密钥")
+    @TableField(updateStrategy = FieldStrategy.NOT_NULL)
     @ToString.Exclude
     private String clientSecret;
 
@@ -46,6 +55,7 @@ public class SysOauthClientDetails extends Model<SysOauthClientDetails> {
     private String authorizedGrantTypes;
 
     @Schema(description = "回调地址")
+    @TableField(updateStrategy = FieldStrategy.NOT_NULL)
     private String webServerRedirectUri;
 
     @Schema(description = "权限列表")

@@ -3,6 +3,41 @@ let currentSession = null
 const recoveryKey = 'poria.console.reload'
 export const activityKey = id => 'poria.console.activity.' + id
 
+// 每个未确认的退出只记录公开的会话编号。重试使用当前 Cookie 和新获取的 CSRF，不保留旧令牌。
+export const pendingLogoutPrefix = 'poria.console.logout.'
+const localPending = new Set()
+
+export function markLogoutPending(id) {
+  try { localStorage.setItem(pendingLogoutPrefix + id, '1') }
+  catch {
+    localPending.add(id)
+    try { sessionStorage.setItem(pendingLogoutPrefix + id, '1') } catch { /* 存储不可用时保留本页状态。 */ }
+  }
+}
+
+export function pendingLogoutId() {
+  for (const name of ['localStorage', 'sessionStorage']) {
+    try {
+      const storage = name === 'localStorage' ? localStorage : sessionStorage
+      const key = Object.keys(storage).find(key => key.startsWith(pendingLogoutPrefix))
+      if (key) return key.slice(pendingLogoutPrefix.length)
+    } catch { /* 继续检查当前标签页。 */ }
+  }
+  return localPending.values().next().value || ''
+}
+
+export function isLogoutPending(id) {
+  if (localPending.has(id)) return true
+  try { if (localStorage.getItem(pendingLogoutPrefix + id)) return true } catch { /* 继续检查当前标签页。 */ }
+  try { return Boolean(sessionStorage.getItem(pendingLogoutPrefix + id)) } catch { return false }
+}
+
+export function confirmLogout(id) {
+  localPending.delete(id)
+  try { localStorage.removeItem(pendingLogoutPrefix + id) } catch { /* 已确认，仅清理可用的存储。 */ }
+  try { sessionStorage.removeItem(pendingLogoutPrefix + id) } catch { /* 已确认，仅清理可用的存储。 */ }
+}
+
 export function lastActivity(session) {
   const shared = Number(localStorage.getItem(activityKey(session.idleId))) || 0
   return Math.max(session.lastActivityAt || 0, shared)

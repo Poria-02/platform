@@ -85,11 +85,6 @@ public interface CacheConstants {
 	String TREE_DICT_DETAILS_CITY = "tree_dict_details_city";
 
 	/**
-	 * oauth 客户端信息
-	 */
-	String CLIENT_DETAILS_KEY = "oauth:client:details:pkce";
-
-	/**
 	 * spring boot admin 事件key
 	 */
 	String EVENT_KEY = "event_key";

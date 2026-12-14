@@ -1,5 +1,6 @@
 package cn.poria.common.security.service;
 
+import cn.hutool.crypto.digest.DigestUtil;
 import cn.poria.common.security.constant.PlatLoginType;
 import lombok.RequiredArgsConstructor;
 import org.redisson.api.RLock;
@@ -42,7 +43,7 @@ final class PlatSessionRegistry {
         Assert.hasText(clientId, "客户端 ID 不能为空");
         Assert.isTrue(maxSessions > 0 && idleSeconds > 0 && maxSeconds >= idleSeconds, "会话策略参数无效");
         String id = newLogin ? UUID.randomUUID().toString() : user.getSessionId();
-        update(user, (sessions, now) -> {
+        update(key(user), (sessions, now) -> {
             if (!currentUser.test(user)) {
                 throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
             }
@@ -53,6 +54,12 @@ final class PlatSessionRegistry {
             } else {
                 Session previous = sessions.stream().filter(session -> session.id().equals(id)).findFirst()
                         .orElseThrow(() -> new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT));
+                // 同一应用的旧注册版本不能通过静默续期或单点登录重新绑定。
+                String publicId = PlatRedisOAuth2AuthorizationService.publicClientId(clientId);
+                if (previous.clients().stream().anyMatch(bound -> !bound.equals(clientId)
+                        && PlatRedisOAuth2AuthorizationService.publicClientId(bound).equals(publicId))) {
+                    throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
+                }
                 Set<String> clients = new LinkedHashSet<>(previous.clients());
                 clients.add(clientId);
                 Session bound = new Session(id, clients, previous.created(), previous.lastActive(),
@@ -95,7 +102,7 @@ final class PlatSessionRegistry {
     }
 
     void touch(PlatUser user) {
-        update(user, (sessions, now) -> {
+        update(key(user), (sessions, now) -> {
             if (currentUser.test(user)) {
                 sessions.replaceAll(session -> session.id().equals(user.getSessionId()) && session.matchesVersion(user)
                         ? new Session(session.id(), session.clients(), session.created(), now, session.idleSeconds(),
@@ -105,8 +112,51 @@ final class PlatSessionRegistry {
         });
     }
 
+    /** 登录时绑定同一浏览器的退出凭据。保留时间覆盖该会话的最长寿命和退出响应丢失后的重试。 */
+    void rememberLogout(PlatUser user, String proof, int maxSeconds) {
+        String id = user.getSessionId();
+        LogoutBinding binding = new LogoutBinding(key(user), DigestUtil.sha256Hex(id + ":" + proof));
+        redisTemplate.opsForValue().set(logoutKey(id), binding, Duration.ofSeconds(maxSeconds).plusDays(1));
+    }
+
     void revoke(PlatUser user) {
-        update(user, (sessions, now) -> sessions.removeIf(session -> session.id().equals(user.getSessionId())));
+        revoke(key(user), user.getSessionId());
+    }
+
+    /** Cookie 已切号时，只有原浏览器的退出凭据可以撤销指定会话。会话编号本身只能用于核实已退出。 */
+    boolean retryLogout(String id, String proof) {
+        Object value = redisTemplate.opsForValue().get(logoutKey(id));
+        if (Boolean.TRUE.equals(value)) {
+            return true;
+        }
+        if (!(value instanceof LogoutBinding binding)) {
+            return false;
+        }
+        if (proof != null && binding.digest().equals(DigestUtil.sha256Hex(id + ":" + proof))) {
+            revoke(binding.sessionKey(), id);
+            return true;
+        }
+        Object stored = redisTemplate.opsForValue().get(binding.sessionKey());
+        if (stored == null) {
+            return true;
+        }
+        long now = System.currentTimeMillis();
+        return stored instanceof List<?> items && items.stream().map(Session.class::cast)
+                .noneMatch(item -> item.id().equals(id) && item.expiresAt() > now);
+    }
+
+    private void revoke(String sessionKey, String id) {
+        update(sessionKey, (sessions, now) -> sessions.removeIf(session -> session.id().equals(id)));
+        // 只在撤销成功后记录结果。网络丢包后的重试不会再操作新账号。
+        redisTemplate.opsForValue().set(logoutKey(id), Boolean.TRUE, Duration.ofDays(1));
+    }
+
+    private String logoutKey(String id) {
+        return "token::logout::" + DigestUtil.sha256Hex(id);
+    }
+
+    /** 不保存浏览器 Cookie 原文、登录主体或令牌。 */
+    private record LogoutBinding(String sessionKey, String digest) implements Serializable {
     }
 
     /** 与活动上报使用同一把锁，防止删除后被并发的旧会话写回。 */
@@ -129,8 +179,7 @@ final class PlatSessionRegistry {
         return "token::sessions::" + type + "::" + id;
     }
 
-    private void update(PlatUser user, BiConsumer<List<Session>, Long> change) {
-        String key = key(user);
+    private void update(String key, BiConsumer<List<Session>, Long> change) {
         RLock lock = redissonClient.getLock(key + "::lock");
         lock.lock();
         try {

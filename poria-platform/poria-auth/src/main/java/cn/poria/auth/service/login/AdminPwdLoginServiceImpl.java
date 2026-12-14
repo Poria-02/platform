@@ -20,8 +20,8 @@ import cn.poria.common.security.util.PwdLockUtil;
 import cn.poria.upms.api.dto.UserInfo;
 import cn.poria.upms.api.entity.SysUser;
 import cn.poria.upms.api.feign.RemoteUserService;
-import cn.poria.upms.api.util.ParamResolver;
 import jakarta.annotation.Resource;
+import org.springframework.security.authentication.AuthenticationServiceException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.security.authentication.LockedException;
@@ -70,8 +70,11 @@ public class AdminPwdLoginServiceImpl implements PlatUserLoginService {
         String lockKey = AuthConstant.ADMIN_PWD_LIMIT_KEY + user.getUserId();
         pwdLockUtil.preProcessing(lockKey);
         pwdLockUtil.postProcessing(password, user.getPassword(), lockKey);
-        int days = Integer.parseInt(ParamResolver.getStr("PWD_EXPIRE_DAY"));
-        long passwordExpiresAt = AdminPasswordExpiry.expiresAt(user.getLastPwdUpdateTime(), days);
+        // 有效天数和版本必须来自同一份策略，避免登录途中再次查询参数读到另一版本。
+        if (info.getPasswordValidDays() <= 0 || StrUtil.isBlank(info.getPasswordPolicyVersion())) {
+            throw new AuthenticationServiceException("密码策略暂不可用，请稍后重试");
+        }
+        long passwordExpiresAt = AdminPasswordExpiry.expiresAt(user.getLastPwdUpdateTime(), info.getPasswordValidDays());
         if (passwordExpiresAt <= System.currentTimeMillis()) {
             throw new CredentialsExpiredException("账号密码已过期，请修改");
         }
@@ -92,8 +95,11 @@ public class AdminPwdLoginServiceImpl implements PlatUserLoginService {
         PlatUser principal = new PlatUser(id, user.getDeptId(), user.getPhone(), user.getAvatar(), id, user.getUsername(),
                 user.getPassword(), model.getLoginType(), true, true, true, true, authorities, roles);
         principal.setFreezeVersion(info.getFreezeVersion());
+        principal.setPasswordVersion(info.getPasswordVersion());
         principal.setUserVersion(info.getUserVersion());
         principal.setPermissionVersions(info.getPermissionVersions());
+        principal.setPasswordChangedAt(user.getLastPwdUpdateTime().getTime());
+        principal.setPasswordPolicyVersion(info.getPasswordPolicyVersion());
         principal.setPasswordExpiresAt(passwordExpiresAt);
         return principal;
     }

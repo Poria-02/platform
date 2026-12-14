@@ -73,7 +73,7 @@ public class PlatTokenEndpoint {
                 if (total >= offset && records.size() < size) {
                     OAuth2AccessToken token = grant.getAccessToken().getToken();
                     TokenVo item = new TokenVo();
-                    item.setClientId(grant.getRegisteredClientId());
+                    item.setClientId(PlatRedisOAuth2AuthorizationService.publicClientId(grant.getRegisteredClientId()));
                     item.setId(grant.getId());
                     item.setUsername(grant.getPrincipalName());
                     if (grant.getAttribute(Principal.class.getName()) instanceof Authentication identity

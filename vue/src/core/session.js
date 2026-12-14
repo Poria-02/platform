@@ -1,11 +1,13 @@
 import { defineStore } from 'pinia'
 import { watch } from 'vue'
-import { ElMessage } from 'element-plus/es/components/message/index.mjs'
 import { logout } from '@/views/login/api'
 import { renewAccessToken } from '@/views/oauth/callback/api'
 import { clearAuthorization } from './oauth'
 import { fetchMenus } from './menu'
-import { activityKey, clearSession, lastActivity, readSession, saveSession, takeReloadSession, tokenDetails } from './token'
+import {
+  activityKey, clearSession, confirmLogout, isLogoutPending, lastActivity, markLogoutPending,
+  pendingLogoutId, pendingLogoutPrefix, readSession, saveSession, takeReloadSession, tokenDetails
+} from './token'
 import { createTokenRefresher } from './refresh'
 import { invalidateDictionaries } from './dictionaries'
 
@@ -15,6 +17,7 @@ export const useSession = defineStore('session', {
   state: () => ({
     current: readSession(),
     signingOut: false,
+    pendingLogout: pendingLogoutId(),
     signedOut: false,
     menus: [],
     menusReady: false,
@@ -32,6 +35,7 @@ export const useSession = defineStore('session', {
     },
     signIn(data) {
       const current = tokenDetails(data)
+      if (isLogoutPending(current.idleId)) throw new Error('认证服务尚未确认退出，请重试退出')
       invalidateDictionaries()
       refreshers.delete(this)
       this.signedOut = false
@@ -43,6 +47,7 @@ export const useSession = defineStore('session', {
       this.menusLoading = null
     },
     async restoreAfterReload() {
+      if (this.pendingLogout) return false
       const id = takeReloadSession()
       if (!id) return false
       let data
@@ -115,15 +120,32 @@ export const useSession = defineStore('session', {
       this.menusLoading = null
     },
     async signOut({ rememberTarget = false } = {}) {
-      if (this.signingOut) return
-      this.signingOut = true
-      const accessToken = this.current?.accessToken
+      if (!this.current || this.signingOut) return
+      const { accessToken, idleId } = this.current
+      // 先通知其他标签页停止自动登录，再清除本地凭据和共享的活动时间。
+      markLogoutPending(idleId)
+      this.pendingLogout = idleId
       this.clearLocal()
+      await Promise.all([this.retryLogout(accessToken), this.redirectToLogin(rememberTarget)])
+    },
+    async retryLogout(accessToken) {
+      const id = this.pendingLogout
+      if (!id || this.current || this.signingOut) return
+      this.signingOut = true
+      const send = async () => {
+        if (!isLogoutPending(id)) return
+        await logout(accessToken, id)
+        confirmLogout(id)
+      }
       try {
-        await Promise.all([logout(accessToken), this.redirectToLogin(rememberTarget)])
+        // 同一会话在多个标签页同时重试时只发送一次。旧浏览器使用服务端幂等校验。
+        if (navigator.locks) {
+          await navigator.locks.request(pendingLogoutPrefix + id, { ifAvailable: true }, lock => lock && send())
+        } else await send()
       } catch {
-        ElMessage.warning('本页已退出，认证服务未确认退出，请关闭浏览器后再离开')
+        // 保留未确认标记，由登录页持续提示，并允许用户主动重试。
       } finally {
+        this.pendingLogout = pendingLogoutId()
         this.signingOut = false
       }
     }
@@ -152,8 +174,17 @@ export function startTokenRefreshMonitor() {
 
 export function startPageSessionMonitor() {
   const session = useSession()
+  function syncLogout() {
+    session.pendingLogout = pendingLogoutId()
+    if (session.current && isLogoutPending(session.current.idleId)) void session.expireSession(session.current.idleId)
+  }
+  window.addEventListener('storage', event => {
+    if (event.key?.startsWith(pendingLogoutPrefix)) syncLogout()
+  })
   window.addEventListener('pageshow', event => {
-    // 从浏览器前进/后退缓存恢复的页面也不复用旧账号。
-    if (event.persisted && session.authenticated) location.reload()
+    if (!event.persisted) return
+    // 从前进/后退缓存恢复的业务页不复用旧账号，登录页重新读取退出结果。
+    if (session.authenticated) location.reload()
+    else syncLogout()
   })
 }

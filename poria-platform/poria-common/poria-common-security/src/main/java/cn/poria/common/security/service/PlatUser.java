@@ -1,6 +1,5 @@
 package cn.poria.common.security.service;
 
-import cn.hutool.crypto.digest.DigestUtil;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.Setter;
@@ -84,10 +83,11 @@ public class PlatUser extends User implements OAuth2AuthenticatedPrincipal {
     @Setter
     private String freezeVersion;
 
-    /** Spring 擦除凭据后仍可核对密码版本，避免向业务端传递密码散列。 */
+    /** 登录时由 UPMS 提供的密码版本，改密后随机更新，续期时沿用原快照。 */
     @JsonIgnore
     @Getter
-    private final String passwordVersion;
+    @Setter
+    private String passwordVersion;
 
     /** 登录时的账号版本，删除用户、调整所属部门或重新分配角色后失效。 */
     @JsonIgnore
@@ -101,7 +101,19 @@ public class PlatUser extends User implements OAuth2AuthenticatedPrincipal {
     @Setter
     private Map<String, String> permissionVersions;
 
-    /** 密码到期时间戳，静默续期和刷新令牌都不能延后此时限。 */
+    /** 上一次实际改密的时间戳，调整有效期时始终从改密时刻起算。 */
+    @JsonIgnore
+    @Getter
+    @Setter
+    private long passwordChangedAt;
+
+    /** 登录时采用的策略版本，用于复核登录后是否曾超过密码有效期。 */
+    @JsonIgnore
+    @Getter
+    @Setter
+    private String passwordPolicyVersion;
+
+    /** 登录时计算的初始到期时间戳，刷新令牌和静默续期不重置。 */
     @JsonIgnore
     @Getter
     @Setter
@@ -157,7 +169,6 @@ public class PlatUser extends User implements OAuth2AuthenticatedPrincipal {
         this.name = name;
         this.loginType = loginType;
         this.roles = roles;
-        this.passwordVersion = password == null ? null : DigestUtil.sha256Hex(password);
     }
 
     @Override

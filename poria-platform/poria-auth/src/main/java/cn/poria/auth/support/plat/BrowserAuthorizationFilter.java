@@ -70,7 +70,7 @@ public class BrowserAuthorizationFilter extends OncePerRequestFilter {
             // SAS 的协议端点默认豁免 CSRF，浏览器确认表单额外校验会话令牌和一次性 state。
             if (session == null || user == null || !policy.allowedLoginTypes().contains(user.getLoginType())
                     || request.getParameter("response_type") != null || !validCsrf(request)
-                    || !BrowserAuthorization.confirm(session, clientId, state)) {
+                    || !BrowserAuthorization.confirm(session, client.getId(), state)) {
                 response.sendError(403);
                 return;
             }
@@ -83,7 +83,8 @@ public class BrowserAuthorizationFilter extends OncePerRequestFilter {
         }
 
         boolean silent = "none".equals(request.getParameter("prompt"));
-        boolean resumed = session != null && request.getQueryString().equals(session.getAttribute(RESUME));
+        boolean resumed = session != null && client.getId().equals(session.getAttribute(BrowserAuthorization.LOGIN_CLIENT))
+                && request.getQueryString().equals(session.getAttribute(RESUME));
         if (resumed) {
             session.removeAttribute(RESUME);
         }
@@ -91,7 +92,7 @@ public class BrowserAuthorizationFilter extends OncePerRequestFilter {
                 && (resumed || !"login".equals(request.getParameter("prompt")) && canReuse(session, client, policy, silent));
         if (reusable) {
             try {
-                sessions.bindClient(user, clientId, policy.loginPolicy(), policy.maxSessions(),
+                sessions.bindClient(user, client.getId(), policy.loginPolicy(), policy.maxSessions(),
                         policy.idleTimeout(), policy.maxSessionTime());
             } catch (OAuth2AuthenticationException expired) {
                 // 并发退出或目标应用要求更短的会话有效期。
@@ -102,7 +103,7 @@ public class BrowserAuthorizationFilter extends OncePerRequestFilter {
             if (silent) {
                 errorRedirect(request, response, "login_required");
             } else {
-                String flow = BrowserAuthorization.start(request.getSession(), clientId, state, request.getQueryString(), List.of());
+                String flow = BrowserAuthorization.start(request.getSession(), client.getId(), state, request.getQueryString(), List.of());
                 redirect(response, "/login?flow=" + flow);
             }
             return;
@@ -124,23 +125,23 @@ public class BrowserAuthorizationFilter extends OncePerRequestFilter {
                 String confirmation = URLDecoder.decode(Objects.requireNonNull(parameters.getFirst("state")), StandardCharsets.UTF_8);
                 String scope = URLDecoder.decode(Objects.requireNonNull(parameters.getFirst("scope")), StandardCharsets.UTF_8);
                 List<String> scopes = Arrays.stream(scope.split(" ")).filter(item -> !"openid".equals(item)).toList();
-                String flow = BrowserAuthorization.start(session, clientId, confirmation, null, scopes);
+                String flow = BrowserAuthorization.start(session, client.getId(), confirmation, null, scopes);
                 redirect(response, "/oauth/consent?flow=" + flow);
             }
         });
     }
 
     public static void resume(HttpSession session, BrowserAuthorization flow) {
-        session.setAttribute(BrowserAuthorization.LOGIN_CLIENT, flow.clientId());
+        session.setAttribute(BrowserAuthorization.LOGIN_CLIENT, flow.registrationId());
         session.setAttribute(RESUME, flow.query());
     }
 
     private boolean canReuse(HttpSession session, RegisteredClient client, OAuthClientPolicy policy, boolean silent) {
         String original = (String) session.getAttribute(BrowserAuthorization.LOGIN_CLIENT);
-        if (client.getClientId().equals(original)) {
+        if (client.getId().equals(original)) {
             return silent || policy.ssoEnabled();
         }
-        RegisteredClient source = original == null ? null : clients.findByClientId(original);
+        RegisteredClient source = original == null ? null : clients.findById(original);
         return policy.ssoEnabled() && source != null && PlatRemoteRegisteredClientRepository.policy(source).ssoEnabled();
     }
 

@@ -1,14 +1,13 @@
 package cn.poria.auth.service;
 
-import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.constant.CommonConstants;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.R;
+import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.upms.api.dto.OAuthClientPolicy;
 import cn.poria.upms.api.entity.SysOauthClientDetails;
 import cn.poria.upms.api.feign.RemoteClientDetailsService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.ClientAuthenticationMethod;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
@@ -22,7 +21,8 @@ import java.time.Duration;
 import java.util.Objects;
 
 /**
- * 从 UPMS 加载客户端，按管理界面相同的规则校验配置。公开客户端只使用 PKCE，机密客户端单独校验密钥。
+ * 直接从 UPMS 读取注册快照，避免并发旧查询回填过期配置。OAuth 请求仍使用公开的客户端 ID，
+ * 授权服务器内部使用带版本的注册 ID，防止旧授权在密钥轮换或重新注册后继续生效。
  */
 @RequiredArgsConstructor
 public class PlatRemoteRegisteredClientRepository implements RegisteredClientRepository {
@@ -37,24 +37,28 @@ public class PlatRemoteRegisteredClientRepository implements RegisteredClientRep
 
     @Override
     public RegisteredClient findById(String id) {
-        return findByClientId(id);
+        if (!StringUtils.hasText(id)) {
+            return null;
+        }
+        RegisteredClient client = findByClientId(PlatRedisOAuth2AuthorizationService.publicClientId(id));
+        return client != null && client.getId().equals(id) ? client : null;
     }
 
     @Override
-    @Cacheable(value = CacheConstants.CLIENT_DETAILS_KEY, key = "#clientId", condition = "#clientId != null", unless = "#result == null")
     public RegisteredClient findByClientId(String clientId) {
         if (clientId == null || !clientId.matches("[A-Za-z0-9][A-Za-z0-9._-]{0,31}")) {
             return null;
         }
         R<SysOauthClientDetails> result = clients.getClientDetailsById(clientId);
         if (result == null || result.getCode() != CommonConstants.SUCCESS || result.getData() == null
-                || !clientId.equals(result.getData().getClientId())) {
+                || !clientId.equals(result.getData().getClientId()) || !StringUtils.hasText(result.getData().getClientVersion())) {
             return null;
         }
         SysOauthClientDetails client = result.getData();
         try {
             OAuthClientPolicy policy = OAuthClientPolicy.validate(client);
-            RegisteredClient.Builder builder = RegisteredClient.withId(clientId).clientId(clientId);
+            String registrationId = PlatRedisOAuth2AuthorizationService.registrationId(clientId, client.getClientVersion());
+            RegisteredClient.Builder builder = RegisteredClient.withId(registrationId).clientId(clientId);
             if (policy.isPublicClient()) {
                 builder.clientAuthenticationMethod(ClientAuthenticationMethod.NONE);
             } else {

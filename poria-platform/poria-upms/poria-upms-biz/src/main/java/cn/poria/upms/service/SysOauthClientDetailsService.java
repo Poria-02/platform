@@ -12,6 +12,9 @@ import java.util.List;
  */
 public interface SysOauthClientDetailsService extends IService<SysOauthClientDetails> {
 
+    /** 认证中心专用，读取当前有效的注册配置及其对应版本。 */
+    SysOauthClientDetails getRegistration(String clientId);
+
     /** 按客户端 ID 精确查找，保留原接口的列表响应结构。 */
     List<OAuthClientVO> listByClientId(String clientId);
 
@@ -22,12 +25,9 @@ public interface SysOauthClientDetailsService extends IService<SysOauthClientDet
     @Override
     boolean save(SysOauthClientDetails clientDetails);
 
-    /** 按客户端 ID 删除并使对应的客户端缓存失效。 */
+    /** 按客户端 ID 删除并使该客户端已有的授权失效。 */
     Boolean removeByClientId(String clientId);
 
     /** 更新客户端可编辑配置，机密客户端未填写新密钥时保留旧值。 */
     Boolean updateClientById(SysOauthClientDetails clientDetails);
-
-    /** 使所有客户端注册缓存失效。 */
-    void clearClientCache();
 }

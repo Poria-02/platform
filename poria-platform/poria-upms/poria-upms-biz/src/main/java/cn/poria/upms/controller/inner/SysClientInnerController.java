@@ -4,12 +4,12 @@ import cn.poria.common.core.util.R;
 import cn.poria.common.security.annotation.Inner;
 import cn.poria.upms.api.entity.SysOauthClientDetails;
 import cn.poria.upms.service.SysOauthClientDetailsService;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 
+/** 向认证中心提供带版本的客户端注册信息，凭据只允许在服务内部传递。 */
 @RequiredArgsConstructor
 @RestController
 @RequestMapping("/client")
@@ -21,7 +21,7 @@ public class SysClientInnerController {
 
     @Inner
     @GetMapping({"/getClientDetailsById/{clientId}"})
-    public R getClientDetailsById(@PathVariable String clientId) {
-        return R.ok(this.clientDetailsService.getOne(Wrappers.<SysOauthClientDetails>lambdaQuery().eq(SysOauthClientDetails::getClientId, clientId), false));
+    public R<SysOauthClientDetails> getClientDetailsById(@PathVariable String clientId) {
+        return R.ok(clientDetailsService.getRegistration(clientId));
     }
 }

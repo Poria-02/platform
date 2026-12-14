@@ -14,7 +14,6 @@
         <el-button :disabled="!canRead" @click="resetSearch">重置</el-button>
       </div>
       <div class="page-heading__actions">
-        <el-button :disabled="!canClear" v-stable-loading="clearing" :loading="clearing" @click="clear()">清除客户端缓存</el-button>
         <el-button :disabled="!canRead" @click="load">刷新</el-button>
         <el-button :disabled="!canCreate" type="primary" @click="openCreate()">新增客户端</el-button>
       </div>
@@ -70,17 +69,7 @@ import { useResourcePermissions } from '@/core/permissions'
 
 const nextListRequest = useRequestController()
 
-const { canRead, canCreate, canEdit, canRemove, canClear } = useResourcePermissions('client')
-
-const clearing = ref(false)
-
-async function clear() {
-  if (!canClear.value || clearing.value) return
-  clearing.value = true
-  try { await api.clearCache(); ElMessage.success('客户端缓存已清除'); await load() }
-  catch { /* HTTP 层显示错误 */ }
-  finally { clearing.value = false }
-}
+const { canRead, canCreate, canEdit, canRemove } = useResourcePermissions('client')
 
 const loading = ref(false)
 const loadError = ref('')

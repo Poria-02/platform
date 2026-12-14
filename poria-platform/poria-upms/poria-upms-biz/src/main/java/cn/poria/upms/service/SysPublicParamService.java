@@ -8,6 +8,9 @@ public interface SysPublicParamService extends IService<SysPublicParam> {
 
    String getSysPublicParamKeyToValue(String publicKey);
 
+   /** 直接读取已启用的管理台密码有效期，供登录策略初始化和过期改密使用。 */
+   int getPasswordValidDays();
+
    R updateParam(SysPublicParam sysPublicParam);
 
    R removeParam(Long publicId);

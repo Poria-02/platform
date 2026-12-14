@@ -65,10 +65,14 @@ export function reportActivity(accessToken) {
   })
 }
 
-export async function logout(accessToken) {
+export async function logout(accessToken, expectedSessionId) {
   const context = await loginContext()
   if (!context?.csrfToken) throw new Error('未能获取退出凭据')
   const headers = { 'X-CSRF-TOKEN': context.csrfToken }
   if (accessToken) headers.Authorization = 'Bearer ' + accessToken
-  return http.post('/auth/session/logout', null, { ...sessionRequest, headers })
+  // 重试时浏览器可能已绑定另一账号，只允许注销最初发起退出的会话。
+  if (expectedSessionId) headers['X-Expected-Session-Id'] = expectedSessionId
+  const confirmed = await http.post('/auth/session/logout', null, { ...sessionRequest, headers })
+  if (confirmed !== true) throw new Error('认证服务尚未确认退出')
+  return confirmed
 }

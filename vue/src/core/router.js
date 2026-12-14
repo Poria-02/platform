@@ -59,6 +59,9 @@ export function loginLocation(target, signedOut = false) {
 
 router.beforeEach(async (to, from) => {
   const session = useSession()
+  // 退出尚未确认时，旧的授权回调和历史地址都只能回到重试页。
+  if (!session.authenticated && session.pendingLogout && window.parent === window &&
+      (to.name !== 'login' || to.query.flow)) return loginLocation(to.fullPath, true)
   // 回调、同意页和认证服务发起的登录都必须先处理，不能被已有登录状态或动态菜单截走。
   if (to.meta.public) {
     if (to.name === 'login' && !to.query.flow && session.authenticated) return '/index'

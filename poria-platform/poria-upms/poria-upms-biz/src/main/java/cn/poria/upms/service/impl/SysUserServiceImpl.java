@@ -25,6 +25,7 @@ import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.common.security.service.VerifyCodeService;
 import cn.poria.common.security.util.AdminPasswordExpiry;
+import cn.poria.common.security.util.AdminPasswordPolicy;
 import cn.poria.common.security.util.AuthConstant;
 import cn.poria.common.security.util.PwdLockUtil;
 import cn.poria.common.security.util.SecurityUtils;
@@ -82,6 +83,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     private final AuthConfigProperties authConfigProperties;
     private final VerifyCodeService verifyCodeService;
     private final PwdLockUtil pwdLockUtil;
+    private final SysPublicParamService sysPublicParamService;
     private final PermissionService permissionService;
     private final AdminRoleGuard adminRoleGuard;
 
@@ -177,11 +179,18 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     }
 
     public UserInfo findUserInfo(SysUser sysUser, String userType) {
+        AdminPasswordPolicy policy = authorizationService.getAdminPasswordPolicy(sysPublicParamService::getPasswordValidDays);
+        if (policy == null) {
+            return null;
+        }
         UserInfo userInfo = new UserInfo();
+        userInfo.setPasswordPolicyVersion(policy.version());
+        userInfo.setPasswordValidDays(policy.days());
         String id = sysUser.getUserId().toString();
         userInfo.setUserVersion(authorizationService.getAdminUserVersion(id));
         userInfo.setFreezeVersion(authorizationService.getAdminFreezeVersion(id));
-        // 先取版本再核对当前账号，避免在登录与删号、调部门并发时沿用旧身份。
+        userInfo.setPasswordVersion(authorizationService.getAdminPasswordVersion(id));
+        // 先取版本再核对当前账号，避免登录与改密、删号或调部门并发时沿用旧身份。
         SysUser current = getById(sysUser.getUserId());
         if (current == null || !Objects.equals(current.getUsername(), sysUser.getUsername())) {
             return null;
@@ -368,7 +377,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             return R.failed("个人资料已变更，请刷新后重试");
         }
         if (changePassword) {
-            this.authorizationService.revokeAdminSessions(current.getUserId().toString(), encodedPassword);
+            this.authorizationService.revokeAdminSessions(current.getUserId().toString());
         }
         new TransactionAwareCacheDecorator(Objects.requireNonNull(this.cacheManager.getCache(CacheConstants.USER_DETAILS)))
                 .evict(current.getUsername());
@@ -429,7 +438,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         } catch (BadCredentialsException ex) {
             return R.failed(PASSWORD_CHANGE_DENIED);
         }
-        int validDays = Integer.parseInt(ParamResolver.getStr("PWD_EXPIRE_DAY"));
+        int validDays = this.sysPublicParamService.getPasswordValidDays();
         Date lastUpdate = current.getLastPwdUpdateTime();
         if (!AdminPasswordExpiry.isExpired(lastUpdate, validDays)) {
             return R.failed(PASSWORD_CHANGE_DENIED);
@@ -456,7 +465,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         if (!updated) {
             return R.failed(PASSWORD_CHANGE_DENIED);
         }
-        this.authorizationService.revokeAdminSessions(current.getUserId().toString(), encodedPassword);
+        this.authorizationService.revokeAdminSessions(current.getUserId().toString());
         userDto.setUsername(current.getUsername());
         return R.ok(true);
     }
@@ -524,7 +533,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             authorizationService.changeAdminIdentity(sysUser.getUserId().toString());
         }
         if (sysUser.getPassword() != null) {
-            this.authorizationService.revokeAdminSessions(sysUser.getUserId().toString(), sysUser.getPassword());
+            this.authorizationService.revokeAdminSessions(sysUser.getUserId().toString());
         }
         if (sysUser.getLockFlag() != null) {
             boolean frozen = CommonConstants.STATUS_LOCK.equals(sysUser.getLockFlag());
@@ -642,6 +651,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             final AuthConfigProperties authConfigProperties,
             final VerifyCodeService verifyCodeService,
             final PwdLockUtil pwdLockUtil,
+            final SysPublicParamService sysPublicParamService,
             final PermissionService permissionService,
             final AdminRoleGuard adminRoleGuard,
             final SysMenuService sysMenuService,
@@ -656,6 +666,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         this.authConfigProperties = authConfigProperties;
         this.verifyCodeService = verifyCodeService;
         this.pwdLockUtil = pwdLockUtil;
+        this.sysPublicParamService = sysPublicParamService;
         this.permissionService = permissionService;
         this.adminRoleGuard = adminRoleGuard;
         this.sysMenuService = sysMenuService;

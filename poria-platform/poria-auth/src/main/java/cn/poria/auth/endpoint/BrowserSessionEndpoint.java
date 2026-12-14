@@ -14,6 +14,9 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.ResponseCookie;
 import org.springframework.security.authentication.CredentialsExpiredException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
@@ -31,6 +34,7 @@ import org.springframework.web.bind.annotation.*;
 import java.security.Principal;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
 /**
  * 认证中心的同源浏览器会话接口。渠道验证成功后建立 HttpOnly 会话，浏览器回到授权端点继续申请授权码。
@@ -39,6 +43,11 @@ import java.util.Map;
 @RequestMapping("/session")
 @RequiredArgsConstructor
 public class BrowserSessionEndpoint {
+
+    private static final String LOGOUT_COOKIE = "PORIA_LOGOUT";
+
+    @Value("${server.servlet.session.cookie.secure:false}")
+    private boolean secureCookie;
 
     private static final String EXPIRED = "授权请求已失效，请重新登录";
 
@@ -56,12 +65,12 @@ public class BrowserSessionEndpoint {
             return R.ok(data);
         }
         BrowserAuthorization pending = BrowserAuthorization.get(session, flow);
-        RegisteredClient client = pending == null ? null : clients.findByClientId(pending.clientId());
+        RegisteredClient client = pending == null ? null : clients.findById(pending.registrationId());
         if (client == null) {
             return R.failed(EXPIRED);
         }
         OAuthClientPolicy policy = PlatRemoteRegisteredClientRepository.policy(client);
-        data.put("clientId", pending.clientId());
+        data.put("clientId", client.getClientId());
         data.put("state", pending.state());
         data.put("scopes", pending.scopes());
         data.put("authorizeQuery", pending.query());
@@ -72,13 +81,15 @@ public class BrowserSessionEndpoint {
 
     @PostMapping("/login")
     @Operation(summary = "校验渠道凭据并建立浏览器会话")
-    public R<Boolean> login(@RequestBody PlatLoginModel model, HttpServletRequest request, HttpServletResponse response) {
+    public R<Boolean> login(@RequestBody PlatLoginModel model,
+                            @CookieValue(name = LOGOUT_COOKIE, required = false) String logoutCookie,
+                            HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession();
         BrowserAuthorization pending = BrowserAuthorization.get(session, model.getFlow());
         if (pending == null || pending.query() == null) {
             return R.failed(EXPIRED);
         }
-        RegisteredClient client = clients.findByClientId(pending.clientId());
+        RegisteredClient client = clients.findById(pending.registrationId());
         if (client == null) {
             return R.failed(EXPIRED);
         }
@@ -94,11 +105,22 @@ public class BrowserSessionEndpoint {
         if (!pending.consume(session, model.getFlow())) {
             return R.failed(EXPIRED);
         }
+        // 浏览器切换账号时沿用此退出凭据。它只允许注销，不能用于登录、换码或访问业务接口。
+        boolean issueCookie = logoutCookie == null || !logoutCookie.matches("[0-9a-f]{64}");
+        if (issueCookie) {
+            logoutCookie = (UUID.randomUUID().toString() + UUID.randomUUID()).replace("-", "");
+        }
         try {
-            sessions.registerSession(user, client.getClientId(), policy.loginPolicy(), policy.maxSessions(),
-                    policy.idleTimeout(), policy.maxSessionTime());
+            sessions.registerSession(user, client.getId(), policy.loginPolicy(), policy.maxSessions(),
+                    policy.idleTimeout(), policy.maxSessionTime(), logoutCookie);
         } catch (AuthenticationException expired) {
             return R.restResult(null, 401, EXPIRED);
+        }
+        if (issueCookie) {
+            // 不指定 Path，浏览器按登录请求路径限定在同一 /session 目录，兼容网关前缀。
+            ResponseCookie cookie = ResponseCookie.from(LOGOUT_COOKIE, logoutCookie)
+                    .httpOnly(true).secure(secureCookie || request.isSecure()).sameSite("Strict").build();
+            response.addHeader(HttpHeaders.SET_COOKIE, cookie.toString());
         }
         request.changeSessionId();
         SecurityContext context = SecurityContextHolder.createEmptyContext();
@@ -126,17 +148,29 @@ public class BrowserSessionEndpoint {
     @PostMapping("/logout")
     @Operation(summary = "注销当前浏览器及其关联的应用授权")
     public R<Boolean> logout(@RequestHeader(value = "Authorization", required = false) String bearer,
+                             @RequestHeader(value = "X-Expected-Session-Id", required = false) String expected,
+                             @CookieValue(name = LOGOUT_COOKIE, required = false) String logoutCookie,
                              Authentication identity, HttpSession session) {
         PlatUser owner = owner(bearer);
-        if (owner != null) {
-            sessions.revokeSession(owner);
+        PlatUser current = identity != null && identity.getPrincipal() instanceof PlatUser user ? user : null;
+        String target = expected;
+        if (target == null) {
+            target = owner != null ? owner.getSessionId() : current == null ? null : current.getSessionId();
         }
-        if (identity != null && identity.getPrincipal() instanceof PlatUser current
-                && (owner == null || !current.getSessionId().equals(owner.getSessionId()))) {
-            sessions.revokeSession(current);
+        if (target != null) {
+            if (owner != null && target.equals(owner.getSessionId())) {
+                sessions.revokeSession(owner);
+            } else if (current != null && target.equals(current.getSessionId())) {
+                sessions.revokeSession(current);
+            } else if (!sessions.retryLogout(target, logoutCookie)) {
+                return R.ok(false);
+            }
         }
-        SecurityContextHolder.clearContext();
-        session.invalidate();
+        // 旧请求重试不能清除后来登录的账号及其浏览器会话。
+        if (current == null || target == null || target.equals(current.getSessionId())) {
+            SecurityContextHolder.clearContext();
+            session.invalidate();
+        }
         return R.ok(true);
     }
 

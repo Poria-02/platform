@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
@@ -77,13 +78,15 @@ public class SysClientController {
         }
     }
 
-    @SysLog("清除终端缓存")
+    // 保留旧版页面的固定路径，避免请求落入 DELETE /{clientId} 误删名为 cache 的客户端。
+    @Deprecated
+    @SysLog("拒绝旧版客户端清缓存请求")
     @DeleteMapping({"/cache"})
     @PreAuthorize("@pms.hasPermission('sys_client_del') && @adminRoleGuard.isAdministrator()")
-    @Operation(summary = "清除终端缓存", description = "清除终端缓存（sys_client_del）")
-    public R<Void> clearClientCache() {
-        this.clientDetailsService.clearClientCache();
-        return R.ok();
+    @Operation(hidden = true)
+    @ResponseStatus(HttpStatus.GONE)
+    public R<Void> rejectLegacyCacheRequest() {
+        return R.failed("客户端缓存清理已停用，请刷新页面");
     }
 
     /** 操作日志切面会在方法返回或抛出异常后序列化参数，须提前清除原始凭据和私有扩展。 */

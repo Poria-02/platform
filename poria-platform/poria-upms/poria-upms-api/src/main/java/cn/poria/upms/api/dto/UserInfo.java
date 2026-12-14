@@ -28,5 +28,14 @@ public class UserInfo implements Serializable {
     private String freezeVersion;
 
     @Schema(hidden = true)
+    private String passwordVersion;
+
+    @Schema(hidden = true)
+    private int passwordValidDays;
+
+    @Schema(hidden = true)
+    private String passwordPolicyVersion;
+
+    @Schema(hidden = true)
     private Map<String, String> permissionVersions;
 }

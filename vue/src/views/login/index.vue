@@ -1,6 +1,9 @@
 <template>
   <AuthPage :title="title" :intro="intro">
-    <el-button v-if="errorMessage || signedOut" type="primary" size="large" class="submit-button" :loading="session.signingOut" @click="startLogin">重新登录</el-button>
+    <el-button v-if="session.pendingLogout" type="primary" size="large" class="submit-button" :loading="session.signingOut" @click="session.retryLogout()">
+      {{ session.signingOut ? '正在退出' : '重试退出' }}
+    </el-button>
+    <el-button v-else-if="errorMessage || signedOut" type="primary" size="large" class="submit-button" @click="startLogin">重新登录</el-button>
     <el-form v-else-if="context" ref="formRef" :model="form" :rules="rules" :disabled="submitting" scroll-to-error :scroll-into-view-options="{ block: 'center', inline: 'nearest' }" label-position="top" @submit.prevent="submit">
       <el-form-item label="用户名" prop="username">
         <el-input v-model="form.username" name="username" size="large" autocomplete="username" placeholder="请输入用户名" />
@@ -14,16 +17,16 @@
       <p class="login-help">看不清？点击验证码刷新</p>
       <el-button type="primary" size="large" class="submit-button" v-stable-loading="submitting" :loading="submitting" :disabled="!form.randomStr" native-type="submit">{{ isConsole ? '进入工作台' : '继续登录' }}</el-button>
     </el-form>
-    <ExpiredPasswordDialog ref="passwordDialog" @closed="resumeLogin" />
+    <ExpiredPasswordDialog v-if="!session.pendingLogout" ref="passwordDialog" @closed="resumeLogin" />
   </AuthPage>
 </template>
 
 <script setup>
-import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index.mjs'
 import { useSession } from '@/core/session'
-import { authorizePath, clientId, createAuthorization, loginReturnPath, resumeAuthorization } from '@/core/oauth'
+import { authorizePath, clearAuthorization, clientId, createAuthorization, loginReturnPath, resumeAuthorization } from '@/core/oauth'
 import { credentialErrorMessage, login, loginContext } from './api'
 import CaptchaInput from './CaptchaInput.vue'
 import AuthPage from './AuthPage.vue'
@@ -34,31 +37,33 @@ const router = useRouter()
 const session = useSession()
 const context = ref(null)
 const errorMessage = ref('')
-const signedOut = ref(route.query.signedOut === '1' && !route.query.flow)
+const signedOut = ref(Boolean(session.pendingLogout) || (route.query.signedOut === '1' && !route.query.flow))
 const isConsole = computed(() => context.value?.clientId === clientId)
 const title = computed(() => {
-  if (errorMessage.value) return '无法继续登录'
   if (session.signingOut) return '正在退出工作台'
+  if (session.pendingLogout) return '仅本地退出'
+  if (errorMessage.value) return '无法继续登录'
   if (signedOut.value) return '已退出工作台'
   if (!context.value) return '正在验证登录状态'
   return isConsole.value ? '登录工作台' : '登录 Poria'
 })
 const intro = computed(() => {
-  if (errorMessage.value) return errorMessage.value
   if (session.signingOut) return '正在结束登录会话，请稍候。'
+  if (session.pendingLogout) return '认证服务尚未确认退出，原账号可能仍处于登录状态。请检查网络后重试。'
+  if (errorMessage.value) return errorMessage.value
   if (signedOut.value) return '如需继续使用，请重新登录。'
   if (!context.value) return '正在连接认证服务，请稍候。'
   return isConsole.value ? '请输入平台账号，继续你的工作。' : '登录后将继续访问应用 ' + context.value.clientId
 })
 
 async function startLogin() {
-  if (session.signingOut || window.parent !== window) return
+  if (session.pendingLogout || session.signingOut || window.parent !== window) return
   signedOut.value = false
   context.value = null
   errorMessage.value = ''
   try {
     const request = await createAuthorization({ target: route.query.redirect })
-    location.replace(authorizePath + '?' + request.query)
+    if (!session.pendingLogout && !signedOut.value) location.replace(authorizePath + '?' + request.query)
   } catch (error) {
     errorMessage.value = error.message || '请允许浏览器使用会话存储后重试'
   }
@@ -69,16 +74,18 @@ async function initialize() {
     errorMessage.value = '请在浏览器中直接打开登录页'
     return
   }
-  if (signedOut.value) return
+  if (signedOut.value || session.pendingLogout) return
   const flow = route.query.flow
   try {
     if (flow === undefined) {
       const target = loginReturnPath(route.query.redirect)
       if (target && await session.restoreAfterReload()) return router.replace(target)
-      return startLogin()
+      if (!signedOut.value && !session.pendingLogout) return startLogin()
+      return
     }
     if (typeof flow !== 'string' || !flow) throw new Error('登录请求无效')
     const data = await loginContext(flow)
+    if (session.pendingLogout || signedOut.value) return
     resumeAuthorization(data)
     if (!data.allowedLoginTypes?.includes('ADMIN_PWD')) throw new Error('该应用不支持管理员账号登录')
     context.value = data
@@ -99,7 +106,7 @@ const captchaInput = ref()
 const submitting = ref(false)
 
 async function submit() {
-  if (submitting.value || !form.randomStr) return
+  if (session.pendingLogout || submitting.value || !form.randomStr) return
   submitting.value = true
   try {
     if (!(await formRef.value.validate().catch(() => false))) return
@@ -112,8 +119,9 @@ async function submit() {
     }
     if (await login({ ...form }, route.query.flow, context.value.csrfToken) !== true) throw new Error('登录失败，请重试')
     form.password = ''
-    location.replace(authorization)
+    if (!session.pendingLogout && !signedOut.value) location.replace(authorization)
   } catch (error) {
+    if (session.pendingLogout || signedOut.value) return
     if (error.code === 602 || error.response?.data?.code === 602) {
       form.username = form.username.trim()
       form.password = ''
@@ -140,6 +148,16 @@ function resumeLogin() {
   formRef.value?.clearValidate()
   void captchaInput.value?.refresh()
 }
+
+// 其他标签页开始退出时中止本页的登录。服务端确认后仍需用户主动选择重新登录。
+watch(() => session.pendingLogout, id => {
+  if (!id || window.parent !== window) return
+  clearAuthorization()
+  signedOut.value = true
+  errorMessage.value = ''
+  context.value = null
+  form.password = ''
+}, { immediate: true })
 
 onMounted(initialize)
 onBeforeUnmount(() => { form.password = '' })
