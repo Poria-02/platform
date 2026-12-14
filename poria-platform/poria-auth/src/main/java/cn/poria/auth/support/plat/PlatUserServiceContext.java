@@ -1,38 +1,36 @@
 package cn.poria.auth.support.plat;
 
-import cn.poria.common.core.exception.ServiceException;
-import cn.poria.common.security.service.PlatAuthenticationToken;
+import cn.poria.common.security.service.PlatLoginModel;
+import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.service.PlatUserLoginService;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.userdetails.UserDetails;
+import cn.poria.upms.api.dto.OAuthClientPolicy;
+import lombok.RequiredArgsConstructor;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Component;
 
 import java.util.Map;
 
 /**
- * @author zhangchunlei
- * @date 2021年06月05日 10:13 上午
+ * 根据客户端允许的 loginType 分派认证。新增渠道只需实现渠道接口并显式加入允许的配置。
  */
 @Component
+@RequiredArgsConstructor
 public class PlatUserServiceContext {
 
-	@Autowired(required = false)
-	private Map<String, PlatUserLoginService> userLoginServiceContext;
+    private final Map<String, PlatUserLoginService> channels;
 
-	public UserDetails loadUser(Authentication authentication){
-
-		PlatAuthenticationToken token = (PlatAuthenticationToken)authentication;
-		return loadUser(token,true);
-	}
-
-
-	public UserDetails loadUser(PlatAuthenticationToken token, boolean checkVerifyCode){
-		PlatUserLoginService userLoginService = userLoginServiceContext.get(PlatUserLoginService.SERVICE_ID + String.valueOf(token.getLoginModel().getLoginType()));
-		if(userLoginService != null){
-			return userLoginService.loadUser(token,checkVerifyCode);
-		}
-		throw new ServiceException("不支持的登陆方式");
-	}
-
+    public PlatUser authenticate(PlatLoginModel model, OAuthClientPolicy policy) {
+        String type = model.getLoginType();
+        PlatUserLoginService channel = channels.get(PlatUserLoginService.SERVICE_ID + type);
+        if (channel == null || type == null || !policy.allowedLoginTypes().contains(type)) {
+            throw new BadCredentialsException("当前客户端未启用该登录方式");
+        }
+        PlatUser user = channel.authenticate(model);
+        if (!type.equals(user.getLoginType()) || !user.isEnabled() || !user.isAccountNonLocked()
+                || !user.isAccountNonExpired() || !user.isCredentialsNonExpired()) {
+            throw new BadCredentialsException("账号不可用");
+        }
+        user.eraseCredentials();
+        return user;
+    }
 }

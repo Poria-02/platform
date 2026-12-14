@@ -1,64 +1,49 @@
 package cn.poria.auth.service;
 
-import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.constant.CacheConstants;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.beans.factory.annotation.Autowired;
+import lombok.RequiredArgsConstructor;
+import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
-import org.springframework.data.redis.serializer.StringRedisSerializer;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.stereotype.Service;
+import org.springframework.util.StringUtils;
 
-/**
- * @author zhangchunlei
- * @date 2021年06月25日 1:51 下午
- */
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+
+/** 一次性消费网关生成的验证码，成功与失败都需要重新获取。 */
 @Service
-@Slf4j
+@RequiredArgsConstructor
 public class VerifyCodeService {
 
-    @Autowired
-    private StringRedisTemplate redisTemplate;
-
+    private final StringRedisTemplate redisTemplate;
 
     public void checkVerifyCode(String randomStr, String code) {
-
-        //校验验证码是否正确
-        String key = CacheConstants.DEFAULT_CODE_KEY + randomStr;
-        redisTemplate.setKeySerializer(new StringRedisSerializer());
-
-        if (!redisTemplate.hasKey(key)) {
-            throw new BadCredentialsException("验证码不合法");
+        if (!StringUtils.hasText(randomStr) || randomStr.length() > 128 || !StringUtils.hasText(code)
+                || !code.equals(consume(CacheConstants.DEFAULT_CODE_KEY + randomStr))) {
+            throw new BadCredentialsException("验证码错误或已失效");
         }
-        Object codeObj = redisTemplate.opsForValue().get(key);
-        if (codeObj == null) {
-            throw new BadCredentialsException("验证码不合法");
-        }
-        String saveCode = codeObj.toString();
-        if (StrUtil.isBlank(saveCode)) {
-            redisTemplate.delete(key);
-            throw new BadCredentialsException("验证码不合法");
-        }
-
-        //验证码输入错误
-        if (!StrUtil.equals(saveCode, code)) {
-            throw new BadCredentialsException("验证码不合法");
-        }
-
-        redisTemplate.delete(key);
     }
 
     public void checkAdminSmsVerifyCode(String mobile, String type, String code) {
-        String redisKey = CacheConstants.smsCodeKey(type, mobile);
-        Object cacheCode = redisTemplate.opsForValue().get(redisKey);
-        log.info("登录验证码 key: {}  value:  {}", redisKey, null == cacheCode ? null : cacheCode.toString());
-        if (cacheCode == null) {
-            throw new BadCredentialsException("请先获取验证码");
+        if (!StringUtils.hasText(code)
+                || !code.equals(consume(CacheConstants.smsCodeKey(type, mobile)))) {
+            throw new BadCredentialsException("验证码错误或已失效");
         }
-        if (!StrUtil.equals(code, cacheCode.toString())) {
-            throw new BadCredentialsException("验证码错误");
-        }
+    }
 
-        redisTemplate.delete(redisKey);
+    /** 测试环境的 Redis 不支持 GETDEL，用同一个事务读出并删除，避免并发校验重复通过。 */
+    private String consume(String key) {
+        byte[] encoded = key.getBytes(StandardCharsets.UTF_8);
+        return redisTemplate.execute((RedisCallback<String>) connection -> {
+            connection.multi();
+            connection.stringCommands().get(encoded);
+            connection.keyCommands().del(encoded);
+            List<Object> result = connection.exec();
+            if (result == null || result.size() != 2 || !(result.getFirst() instanceof byte[] value)) {
+                return null;
+            }
+            return new String(value, StandardCharsets.UTF_8);
+        });
     }
 }

@@ -32,6 +32,11 @@ public class AdminRoleGuard {
         return load(false).administrator();
     }
 
+    /** 授权目标是角色而非当前操作人，必须按目标 ID 核对数据库中的有效管理员角色。 */
+    public boolean isAdministratorRole(Long roleId) {
+        return roleId != null && roleMapper.listAdminRoleIds(ROLE_CODE, false).contains(roleId);
+    }
+
     /** 写入时在同一事务中锁定管理员角色和成员，避免并发操作同时移除最后两名管理员。 */
     public Access load(boolean lockRows) {
         List<Long> roleIds = roleMapper.listAdminRoleIds(ROLE_CODE, lockRows);

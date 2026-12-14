@@ -18,149 +18,162 @@ package cn.poria.auth.config;
 
 import cn.poria.auth.core.CustomeOAuth2TokenCustomizer;
 import cn.poria.auth.service.PlatRemoteRegisteredClientRepository;
-import cn.poria.auth.support.CustomeOAuth2AccessTokenGenerator;
-import cn.poria.auth.support.plat.*;
+import cn.poria.auth.support.plat.BrowserAuthorizationFilter;
+import cn.poria.auth.support.plat.PlatAuthenticationSuccessHandler;
 import cn.poria.common.core.constant.SecurityConstants;
 import cn.poria.common.security.component.AuthConfigProperties;
-import lombok.RequiredArgsConstructor;
+import cn.poria.common.security.component.PlatCustomOpaqueTokenIntrospector;
+import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
+import cn.poria.common.security.service.PlatUser;
+import cn.poria.upms.api.feign.RemoteClientDetailsService;
+import com.nimbusds.jose.jwk.JWKSet;
+import com.nimbusds.jose.jwk.RSAKey;
+import com.nimbusds.jose.jwk.source.JWKSource;
+import com.nimbusds.jose.proc.SecurityContext;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
-import org.springframework.security.authentication.AuthenticationManager;
-import org.springframework.security.config.Customizer;
+import org.springframework.security.authentication.ProviderManager;
+import org.springframework.security.oauth2.server.resource.authentication.OpaqueTokenAuthenticationProvider;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
+import org.springframework.security.oauth2.jwt.JwtDecoder;
+import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
+import org.springframework.security.oauth2.server.authorization.config.annotation.web.configuration.OAuth2AuthorizationServerConfiguration;
 import org.springframework.security.oauth2.server.authorization.config.annotation.web.configurers.OAuth2AuthorizationServerConfigurer;
 import org.springframework.security.oauth2.server.authorization.settings.AuthorizationServerSettings;
-import org.springframework.security.oauth2.server.authorization.token.DelegatingOAuth2TokenGenerator;
-import org.springframework.security.oauth2.server.authorization.token.OAuth2RefreshTokenGenerator;
-import org.springframework.security.oauth2.server.authorization.token.OAuth2TokenGenerator;
+import org.springframework.security.oauth2.server.authorization.token.*;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
+import org.springframework.security.web.context.SecurityContextRepository;
+
+import java.security.KeyFactory;
+import java.security.KeyPairGenerator;
+import java.security.Principal;
+import java.security.interfaces.RSAPrivateCrtKey;
+import java.security.interfaces.RSAPublicKey;
+import java.security.spec.PKCS8EncodedKeySpec;
+import java.security.spec.RSAPublicKeySpec;
+import java.util.Base64;
 
 /**
- * @author lengleng
- * @date 2022/5/27
- * <p>
- * 认证服务器配置
+ * 分离 OAuth/OIDC 协议端点与渠道登录接口。授权码、S256 校验、刷新和服务凭证由 Spring 处理，
+ * 平台负责浏览器登录、会话策略和可选的用户摘要。
  */
+@Slf4j
 @Configuration
 @EnableConfigurationProperties(AuthConfigProperties.class)
-@RequiredArgsConstructor
 public class AuthorizationServerConfiguration {
 
-    private final OAuth2AuthorizationService authorizationService;
-
-    private final PlatUserServiceContext platUserServiceContext;
-
-    private final AuthConfigProperties authConfigProperties;
-
-    /**
-     * 用于 协议端点 的 Spring Security 过滤器链
-     *
-     * @param http
-     * @return SecurityFilterChain
-     * @throws Exception
-     */
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE)
     public SecurityFilterChain authorizationServerSecurityFilterChain(HttpSecurity http,
-                                                                      PlatAuthenticationSuccessHandler platAuthenticationSuccessHandler,
-                                                                      PlatAuthenticationFailureHandler platAuthenticationFailureHandler) throws Exception {
-
-        OAuth2AuthorizationServerConfigurer authorizationServerConfigurer =
-                OAuth2AuthorizationServerConfigurer.authorizationServer();
-        http.securityMatcher(authorizationServerConfigurer.getEndpointsMatcher())
-                .with(authorizationServerConfigurer, Customizer.withDefaults())
-                .authorizeHttpRequests(authorize -> authorize.anyRequest().authenticated());
-
-        http.getConfigurer(OAuth2AuthorizationServerConfigurer.class)
-                //个性化Token Endpoint
-                .tokenEndpoint(tokenEndpoint -> tokenEndpoint
-                        .accessTokenRequestConverter(new PlatAuthenticationConverter(authConfigProperties)) // 注入自定义的授权认证Converter
-                        .accessTokenResponseHandler(platAuthenticationSuccessHandler) // 登录成功处理器
-                        .errorResponseHandler(platAuthenticationFailureHandler))// 登录失败处理器
-
-                // 个性化客户端认证
-                .clientAuthentication(clientAuthentication -> clientAuthentication
-                        .errorResponseHandler(platAuthenticationFailureHandler))// 处理客户端认证异常
-                //个性化Authorization Endpoint.
-                .authorizationEndpoint(authorizationEndpoint -> authorizationEndpoint// 授权码端点个性化confirm页面
-                        .consentPage(SecurityConstants.CUSTOM_CONSENT_PAGE_URI)
-                        .errorResponseHandler(platAuthenticationFailureHandler))
-
-                .authorizationService(authorizationService)
-                // 个性化授权服务配置
-                .authorizationServerSettings(authorizationServerSettings());
-
-        // 注入自定义授权模式实现
-        addCustomOAuth2GrantAuthenticationProvider(http);
-
-        return http.build();
-    }
-
-    /**
-     * 用于 认证 的 Spring Security 过滤器链。
-     *
-     * @param http
-     * @return SecurityFilterChain
-     * @throws Exception
-     */
-    @Bean
-    public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http) throws Exception {
-        return http.authorizeHttpRequests(authorize -> authorize
-                        // 自定义接口、端点暴露
-                        .requestMatchers("/token/**", "/actuator/**", "/css/**", "/error", "/plat/login").permitAll()
-                        .anyRequest().authenticated())
-                .csrf(AbstractHttpConfigurer::disable)
-                .build();
-    }
-
-    /**
-     * 令牌生成规则实现 </br>
-     * client:username:uuid
-     *
-     * @return OAuth2TokenGenerator
-     */
-    @Bean
-    public OAuth2TokenGenerator oAuth2TokenGenerator() {
-        CustomeOAuth2AccessTokenGenerator accessTokenGenerator = new CustomeOAuth2AccessTokenGenerator();
-        // 注入Token 增加关联用户信息
-        accessTokenGenerator.setAccessTokenCustomizer(new CustomeOAuth2TokenCustomizer());
-        return new DelegatingOAuth2TokenGenerator(accessTokenGenerator, new OAuth2RefreshTokenGenerator());
-    }
-
-    /**
-     * 注入授权模式实现提供方
-     */
-    @SuppressWarnings("unchecked")
-    private void addCustomOAuth2GrantAuthenticationProvider(HttpSecurity http) {
-        AuthenticationManager authenticationManager = http.getSharedObject(AuthenticationManager.class);
-        OAuth2AuthorizationService authorizationService = http.getSharedObject(OAuth2AuthorizationService.class);
-
-        PlatAuthenticationProvider platAuthenticationProvider = new PlatAuthenticationProvider(authenticationManager, authorizationService, oAuth2TokenGenerator());
-        platAuthenticationProvider.setUserDetailsService(platUserServiceContext);
-        // 处理 PlatAuthenticationToken
-        http.authenticationProvider(platAuthenticationProvider);
-    }
-
-
-    @Bean
-    public AuthorizationServerSettings authorizationServerSettings() {
-        return AuthorizationServerSettings.builder()
-                .issuer(SecurityConstants.PROJECT_LICENSE)
-                //token端点 提供客户端获取token的能力
-                .tokenEndpoint("/plat/login")
-                //授权端点 接收授权请求，处理用户授权，该请求需要经过认证的用户才能正常访问。
-                .authorizationEndpoint("/plat/authorize")
+            PlatAuthenticationSuccessHandler success, RegisteredClientRepository clients,
+            PlatRedisOAuth2AuthorizationService sessions, SecurityContextRepository contexts) throws Exception {
+        OAuth2AuthorizationServerConfigurer server = OAuth2AuthorizationServerConfigurer.authorizationServer();
+        return http.securityMatcher(server.getEndpointsMatcher())
+                .securityContext(context -> context.securityContextRepository(contexts))
+                .requestCache(AbstractHttpConfigurer::disable)
+                .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
+                .addFilterAfter(new BrowserAuthorizationFilter(clients, sessions), SecurityContextHolderFilter.class)
+                .with(server, config -> config
+                        .authorizationService(sessions)
+                        .authorizationEndpoint(endpoint -> endpoint.consentPage(BrowserAuthorizationFilter.CONSENT))
+                        .tokenEndpoint(endpoint -> endpoint.accessTokenResponseHandler(success))
+                        .oidc(oidc -> oidc.userInfoEndpoint(endpoint -> endpoint
+                                .userInfoMapper(context -> userInfo(context.getAuthorization())))))
+                // OIDC 会自动注册 JWT 配置。替换其 Bearer 认证管理器，UserInfo 只接受平台访问令牌。
+                .oauth2ResourceServer(resource -> resource.jwt(jwt -> jwt.authenticationManager(new ProviderManager(
+                        new OpaqueTokenAuthenticationProvider(PlatCustomOpaqueTokenIntrospector.forUserInfo(sessions))))))
+                .authorizeHttpRequests(requests -> requests.anyRequest().authenticated())
                 .build();
     }
 
     @Bean
-    public RegisteredClientRepository registeredClientRepository() {
-        return new PlatRemoteRegisteredClientRepository();
+    public SecurityFilterChain defaultSecurityFilterChain(HttpSecurity http, SecurityContextRepository contexts) throws Exception {
+        return http.securityContext(context -> context.securityContextRepository(contexts))
+                .requestCache(AbstractHttpConfigurer::disable)
+                .logout(AbstractHttpConfigurer::disable)
+                .authorizeHttpRequests(requests -> requests
+                        .requestMatchers("/session/**", "/error", "/actuator/health").permitAll()
+                        .requestMatchers("/token/**").access((auth, request) -> new AuthorizationDecision(
+                                SecurityConstants.FROM_IN.equals(request.getRequest().getHeader(SecurityConstants.FROM))))
+                        .anyRequest().denyAll())
+                .csrf(csrf -> csrf.ignoringRequestMatchers("/session/activity", "/token/**"))
+                .build();
+    }
+
+    @Bean
+    public SecurityContextRepository browserContexts() {
+        return new HttpSessionSecurityContextRepository();
+    }
+
+    @Bean
+    public RegisteredClientRepository registeredClientRepository(RemoteClientDetailsService clients) {
+        return new PlatRemoteRegisteredClientRepository(clients);
+    }
+
+    @Bean
+    public AuthorizationServerSettings authorizationServerSettings(@Value("${auth.issuer}") String issuer) {
+        return AuthorizationServerSettings.builder().issuer(issuer)
+                .tokenEndpoint("/plat/login").authorizationEndpoint("/plat/authorize").build();
+    }
+
+    @Bean
+    public OAuth2TokenGenerator<?> tokenGenerator(JWKSource<SecurityContext> keys) {
+        OAuth2AccessTokenGenerator access = new OAuth2AccessTokenGenerator();
+        access.setAccessTokenCustomizer(new CustomeOAuth2TokenCustomizer());
+        return new DelegatingOAuth2TokenGenerator(access, new OAuth2RefreshTokenGenerator(),
+                new JwtGenerator(new NimbusJwtEncoder(keys)));
+    }
+
+    /** 测试环境可以生成临时签名密钥。部署时提供固定的 Base64 PKCS#8 RSA 私钥以保持 ID Token 跨重启有效。 */
+    @Bean
+    public JWKSource<SecurityContext> signingKeys(@Value("${auth.signing-key:}") String encoded) throws Exception {
+        KeyFactory rsa = KeyFactory.getInstance("RSA");
+        RSAPrivateCrtKey secret;
+        if (encoded.isBlank()) {
+            log.warn("未设置 OIDC 签名密钥，本次启动使用临时密钥");
+            KeyPairGenerator generator = KeyPairGenerator.getInstance("RSA");
+            generator.initialize(2048);
+            secret = (RSAPrivateCrtKey) generator.generateKeyPair().getPrivate();
+        } else {
+            secret = (RSAPrivateCrtKey) rsa.generatePrivate(new PKCS8EncodedKeySpec(Base64.getDecoder().decode(encoded)));
+            if (secret.getModulus().bitLength() < 2048) {
+                throw new IllegalArgumentException("OIDC 签名密钥至少需要 2048 位");
+            }
+        }
+        RSAPublicKey publicKey = (RSAPublicKey) rsa.generatePublic(
+                new RSAPublicKeySpec(secret.getModulus(), secret.getPublicExponent()));
+        JWKSet keys = new JWKSet(new RSAKey.Builder(publicKey).privateKey(secret).keyIDFromThumbprint().build());
+        return (selector, context) -> selector.select(keys);
+    }
+
+    @Bean
+    public JwtDecoder jwtDecoder(JWKSource<SecurityContext> keys) {
+        return OAuth2AuthorizationServerConfiguration.jwtDecoder(keys);
+    }
+
+    private OidcUserInfo userInfo(OAuth2Authorization grant) {
+        OidcUserInfo.Builder info = OidcUserInfo.builder().subject(grant.getPrincipalName());
+        if (grant.getAccessToken().getToken().getScopes().contains("profile")
+                && grant.getAttribute(Principal.class.getName()) instanceof Authentication identity
+                && identity.getPrincipal() instanceof PlatUser user) {
+            info.preferredUsername(user.getName());
+            if (user.getAvatar() != null) {
+                info.picture(user.getAvatar());
+            }
+        }
+        return info.build();
     }
 }

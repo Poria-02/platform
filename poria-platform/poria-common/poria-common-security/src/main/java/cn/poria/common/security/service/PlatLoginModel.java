@@ -1,43 +1,19 @@
 package cn.poria.common.security.service;
 
-import lombok.Data;
-
-import java.util.Map;
+import lombok.Getter;
+import lombok.Setter;
 
 /**
- * @author zhangchunlei
- * @date 2021年06月05日 11:40 上午
+ * 浏览器提交的渠道凭据。flow 对应认证中心保存的授权请求，客户端及权限范围由服务端确定。
  */
-@Data
+@Getter
+@Setter
 public class PlatLoginModel {
 
-	//用户名
-	private String username;
-
-	//密码
-	private String password;
-
-	//登陆方式
-	private String loginType;
-
-	//用户类型
-	private String userType;
-
-	//验证码
-	private String verifyCode;
-
-	//验证码随机数
-	private String randomStr;
-
-	//appId
-	private String appId;
-
-	//scope
-	private String scope;
-
-	private Map<String, Object> additionalParameters;
-
-	public PlatLoginModel(){
-
-	}
+    private String flow;
+    private String loginType;
+    private String username;
+    private String password;
+    private String verifyCode;
+    private String randomStr;
 }

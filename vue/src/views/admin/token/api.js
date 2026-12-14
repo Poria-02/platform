@@ -1,10 +1,5 @@
 import { http } from '@/core/http'
 
-export async function list(params, config = {}) {
-  const page = await http.get('/upms/token/page', { ...config, params })
-  const ids = [...new Set((page.records || []).map(row => String(row.username ?? '')).filter(value => /^\d+$/.test(value)))]
-  const users = await Promise.all(ids.map(id => http.get(`/upms/user/${id}`, { ...config, silent: true }).catch(() => null)))
-  const names = new Map(users.filter(Boolean).map(user => [String(user.userId), user.username]))
-  return { ...page, records: page.records.map(row => ({ ...row, username: names.get(String(row.username)) || row.username })) }
-}
-export const remove = token => http.delete(`/upms/token/${encodeURIComponent(token)}`)
+// 管理接口只使用授权编号，列表和 URL 均无需携带被管理用户的令牌。
+export const list = (params, config = {}) => http.get('/upms/token/page', { ...config, params })
+export const remove = id => http.delete('/upms/token/' + encodeURIComponent(id))

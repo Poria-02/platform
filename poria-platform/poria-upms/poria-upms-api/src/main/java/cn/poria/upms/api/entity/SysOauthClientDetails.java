@@ -8,9 +8,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
+import lombok.ToString;
 
 import java.io.Serial;
 
+/**
+ * OAuth 客户端注册记录。Auth 从内部接口读取认证凭据，管理页面仅返回可编辑配置。
+ */
 @Data
 @EqualsAndHashCode(callSuper = true)
 @Schema(description = "客户端信息")
@@ -27,8 +31,8 @@ public class SysOauthClientDetails extends Model<SysOauthClientDetails> {
     @NotBlank(message = "客户端id不能为空")
     private String clientId;
 
-    @Schema(description = "客户端密钥")
-    @NotBlank(message = "客户端密钥不能为空")
+    @Schema(description = "机密客户端新增时必填，更新留空保留原密钥，公开客户端无需密钥")
+    @ToString.Exclude
     private String clientSecret;
 
     @Schema(description = "资源id列表")
@@ -54,6 +58,7 @@ public class SysOauthClientDetails extends Model<SysOauthClientDetails> {
     private Integer refreshTokenValidity;
 
     @Schema(description = "扩展信息")
+    @ToString.Exclude
     private String additionalInformation;
 
     @Schema(description = "是否自动放行")
@@ -63,6 +68,7 @@ public class SysOauthClientDetails extends Model<SysOauthClientDetails> {
     @Schema(description = "删除标记,1:已删除,0:正常")
     private String delFlag;
 
-    @Schema(description = "支付秘钥")
+    @Schema(description = "支付密钥")
+    @ToString.Exclude
     private String paySecret;
 }

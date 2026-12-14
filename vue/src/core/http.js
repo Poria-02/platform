@@ -71,6 +71,7 @@ function readResponse(response) {
     return response.config.responseEnvelope ? body : body.data
   }
   if (response.config.oauthResponse && body?.access_token) return body
+  if (response.config.oidcUserInfo && typeof body?.sub === 'string' && body.sub) return body
   throw Object.assign(new Error('服务返回了未知的数据格式'), { response })
 }
 
@@ -85,7 +86,7 @@ async function handleError(error) {
   if (unauthorized && !config.skipAuthRedirect) {
     const current = readSession()
     if (config.authSessionId && config.authSessionId !== current?.idleId) return Promise.reject(error)
-    if (!config.skipToken && !config.authRetried && current?.refreshToken) {
+    if (!config.skipToken && !config.authRetried && current?.accessToken) {
       const { useSession } = await import('./session')
       try {
         const token = await useSession().ensureAccessToken({ force: true, failedToken: config.authToken })

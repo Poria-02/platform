@@ -16,24 +16,26 @@
 
 package cn.poria.common.security.component;
 
+import cn.poria.common.security.service.PlatUser;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.context.annotation.Bean;
 import org.springframework.core.Ordered;
 import org.springframework.core.annotation.Order;
+import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.config.annotation.web.configurers.HeadersConfigurer;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.introspection.OpaqueTokenIntrospector;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
 import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
- * @date 2022-06-04
- *
- * 资源服务器认证授权配置
+ * 公开接口由白名单管理，业务接口要求已登录用户。服务身份只允许访问显式配置 scope 的接口。
  */
 @Slf4j
 @EnableWebSecurity
@@ -48,9 +50,13 @@ public class PlatResourceServerConfiguration {
 
 	private final OpaqueTokenIntrospector customOpaqueTokenIntrospector;
 
+	public static boolean isLoginUser(Authentication authentication) {
+		return authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof PlatUser;
+	}
+
 	@Bean
 	@Order(Ordered.HIGHEST_PRECEDENCE)
-	SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
+	SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<PlatServiceEndpoint> endpoints) throws Exception {
 
 		PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
 		RequestMatcher[] requestMatchers = permitAllUrl.getUrls()
@@ -58,10 +64,13 @@ public class PlatResourceServerConfiguration {
 				.map(paths::matcher)
 				.toArray(RequestMatcher[]::new);
 
-		http.authorizeHttpRequests(authorizeRequests -> authorizeRequests.requestMatchers(requestMatchers)
-						.permitAll()
-						.anyRequest()
-						.authenticated())
+		http.authorizeHttpRequests(requests -> {
+					requests.requestMatchers(requestMatchers).permitAll();
+					endpoints.orderedStream().forEach(endpoint -> requests
+							.requestMatchers(paths.matcher(endpoint.method(), endpoint.path()))
+							.access((authentication, context) -> new AuthorizationDecision(endpoint.allows(authentication.get()))));
+					requests.anyRequest().access((authentication, context) -> new AuthorizationDecision(isLoginUser(authentication.get())));
+				})
 				.oauth2ResourceServer(
 						oauth2 -> oauth2.opaqueToken(token -> token.introspector(customOpaqueTokenIntrospector))
 								.authenticationEntryPoint(resourceAuthExceptionEntryPoint)

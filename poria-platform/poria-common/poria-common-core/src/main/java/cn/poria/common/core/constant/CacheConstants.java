@@ -87,7 +87,7 @@ public interface CacheConstants {
 	/**
 	 * oauth 客户端信息
 	 */
-	String CLIENT_DETAILS_KEY = "oauth:client:details:plat";
+	String CLIENT_DETAILS_KEY = "oauth:client:details:pkce";
 
 	/**
 	 * spring boot admin 事件key

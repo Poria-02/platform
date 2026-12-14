@@ -1,15 +1,11 @@
 package cn.poria.common.security.service;
 
-import org.springframework.security.core.userdetails.UserDetails;
-
 /**
- * @author zhangchunlei
- * @date 2021年06月07日 4:43 下午
+ * 自定义登录渠道扩展点。实现类校验自己的凭据并组装统一身份，授权码和令牌交给授权服务器签发。
  */
 public interface PlatUserLoginService {
 
-	String SERVICE_ID = "platUserLoginServiceImplOf";
+    String SERVICE_ID = "platUserLoginServiceImplOf";
 
-	UserDetails loadUser(PlatAuthenticationToken token,boolean checkVerifyCode);
-
+    PlatUser authenticate(PlatLoginModel model);
 }

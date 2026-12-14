@@ -1,59 +1,44 @@
 import { sessionIsIdle, tokenDetails } from './token.js'
 
-export function refreshIsRejected(error) {
-  const status = error.response?.status
-  return [400, 401, 403].includes(status) || (status === 200 && error.code !== undefined)
+function refreshIsRejected(error) {
+  return error.refreshRejected || [400, 401, 403].includes(error.response?.status) ||
+    (error.response?.status === 200 && error.code !== undefined)
 }
 
-// 同一会话的并发请求共用一次刷新；退出或重新登录后不再写入旧请求的结果。
-export function createTokenRefresher({ getSession, setSession, requestRefresh, expireSession, revokeToken }) {
+// 定时续期、并发业务请求和 401 重试共用一次静默授权。退出后晚到的结果不能覆盖新会话。
+export function createTokenRefresher({ getSession, setSession, requestRefresh, expireSession }) {
   let pending
 
   return async function ensureAccessToken({ force = false, failedToken } = {}) {
     const current = getSession()
     if (!current) return null
     const expiredError = () => Object.assign(new Error('登录已失效，请重新登录'), { sessionExpired: true })
-    const expire = async () => {
+    if (sessionIsIdle(current)) {
       await expireSession(current.idleId)
       throw expiredError()
     }
-    if (sessionIsIdle(current)) return expire()
     if (failedToken && failedToken !== current.accessToken) return current.accessToken
-    const refreshAt = current.refreshAt ?? (current.expiresAt ? current.expiresAt - 60000 : null)
-    if (!force && (!refreshAt || Date.now() < refreshAt)) return current.accessToken
-    if (!current.refreshToken) {
-      if (force || (current.expiresAt && Date.now() >= current.expiresAt)) return expire()
-      return current.accessToken
-    }
-    if (current.refreshExpiresAt && Date.now() >= current.refreshExpiresAt) return expire()
-    if (pending?.id === current.idleId) return pending.promise
+    if (!force && Date.now() < current.refreshAt) return current.accessToken
+    if (pending) return pending
 
-    const operation = { id: current.idleId }
-    operation.promise = (async () => {
-      try {
-        const response = await requestRefresh(current.refreshToken)
-        let tokens
-        try { tokens = tokenDetails(response, current) }
-        catch (error) { error.refreshRejected = true; throw error }
-        const latest = getSession()
-        if (latest?.idleId !== current.idleId || sessionIsIdle(latest)) {
-          await revokeToken(tokens.accessToken).catch(() => undefined)
-          if (latest?.idleId === current.idleId) await expireSession(current.idleId)
-          throw expiredError()
-        }
-        setSession({ ...latest, ...tokens })
-        return tokens.accessToken
-      } catch (error) {
-        if (getSession()?.idleId === current.idleId && (error.refreshRejected || refreshIsRejected(error))) {
-          await expireSession(current.idleId)
-          error.sessionExpired = true
-        }
-        throw error
-      } finally {
-        if (pending === operation) pending = null
+    pending = requestRefresh().then(response => {
+      if (getSession() !== current) throw expiredError()
+      let tokens
+      try { tokens = tokenDetails(response) }
+      catch (error) { error.refreshRejected = true; throw error }
+      // 其他标签切换了登录账号时，不得在新身份下重放原页面的操作。
+      if (tokens.idleId !== current.idleId || tokens.userId !== current.userId || sessionIsIdle(current)) {
+        throw Object.assign(expiredError(), { refreshRejected: true })
       }
-    })()
-    pending = operation
-    return operation.promise
+      setSession({ ...current, ...tokens })
+      return tokens.accessToken
+    }).catch(async error => {
+      if (getSession() === current && refreshIsRejected(error)) {
+        await expireSession(current.idleId)
+        error.sessionExpired = true
+      }
+      throw error
+    }).finally(() => { pending = null })
+    return pending
   }
 }

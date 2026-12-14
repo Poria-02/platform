@@ -3,9 +3,9 @@ package cn.poria.upms.controller.api;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
 import cn.poria.upms.api.entity.SysOauthClientDetails;
+import cn.poria.upms.api.vo.response.client.OAuthClientVO;
 import cn.poria.upms.service.SysOauthClientDetailsService;
-import com.baomidou.mybatisplus.core.toolkit.Wrappers;
-import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
@@ -14,6 +14,12 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
+
+/**
+ * 提供管理员使用的 OAuth 客户端接口，每个操作同时检查管理员身份与对应按钮权限。
+ * Auth 查询凭据仍走独立的内部接口。
+ */
 @RequiredArgsConstructor
 @RestController
 @RequestMapping({"/client"})
@@ -24,50 +30,66 @@ public class SysClientController {
     private final SysOauthClientDetailsService clientDetailsService;
 
     @GetMapping({"/{clientId}"})
-    @PreAuthorize("@pms.hasPermission('sys_client_get')")
+    @PreAuthorize("@pms.hasPermission('sys_client_get') && @adminRoleGuard.isAdministrator()")
     @Operation(summary = "通过ID查询", description = "通过ID查询 (sys_client_get)")
-    public R getByClientId(@PathVariable String clientId) {
-        return R.ok(this.clientDetailsService.list(Wrappers.<SysOauthClientDetails>lambdaQuery()
-                .eq(SysOauthClientDetails::getClientId, clientId)));
+    public R<List<OAuthClientVO>> getByClientId(@PathVariable String clientId) {
+        return R.ok(clientDetailsService.listByClientId(clientId));
     }
 
     @GetMapping({"/page"})
-    @PreAuthorize("@pms.hasPermission('sys_client_page')")
+    @PreAuthorize("@pms.hasPermission('sys_client_page') && @adminRoleGuard.isAdministrator()")
     @Operation(summary = "分页查询", description = "分页查询 (sys_client_page)")
-    public R getOauthClientDetailsPage(Page page, SysOauthClientDetails sysOauthClientDetails) {
-        return R.ok(this.clientDetailsService.page(page, Wrappers.query(sysOauthClientDetails)));
+    public R<IPage<OAuthClientVO>> getOauthClientDetailsPage(@RequestParam(defaultValue = "1") long current,
+                                                            @RequestParam(defaultValue = "10") long size,
+                                                            @RequestParam(required = false) String clientId) {
+        return R.ok(clientDetailsService.pageClients(current, size, clientId));
     }
 
     @SysLog("添加终端")
     @PostMapping
-    @PreAuthorize("@pms.hasPermission('sys_client_add')")
+    @PreAuthorize("@pms.hasPermission('sys_client_add') && @adminRoleGuard.isAdministrator()")
     @Operation(summary = "添加终端", description = "添加终端（sys_client_add）")
-    public R add(@RequestBody @Valid SysOauthClientDetails sysOauthClientDetails) {
-        return R.ok(this.clientDetailsService.save(sysOauthClientDetails));
+    public R<Boolean> add(@RequestBody @Valid SysOauthClientDetails sysOauthClientDetails) {
+        try {
+            return R.ok(clientDetailsService.save(sysOauthClientDetails));
+        } finally {
+            removeSensitiveArguments(sysOauthClientDetails);
+        }
     }
 
     @SysLog("删除终端")
     @DeleteMapping({"/{clientId}"})
-    @PreAuthorize("@pms.hasPermission('sys_client_delete')")
+    @PreAuthorize("@pms.hasPermission('sys_client_delete') && @adminRoleGuard.isAdministrator()")
     @Operation(summary = "删除终端", description = "删除终端（sys_client_delete）")
-    public R removeById(@PathVariable String clientId) {
+    public R<Boolean> removeById(@PathVariable String clientId) {
         return R.ok(this.clientDetailsService.removeByClientId(clientId));
     }
 
     @SysLog("编辑终端")
     @PutMapping
-    @PreAuthorize("@pms.hasPermission('sys_client_edit')")
+    @PreAuthorize("@pms.hasPermission('sys_client_edit') && @adminRoleGuard.isAdministrator()")
     @Operation(summary = "编辑终端", description = "编辑终端（sys_client_edit）")
-    public R update(@RequestBody @Valid SysOauthClientDetails sysOauthClientDetails) {
-        return R.ok(this.clientDetailsService.updateClientById(sysOauthClientDetails));
+    public R<Boolean> update(@RequestBody @Valid SysOauthClientDetails sysOauthClientDetails) {
+        try {
+            return R.ok(clientDetailsService.updateClientById(sysOauthClientDetails));
+        } finally {
+            removeSensitiveArguments(sysOauthClientDetails);
+        }
     }
 
     @SysLog("清除终端缓存")
     @DeleteMapping({"/cache"})
-    @PreAuthorize("@pms.hasPermission('sys_client_del')")
+    @PreAuthorize("@pms.hasPermission('sys_client_del') && @adminRoleGuard.isAdministrator()")
     @Operation(summary = "清除终端缓存", description = "清除终端缓存（sys_client_del）")
-    public R clearClientCache() {
+    public R<Void> clearClientCache() {
         this.clientDetailsService.clearClientCache();
         return R.ok();
+    }
+
+    /** 操作日志切面会在方法返回或抛出异常后序列化参数，须提前清除原始凭据和私有扩展。 */
+    private void removeSensitiveArguments(SysOauthClientDetails client) {
+        client.setClientSecret(null);
+        client.setPaySecret(null);
+        client.setAdditionalInformation(null);
     }
 }

@@ -1,7 +1,7 @@
 <template>
   <div class="resource-page">
     <header class="page-heading">
-      <div class="page-heading__copy"><div class="page-eyebrow">PORIA / 系统管理</div><h1>令牌管理</h1><p>查看在线令牌并撤销指定会话。</p></div>
+      <div class="page-heading__copy"><div class="page-eyebrow">PORIA / 系统管理</div><h1>令牌管理</h1><p>查看授权记录并强制指定会话下线。</p></div>
     </header>
     <div class="resource-toolbar">
 
@@ -14,9 +14,12 @@
     <section class="surface-card">
       <div v-if="loadError" class="resource-error" role="alert"><span>{{ loadError }}</span><el-button :disabled="!canRead" link type="primary" @click="load">重试</el-button></div>
 
-      <el-table v-loading="loading" :data="rows" row-key="accessToken" class="data-table" empty-text="暂无数据" style="width:100%">
+      <el-table v-loading="loading" :data="rows" row-key="id" class="data-table" empty-text="暂无数据" style="width:100%">
         <el-table-column prop="username" label="用户" :min-width="130" show-overflow-tooltip>
-          <template #default="scope">{{ displayResourceValue(scope.row.username, {}, [], scope.row) }}</template>
+          <template #default="scope">
+            {{ displayResourceValue(scope.row.username, {}, [], scope.row) }}
+            <el-tag v-if="isCurrent(scope.row)" size="small">当前会话</el-tag>
+          </template>
         </el-table-column>
         <el-table-column prop="clientId" label="客户端" :min-width="130" show-overflow-tooltip>
           <template #default="scope">{{ displayResourceValue(scope.row.clientId, {}, [], scope.row) }}</template>
@@ -27,13 +30,11 @@
         <el-table-column prop="expiresAt" label="过期时间" :min-width="180" show-overflow-tooltip>
           <template #default="scope">{{ displayResourceValue(scope.row.expiresAt, {}, [], scope.row) }}</template>
         </el-table-column>
-        <el-table-column prop="accessToken" label="令牌" :min-width="180" show-overflow-tooltip>
-          <template #default="scope">{{ displayResourceValue(scope.row.accessToken, { format: value => value ? `${String(value).slice(0, 8)}…${String(value).slice(-6)}` : '—' }, [], scope.row) }}</template>
-        </el-table-column>
+        <el-table-column prop="id" label="授权编号" :min-width="180" show-overflow-tooltip />
         <el-table-column label="操作" min-width="190" fixed="right">
           <template #default="scope">
-            <el-button link type="primary" @click="showDetail(scope.row)">查看</el-button><el-button link type="danger" v-stable-loading="deletingToken === scope.row.accessToken" :loading="deletingToken === scope.row.accessToken" :disabled="!canRemove || (Boolean(deletingToken))" @click="removeToken(scope.row)">删除令牌</el-button>
-
+            <el-button link type="primary" @click="showDetail(scope.row)">查看</el-button>
+            <el-button link type="danger" v-stable-loading="deletingId === scope.row.id" :loading="deletingId === scope.row.id" :disabled="!canRemove || !scope.row.id || Boolean(deletingId)" @click="removeToken(scope.row)">强制下线</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -54,9 +55,6 @@ import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { displayResourceValue } from '@/core/resourceValues'
 import { useSession } from '@/core/session'
-import { readSession } from '@/core/token'
-import { clearMenuRoutes } from '@/core/router'
-import router from '@/core/router'
 import * as api from './api'
 import { useResourcePermissions } from '@/core/permissions'
 import { useRequestController } from '@/core/requestController'
@@ -68,7 +66,7 @@ const nextListRequest = useRequestController()
 
 const detail = reactive({ open: false, row: {} })
 
-const deletingToken = ref('')
+const deletingId = ref('')
 
 const session = useSession()
 
@@ -77,33 +75,39 @@ function showDetail(row) {
   detail.open = true
 }
 
+function isCurrent(row) {
+  return row.id != null && row.id === session.current?.authorizationId
+}
+
 async function removeToken(row) {
-  if (!canRemove.value || deletingToken.value) return
+  if (!canRemove.value || !row.id || deletingId.value) return
+  const sessionId = session.current?.idleId
+  const current = isCurrent(row)
+  const message = current ? '即将退出当前会话，确定继续吗？' : '确认结束该授权对应的登录会话吗？'
   try {
-    await ElMessageBox.confirm('确认删除该令牌并结束对应会话吗？', '删除令牌', { type: 'warning' })
+    await ElMessageBox.confirm(message, '强制下线', { type: 'warning' })
   } catch { return }
 
-  deletingToken.value = row.accessToken
+  if (session.current?.idleId !== sessionId) return
+  deletingId.value = row.id
   try {
-    const removed = await api.remove(row.accessToken)
+    const removed = await api.remove(row.id)
     if (removed !== true) {
       ElMessage.warning('令牌不存在或已失效')
       await load()
       return
     }
-    ElMessage.success('令牌已删除')
-    if (detail.row.accessToken === row.accessToken) detail.open = false
-    if (readSession()?.accessToken === row.accessToken) {
-      session.clearLocal()
-      clearMenuRoutes()
-      await router.replace('/login')
+    ElMessage.success('会话已下线')
+    if (detail.row.id === row.id) detail.open = false
+    if (current) {
+      await session.expireSession(sessionId)
     } else {
       await load()
     }
   } catch {
-    // HTTP 层显示删除错误。
+    // HTTP 层显示下线错误。
   } finally {
-    deletingToken.value = ''
+    deletingId.value = ''
   }
 }
 
@@ -140,7 +144,3 @@ async function load() {
 
 onMounted(load)
 </script>
-
-<style scoped>
-.token-value { overflow-wrap: anywhere; user-select: text; }
-</style>

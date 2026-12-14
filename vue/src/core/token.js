@@ -1,97 +1,74 @@
-const storageKey = 'poria.console.session'
-const menuStorageKey = 'poria.console.menus'
-export const idleTimeout = 30 * 60 * 1000
-export const activityKey = id => `poria.console.activity.${id}`
+// 业务令牌和用户信息只保存在当前页面内存，重载后由认证中心的 Cookie 恢复登录。
+let currentSession = null
+const recoveryKey = 'poria.console.reload'
+export const activityKey = id => 'poria.console.activity.' + id
+
+export function lastActivity(session) {
+  const shared = Number(localStorage.getItem(activityKey(session.idleId))) || 0
+  return Math.max(session.lastActivityAt || 0, shared)
+}
 
 export function sessionIsIdle(session, now = Date.now()) {
-  const sharedActivity = session?.idleId ? Number(localStorage.getItem(activityKey(session.idleId))) || 0 : 0
-  return now - Math.max(Number(session?.lastActivityAt) || 0, sharedActivity) >= idleTimeout
+  return now - lastActivity(session) >= session.idleTimeout
 }
 
-function tokenTime(value) {
-  if (typeof value === 'number') return value < 100000000000 ? value * 1000 : value
-  return Date.parse(value)
-}
-
-export function tokenDetails(data, previous = {}, now = Date.now()) {
-  const access = data?.access_token ?? data?.accessToken ?? data?.token
-  const accessToken = typeof access === 'string' ? access : access?.tokenValue
-  if (!accessToken) throw new Error('认证服务未返回 access_token')
-  const refresh = data?.refresh_token ?? data?.refreshToken
-  const refreshToken = (typeof refresh === 'string' ? refresh : refresh?.tokenValue) || previous.refreshToken || null
-  const seconds = Number(data?.expires_in ?? data?.expiresIn)
-  const nestedExpiry = tokenTime(access?.expiresAt)
-  const expiresAt = Number.isFinite(nestedExpiry) ? nestedExpiry : seconds > 0 ? now + seconds * 1000 : null
-  const refreshExpiry = tokenTime(refresh?.expiresAt)
-  const user = data?.user_info ?? data?.additionalParameters?.user_info
-  const authorities = user?.authorities
+// 仅接收公开客户端的标准换码结果，避免把完整认证对象及其他凭据带入业务页面。
+export function tokenDetails(data, now = Date.now()) {
+  const user = data?.user_info
+  const seconds = Number(data?.expires_in)
+  if (typeof data?.access_token !== 'string' || !data.access_token || !Number.isFinite(seconds) || seconds <= 0) {
+    throw new Error('认证服务未返回有效的访问令牌')
+  }
+  if (!user?.sessionId || user.id == null || !user.username || !Array.isArray(user.authorities)) {
+    throw new Error('认证服务未返回完整的用户信息')
+  }
+  const expiresAt = now + seconds * 1000
   return {
-    accessToken,
-    refreshToken,
-    userId: user?.id ?? previous.userId ?? null,
-    departmentId: user ? user.orgId ?? null : previous.departmentId ?? null,
-    permissions: Array.isArray(authorities)
-      ? authorities.map(item => typeof item === 'string' ? item : item?.authority).filter(Boolean)
-      : previous.permissions || [],
+    accessToken: data.access_token,
     expiresAt,
-    refreshAt: expiresAt ? expiresAt - Math.min(60000, Math.max(0, (expiresAt - now) / 10)) : null,
-    refreshExpiresAt: Number.isFinite(refreshExpiry) ? refreshExpiry
-      : refreshToken === previous.refreshToken ? previous.refreshExpiresAt || null : null
+    refreshAt: expiresAt - Math.min(60000, seconds * 100),
+    idleId: user.sessionId,
+    idleTimeout: (user.idleTimeoutSeconds > 0 ? user.idleTimeoutSeconds : 1800) * 1000,
+    authorizationId: user.authorizationId,
+    userId: user.id,
+    username: user.username,
+    name: user.name,
+    avatar: user.avatar,
+    departmentId: user.orgId ?? null,
+    loginType: user.loginType,
+    roles: user.roles || [],
+    permissions: user.authorities.filter(value => typeof value === 'string')
   }
 }
 
 export function readSession() {
-  try {
-    const value = JSON.parse(sessionStorage.getItem(storageKey) || 'null')
-    if (value?.protocol === 'pkce') return null
-    if (!value?.accessToken || (value.expiresAt && Date.now() >= value.expiresAt && !value.refreshToken)) return null
-    return value
-  } catch {
-    return null
-  }
+  return currentSession
 }
 
 export function saveSession(session) {
-  sessionStorage.setItem(storageKey, JSON.stringify(session))
+  currentSession = session
+  try { sessionStorage.setItem(recoveryKey, session.idleId) } catch { /* 无法记录时下次访问走普通授权。 */ }
 }
 
-function validMenuTree(menus) {
-  return Array.isArray(menus) && menus.every(menu => menu && typeof menu === 'object' && validMenuTree(menu.children))
+// 只有刷新已有的业务页才试用原会话，标记是无凭据的会话编号，不包含令牌和用户资料。
+export function takeReloadSession(navigationType = performance.getEntriesByType('navigation')[0]?.type) {
+  const id = sessionStorage.getItem(recoveryKey)
+  sessionStorage.removeItem(recoveryKey)
+  return navigationType === 'reload' && id && localStorage.getItem(activityKey(id)) ? id : null
 }
 
-export function readMenuCache(session) {
+export function initializePageSession() {
+  // 升级时移除旧版本写入的令牌和菜单，不触碰跳转授权前保留的 PKCE 校验值。
   try {
-    if (!session?.idleId || sessionIsIdle(session)) return null
-    const cached = JSON.parse(sessionStorage.getItem(menuStorageKey) || 'null')
-    if (cached?.version !== 1 || cached.idleId !== session.idleId || !validMenuTree(cached.menus)) return null
-    return cached.menus
-  } catch {
-    return null
+    sessionStorage.removeItem('poria.console.session')
+    sessionStorage.removeItem('poria.console.menus')
+  } catch { /* 登录页负责提示浏览器存储不可用。 */ }
+}
+
+export function clearSession(sessionId) {
+  currentSession = null
+  try { sessionStorage.removeItem(recoveryKey) } catch { /* 存储不可用时仍须清理内存令牌。 */ }
+  if (sessionId) {
+    try { localStorage.removeItem(activityKey(sessionId)) } catch { /* 其他页面将通过认证服务确认会话失效。 */ }
   }
-}
-
-export function saveMenuCache(sessionId, menus) {
-  try {
-    sessionStorage.setItem(menuStorageKey, JSON.stringify({ version: 1, idleId: sessionId, menus }))
-  } catch {
-    // 持久化失败时保留内存菜单，清除可能过期的旧缓存。
-    clearMenuCache()
-  }
-}
-
-export function clearMenuCache() {
-  try { sessionStorage.removeItem(menuStorageKey) } catch { /* 缓存不可用时仍可使用内存菜单。 */ }
-}
-
-export function initializePageSession(navigationType = globalThis.performance?.getEntriesByType?.('navigation')?.[0]?.type) {
-  // 仅普通刷新可以恢复登录；重新打开或恢复关闭的页面需重新登录。
-  if (navigationType !== 'reload' || !readSession()) clearSession(undefined, { removeActivity: false })
-}
-
-export function clearSession(sessionId, { removeActivity = true } = {}) {
-  let idleId = sessionId
-  try { idleId ??= JSON.parse(sessionStorage.getItem(storageKey) || 'null')?.idleId } catch { /* 无效会话直接清除。 */ }
-  sessionStorage.removeItem(storageKey)
-  clearMenuCache()
-  if (idleId && removeActivity) localStorage.removeItem(activityKey(idleId))
 }

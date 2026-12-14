@@ -9,6 +9,8 @@ import cn.poria.upms.mapper.SysMenuMapper;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.upms.mapper.SysRoleMenuMapper;
 import cn.poria.upms.service.SysRoleMenuService;
+import cn.poria.upms.support.AdminRoleGuard;
+import cn.poria.upms.support.ClientMenuPolicy;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
@@ -26,6 +28,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.stream.Collectors;
 
+/** 保存角色菜单授权，补齐平台默认入口并校验目标角色是否允许持有 OAuth 客户端权限。 */
 @RequiredArgsConstructor
 @Service
 public class SysRoleMenuServiceImpl extends ServiceImpl<SysRoleMenuMapper, SysRoleMenu> implements SysRoleMenuService {
@@ -33,6 +36,8 @@ public class SysRoleMenuServiceImpl extends ServiceImpl<SysRoleMenuMapper, SysRo
     private final CacheManager cacheManager;
 
     private final SysMenuMapper sysMenuMapper;
+
+    private final AdminRoleGuard adminRoleGuard;
 
     @Transactional(rollbackFor = {Exception.class})
     @CacheEvict(value = CacheConstants.MENU_DETAILS, allEntries = true)
@@ -58,9 +63,12 @@ public class SysRoleMenuServiceImpl extends ServiceImpl<SysRoleMenuMapper, SysRo
                 .map(menu -> Math.toIntExact(menu.getMenuId()))
                 .forEach(ids::add);
         // 所有角色保留消息查看入口及上级目录，不自动授予新增、编辑和删除按钮。
-        List<SysMenu> pageMenus = this.sysMenuMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
-                .eq(SysMenu::getPlatform, "admin")
-                .eq(SysMenu::getType, MenuTypeEnum.LEFT_MENU.getType()));
+        List<SysMenu> menus = this.sysMenuMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
+                .select(SysMenu::getMenuId, SysMenu::getParentId, SysMenu::getPlatform,
+                        SysMenu::getType, SysMenu::getPath, SysMenu::getPermission));
+        List<SysMenu> pageMenus = menus.stream()
+                .filter(menu -> "admin".equals(menu.getPlatform()) && MenuTypeEnum.LEFT_MENU.getType().equals(menu.getType()))
+                .toList();
         Map<Long, SysMenu> pagesById = new HashMap<>();
         pageMenus.forEach(menu -> pagesById.put(menu.getMenuId(), menu));
         Set<String> messagePaths = Set.of("/message/station-letter/index", "/message/announcement/index");
@@ -73,6 +81,12 @@ public class SysRoleMenuServiceImpl extends ServiceImpl<SysRoleMenuMapper, SysRo
             while (menu != null && visited.add(menu.getMenuId())) {
                 ids.add(Math.toIntExact(menu.getMenuId()));
                 menu = pagesById.get(menu.getParentId());
+            }
+        }
+        if (!adminRoleGuard.isAdministratorRole(roleId.longValue())) {
+            Set<Long> restricted = ClientMenuPolicy.restrictedIds(menus);
+            if (ids.stream().anyMatch(id -> restricted.contains(id.longValue()))) {
+                throw new ServiceException("OAuth 客户端菜单和接口权限只能授予系统管理员角色");
             }
         }
         List<SysRoleMenu> roleMenuList = ids.stream().map(menuId -> {

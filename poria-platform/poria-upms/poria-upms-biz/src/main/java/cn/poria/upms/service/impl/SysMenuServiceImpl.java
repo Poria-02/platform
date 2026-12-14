@@ -15,6 +15,8 @@ import cn.poria.upms.api.vo.response.menu.MenuVO;
 import cn.poria.upms.mapper.SysMenuMapper;
 import cn.poria.upms.mapper.SysRoleMenuMapper;
 import cn.poria.upms.service.SysMenuService;
+import cn.poria.upms.support.AdminRoleGuard;
+import cn.poria.upms.support.ClientMenuPolicy;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
@@ -29,6 +31,7 @@ import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
+/** 按来源角色过滤菜单与按钮，再生成登录权限或可见树。菜单维护时同时校验层级和路由。 */
 @RequiredArgsConstructor
 @Service
 public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> implements SysMenuService {
@@ -37,9 +40,23 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
 
     private final SysRoleMenuMapper sysRoleMenuMapper;
 
-    @Cacheable(value = CacheConstants.MENU_DETAILS, key = "#roleId  + '_' + #platform  + '_menu'", unless = "#result.isEmpty()")
+    private final AdminRoleGuard adminRoleGuard;
+
+    /** 按授权来源过滤后再缓存，避免普通角色历史误授权进入登录权限和动态菜单。 */
+    @Cacheable(value = CacheConstants.MENU_DETAILS, key = "#roleId + '_' + #platform + '_menu_v2'", unless = "#result.isEmpty()")
     public List<MenuVO> findMenuByRoleId(Long roleId, String platform) {
-        return this.baseMapper.listMenusByRoleId(roleId, platform);
+        List<MenuVO> menus = this.baseMapper.listMenusByRoleId(roleId, platform);
+        if (!menus.isEmpty() && !adminRoleGuard.isAdministratorRole(roleId)) {
+            Set<Long> restricted = clientMenuIds();
+            menus.removeIf(menu -> restricted.contains(menu.getMenuId()));
+        }
+        return menus;
+    }
+
+    @Override
+    public Set<Long> clientMenuIds() {
+        return ClientMenuPolicy.restrictedIds(list(Wrappers.<SysMenu>lambdaQuery()
+                .select(SysMenu::getMenuId, SysMenu::getParentId, SysMenu::getPermission, SysMenu::getPath)));
     }
 
     @Override
@@ -202,21 +219,23 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
     }
 
     public List<MenuTree> treeMenu(boolean lazy, Long parentId, String type) {
-        if (!lazy) {
-            return TreeUtil.buildTree(
-                    this.baseMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
-                            .eq(StrUtil.isNotBlank(type), SysMenu::getType, type)
-                            .orderByAsc(SysMenu::getSort)),
-                    CommonConstants.MENU_TREE_ROOT_ID);
-        } else {
-            Long parent = parentId == null ? CommonConstants.MENU_TREE_ROOT_ID : parentId;
-            return TreeUtil.buildTree(
-                    this.baseMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
-                            .eq(SysMenu::getParentId, parent)
-                            .eq(StrUtil.isNotBlank(type), SysMenu::getType, type)
-                            .orderByAsc(SysMenu::getSort)),
-                    parent);
-        }
+        return visibleTree(lazy, parentId, type, adminRoleGuard.isAdministrator());
+    }
+
+    @Override
+    public List<MenuTree> assignableMenus(Long roleId) {
+        return visibleTree(false, null, null, adminRoleGuard.isAdministratorRole(roleId));
+    }
+
+    private List<MenuTree> visibleTree(boolean lazy, Long parentId, String type, boolean includeClients) {
+        Long root = lazy && parentId != null ? parentId : CommonConstants.MENU_TREE_ROOT_ID;
+        Set<Long> restricted = includeClients ? Set.of() : clientMenuIds();
+        List<SysMenu> menus = list(Wrappers.<SysMenu>lambdaQuery()
+                .eq(lazy, SysMenu::getParentId, root)
+                .eq(StrUtil.isNotBlank(type), SysMenu::getType, type)
+                .notIn(!restricted.isEmpty(), SysMenu::getMenuId, restricted)
+                .orderByAsc(SysMenu::getSort));
+        return TreeUtil.buildTree(menus, root);
     }
 
     public List<MenuTree> filterMenu(Set<MenuVO> all, String type, Long parentId) {

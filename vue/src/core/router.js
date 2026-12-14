@@ -1,11 +1,14 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useSession } from './session'
+import { loginReturnPath } from './oauth'
 import { firstPagePath, flattenMenus, isPageMenu, pageFiles, pageFor } from './menu'
 
 const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', name: 'login', component: () => import('@/views/login/index.vue'), meta: { public: true } },
+    { path: '/oauth/callback', name: 'oauth-callback', component: () => import('@/views/oauth/callback/index.vue'), meta: { public: true } },
+    { path: '/oauth/consent', name: 'oauth-consent', component: () => import('@/views/oauth/consent/index.vue'), meta: { public: true } },
     {
       path: '/', name: 'console', component: () => import('@/layout/ConsoleLayout.vue'), redirect: '/index',
       children: [
@@ -17,6 +20,11 @@ const router = createRouter({
     { path: '/:pathMatch(.*)*', name: 'not-found', component: () => import('@/views/not-found/index.vue') }
   ]
 })
+
+// 本地 OIDC 资料授权验证页。生产构建不注册演示客户端。
+if (import.meta.env.DEV) {
+  router.addRoute({ path: '/oauth/miniapp', name: 'oauth-miniapp', component: () => import('@/views/oauth/miniapp/index.vue'), meta: { public: true } })
+}
 
 const installed = new Set()
 
@@ -41,34 +49,33 @@ export function clearMenuRoutes() {
   installed.clear()
 }
 
-// 站内菜单使用静态路径段。查询参数和锚点随目标页恢复。
-export function loginReturnPath(target) {
-  if (typeof target !== 'string') return ''
-  const path = target.split(/[?#]/, 1)[0]
-  if (!/^\/[\w-]+(?:\/[\w-]+)*\/?$/.test(path) || /^\/login\/?$/i.test(path)) return ''
-  return target
-}
-
-export function loginLocation(target) {
+export function loginLocation(target, signedOut = false) {
+  const query = {}
   const redirect = loginReturnPath(target)
-  return redirect ? { name: 'login', query: { redirect } } : { name: 'login' }
+  if (redirect) query.redirect = redirect
+  if (signedOut) query.signedOut = '1'
+  return { name: 'login', query }
 }
 
 router.beforeEach(async (to, from) => {
   const session = useSession()
-  if (to.meta.public) return session.authenticated ? '/index' : true
-  if (!session.authenticated) return loginLocation(to.fullPath)
+  // 回调、同意页和认证服务发起的登录都必须先处理，不能被已有登录状态或动态菜单截走。
+  if (to.meta.public) {
+    if (to.name === 'login' && !to.query.flow && session.authenticated) return '/index'
+    return true
+  }
+  if (!session.authenticated) return loginLocation(to.fullPath, session.signedOut)
   if (to.name === 'home') return true
   if (!session.menusReady) {
     try {
       installMenuRoutes(await session.ensureMenus())
       return { path: to.path, query: to.query, hash: to.hash, replace: true }
     } catch {
-      if (!session.authenticated) return loginLocation(to.fullPath)
+      if (!session.authenticated) return loginLocation(to.fullPath, session.signedOut)
       return to.path === '/index' ? true : '/index'
     }
   }
-  if (from.name === 'login' && (to.name === 'not-found' || to.meta.available === false ||
+  if (from.meta.public && (to.name === 'not-found' || to.meta.available === false ||
       (to.name === 'profile' && !session.hasPermission('sys_user_profile')))) return '/index'
   return true
 })

@@ -13,7 +13,7 @@ export async function list({ current = 1, size = 10, roleName = '', roleCode = '
 export const create = data => http.post('/upms/role', data)
 export const update = data => http.put('/upms/role', data)
 export const remove = id => http.delete(`/upms/role/${id}`)
-export const menuTree = () => http.get('/upms/menu/tree')
+export const menuTree = roleId => http.get(`/upms/menu/assignable/${roleId}`)
 export const assignedMenuIds = roleId => http.get(`/upms/menu/tree/${roleId}`)
 export const assignMenus = data => http.put('/upms/role/menu', { ...data, menuIds: Array.isArray(data.menuIds) ? data.menuIds.join(',') : data.menuIds })
 export const departmentTree = () => http.get('/upms/dept/tree')

@@ -27,6 +27,8 @@ import org.springframework.context.MessageSource;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.InsufficientAuthenticationException;
 import org.springframework.security.core.AuthenticationException;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.server.resource.BearerTokenErrorCodes;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.web.AuthenticationEntryPoint;
 
@@ -58,8 +60,13 @@ public class ResourceAuthExceptionEntryPoint implements AuthenticationEntryPoint
 			result.setData(authException.getMessage());
 		}
 
-		// 针对令牌过期返回特殊的 424
-		if (authException instanceof InvalidBearerTokenException
+		// 授权范围不足时刷新同一令牌无法补充权限，直接向调用方返回 403。
+		if (authException instanceof OAuth2AuthenticationException oauth
+				&& BearerTokenErrorCodes.INSUFFICIENT_SCOPE.equals(oauth.getError().getErrorCode())) {
+			response.setStatus(HttpStatus.FORBIDDEN.value());
+			result.setMsg("授权范围不足");
+		}
+		else if (authException instanceof InvalidBearerTokenException
 				|| authException instanceof InsufficientAuthenticationException) {
 			response.setStatus(HttpStatus.FAILED_DEPENDENCY.value());
 			result.setMsg("无效的权限");

@@ -526,11 +526,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 String redisKey = CacheConstants.smsCodeKey(model.getType(), model.getMobile());
                 Object codeObj = this.redisTemplate.opsForValue().get(redisKey);
                 if (codeObj != null) {
-                    log.info("手机号验证码未过期:{}，{}", model.getMobile(), codeObj);
                     return R.failed(Boolean.FALSE, "验证码发送过频繁");
                 } else {
                     String code = RandomUtil.randomNumbers(Integer.parseInt("4"));
-                    log.debug("手机号生成验证码成功:{},{}, {}", model.getMobile(), code, model.getType());
                     String body = HttpUtil.createPost("http://poria-message:8001/inner/sms/send")
                             .body(JSONUtil.createObj()
                                     .set("key", "VERIFY_CODE")
@@ -540,7 +538,6 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                             .header("from", "Y")
                             .execute()
                             .body();
-                    log.info("发送短信，手机号： {},验证码： {}, 响应结果：{}", model.getMobile(), code, body);
                     JSONObject bodyJson = JSONUtil.parseObj(body);
                     if (bodyJson.getInt("code") != 0) {
                         return R.failed("验证码发送失败！");
@@ -558,7 +555,6 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     private Boolean checkCode(AdminSendCodeDTO model) {
         String key = CacheConstants.DEFAULT_CODE_KEY + model.getRandomStr();
-        log.info("验证码key:{}", key);
         Object codeObj = this.redisTemplate.opsForValue().get(key);
         if (ObjectUtil.isEmpty(codeObj)) {
             throw new ServiceException("验证码已发送，五分钟之内不能重复发送！");

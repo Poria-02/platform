@@ -1,7 +1,8 @@
 import { fetchMyMenus } from '@/views/admin/menu/api'
 
-const pages = import.meta.glob('/src/views/**/index.vue')
-const pageApis = import.meta.glob('/src/views/**/api.js')
+// OAuth 页面由静态路由注册，排除后开发环境的资料授权测试页不会被业务菜单打入生产包。
+const pages = import.meta.glob(['/src/views/**/index.vue', '!/src/views/oauth/**'])
+const pageApis = import.meta.glob(['/src/views/**/api.js', '!/src/views/oauth/**'])
 
 // 兼容这三项消息菜单已有的路径，优先使用原路径对应的页面。
 const messagePageDirectories = {
@@ -52,7 +53,7 @@ export function isButtonMenu(item, typeChoices) {
 }
 
 export function isPageMenu(item) {
-  return !isButtonMenu(item) && item.path && item.path !== '/' && !isExternal(item.path)
+  return !isButtonMenu(item) && item.path && item.path !== '/' && !isExternal(item.path) && !/^\/(login|oauth)(\/|$)/i.test(item.path)
 }
 
 export function pageFiles(path, title = '') {

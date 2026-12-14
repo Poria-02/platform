@@ -5,8 +5,8 @@
       <el-descriptions-item label="客户端">{{ detail.row.clientId || '—' }}</el-descriptions-item>
       <el-descriptions-item label="签发时间">{{ detail.row.issuedAt || '—' }}</el-descriptions-item>
       <el-descriptions-item label="过期时间">{{ detail.row.expiresAt || '—' }}</el-descriptions-item>
-      <el-descriptions-item label="令牌">
-        <span class="token-value">{{ detail.row.accessToken || '—' }}</span>
+      <el-descriptions-item label="授权编号">
+        <span class="token-value">{{ detail.row.id || '—' }}</span>
       </el-descriptions-item>
     </el-descriptions>
   </el-dialog>

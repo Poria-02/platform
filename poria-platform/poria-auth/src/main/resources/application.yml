@@ -1,5 +1,17 @@
 server:
   port: 3000
+  servlet:
+    session:
+      cookie:
+        name: PORIA_AUTH
+        path: /
+        http-only: true
+        same-site: lax
+        secure: ${PORIA_COOKIE_SECURE:false}
+
+auth:
+  issuer: ${PORIA_AUTH_ISSUER:http://localhost:8000/api/auth}
+  signing-key: ${PORIA_OIDC_SIGNING_KEY:}
 
 spring:
   config:

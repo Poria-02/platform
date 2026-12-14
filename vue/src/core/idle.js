@@ -1,75 +1,62 @@
 import { watch } from 'vue'
 import { ElMessage } from 'element-plus/es/components/message/index.mjs'
+import { reportActivity } from '@/views/login/api'
 import { useSession } from './session'
-import { activityKey, idleTimeout, saveSession } from './token'
+import { activityKey, lastActivity, sessionIsIdle } from './token'
 
-const activityEvents = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll']
+const activityEvents = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart']
+
+// 只记录真实用户输入。定时续期、页面聚焦、自动滚动和后台轮询都不延长空闲时限。
 export function startIdleMonitor() {
   const session = useSession()
   let timer
   let lastRecorded = 0
-  let revoking = false
-
-  function lastActivity() {
-    const current = session.current
-    if (!current) return 0
-    return Math.max(Number(current.lastActivityAt) || 0, Number(localStorage.getItem(activityKey(current.idleId))) || 0)
-  }
+  let nextReportAt = 0
 
   function schedule() {
     clearTimeout(timer)
-    if (!session.authenticated || revoking) return
-    const remaining = idleTimeout - (Date.now() - lastActivity())
-    if (remaining <= 0) void expire()
-    else timer = setTimeout(check, remaining)
-  }
-
-  async function expire() {
-    if (revoking || !session.authenticated) return
-    revoking = true
-    clearTimeout(timer)
-    try { await session.expireSession(session.current.idleId) }
-    catch { session.clearLocal(); await session.redirectToLogin() }
-    ElMessage.info('已超过 30 分钟未操作，请重新登录')
-    revoking = false
-  }
-
-  function check() {
-    if (!session.authenticated) return
-    schedule()
+    const current = session.current
+    if (!current) return
+    const remaining = current.idleTimeout - (Date.now() - lastActivity(current))
+    if (remaining <= 0) {
+      void session.expireSession(current.idleId)
+      ElMessage.info('长时间未操作，请重新登录')
+    } else timer = setTimeout(schedule, Math.min(remaining, 2147483647))
   }
 
   function record(event) {
-    if (!session.authenticated || revoking) return
-    if (Date.now() - lastActivity() >= idleTimeout) { void expire(); return }
+    const current = session.current
+    if (!current || !event.isTrusted || document.hidden) return
     const now = Date.now()
-    if (['pointermove', 'wheel', 'scroll'].includes(event.type) && now - lastRecorded < 5000) return
-    session.current.lastActivityAt = now
-    saveSession(session.current)
-    localStorage.setItem(activityKey(session.current.idleId), String(now))
+    if (sessionIsIdle(current, now)) return schedule()
+    if (now - lastRecorded < 1000) return
     lastRecorded = now
+    current.lastActivityAt = now
+    localStorage.setItem(activityKey(current.idleId), String(now))
     schedule()
+
+    // 一分钟内的连续输入只上报一次，较短的服务端超时使用更小的上报间隔。
+    if (now < nextReportAt || now >= current.expiresAt) return
+    nextReportAt = now + Math.min(60000, current.idleTimeout / 3)
+    void reportActivity(current.accessToken).catch(() => {
+      if (session.current?.idleId === current.idleId) nextReportAt = Math.min(nextReportAt, now + 10000)
+    })
   }
 
   window.addEventListener('storage', event => {
-    if (!session.current?.idleId || event.key !== activityKey(session.current.idleId)) return
-    if (event.newValue === null) {
-      session.clearLocal()
-      void session.redirectToLogin()
-    } else schedule()
+    if (!session.current || event.key !== activityKey(session.current.idleId)) return
+    if (event.newValue === null) void session.expireSession(session.current.idleId)
+    else schedule()
   })
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) check() })
-  window.addEventListener('focus', check)
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) schedule() })
+  window.addEventListener('focus', schedule)
   for (const type of activityEvents) window.addEventListener(type, record, { passive: true })
 
-  watch(() => session.current, current => {
-    clearTimeout(timer)
-    if (!current) return
-    if (!current.idleId) current.idleId = crypto.randomUUID()
-    if (!current.lastActivityAt) current.lastActivityAt = Date.now()
-    saveSession(current)
-    const key = activityKey(current.idleId)
-    if (localStorage.getItem(key) === null) localStorage.setItem(key, String(current.lastActivityAt))
+  watch(() => session.current?.idleId, id => {
+    lastRecorded = nextReportAt = 0
+    if (id && !localStorage.getItem(activityKey(id))) {
+      localStorage.setItem(activityKey(id), String(session.current.lastActivityAt))
+    }
     schedule()
   }, { immediate: true })
 }

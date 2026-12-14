@@ -1,5 +1,7 @@
 package cn.poria.common.security.service;
 
+import cn.hutool.crypto.digest.DigestUtil;
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import lombok.Getter;
 import lombok.Setter;
 import org.springframework.security.core.GrantedAuthority;
@@ -14,7 +16,7 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * 扩展用户信息
+ * 登录渠道组装的用户主体。业务服务读取身份与权限，认证中心使用登录时的版本快照撤销旧会话。
  */
 public class PlatUser extends User implements OAuth2AuthenticatedPrincipal {
 
@@ -77,9 +79,21 @@ public class PlatUser extends User implements OAuth2AuthenticatedPrincipal {
     private String loginType;
 
     /** 管理端登录时的冻结版本，刷新令牌时沿用登录快照。 */
+    @JsonIgnore
     @Getter
     @Setter
     private String freezeVersion;
+
+    /** Spring 擦除凭据后仍可核对密码版本，避免向业务端传递密码散列。 */
+    @JsonIgnore
+    @Getter
+    private final String passwordVersion;
+
+    /** 同一浏览器登录产生的多个授权共用该标识，重新换码不增加设备数量。 */
+    @JsonIgnore
+    @Getter
+    @Setter
+    private String sessionId;
 
     @Setter
     @Getter
@@ -125,6 +139,7 @@ public class PlatUser extends User implements OAuth2AuthenticatedPrincipal {
         this.name = name;
         this.loginType = loginType;
         this.roles = roles;
+        this.passwordVersion = password == null ? null : DigestUtil.sha256Hex(password);
     }
 
     @Override

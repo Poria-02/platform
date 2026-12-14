@@ -16,93 +16,72 @@
 
 package cn.poria.auth.support.plat;
 
-import cn.hutool.core.map.MapUtil;
-import cn.hutool.json.JSONObject;
-import cn.hutool.json.JSONUtil;
-import cn.poria.common.core.constant.SecurityConstants;
-import cn.poria.common.core.util.R;
+import cn.poria.auth.service.PlatRemoteRegisteredClientRepository;
 import cn.poria.common.security.service.PlatUser;
+import cn.poria.upms.api.dto.OAuthClientPolicy;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import lombok.SneakyThrows;
-import lombok.extern.slf4j.Slf4j;
-import org.springframework.http.converter.HttpMessageConverter;
-import org.springframework.http.converter.json.MappingJackson2HttpMessageConverter;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.server.ServletServerHttpResponse;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
-import org.springframework.security.oauth2.core.OAuth2RefreshToken;
 import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenResponse;
+import org.springframework.security.oauth2.core.http.converter.OAuth2AccessTokenResponseHttpMessageConverter;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
+import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.authorization.authentication.OAuth2AccessTokenAuthenticationToken;
 import org.springframework.security.web.authentication.AuthenticationSuccessHandler;
 import org.springframework.stereotype.Component;
-import org.springframework.util.CollectionUtils;
 
 import java.io.IOException;
-import java.time.temporal.ChronoUnit;
+import java.security.Principal;
+import java.time.Duration;
+import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
+import java.util.Set;
 
 /**
- * @author lengleng
- * @date 2022-06-02
+ * 在标准令牌响应上按客户端策略附加管理台用户摘要。服务身份和未申请 server 的应用不会获得用户权限。
  */
-@Slf4j
 @Component
+@RequiredArgsConstructor
 public class PlatAuthenticationSuccessHandler implements AuthenticationSuccessHandler {
 
-	private final HttpMessageConverter accessTokenHttpResponseConverter = new MappingJackson2HttpMessageConverter();
+    private final OAuth2AuthorizationService authorizations;
+    private final OAuth2AccessTokenResponseHttpMessageConverter converter = new OAuth2AccessTokenResponseHttpMessageConverter();
 
-	/**
-	 * Called when a user has been successfully authenticated.
-	 * @param request the request which caused the successful authentication
-	 * @param response the response
-	 * @param authentication the <tt>Authentication</tt> object which was created during
-	 * the authentication process.
-	 */
-	@SneakyThrows
-	@Override
-	public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
-			Authentication authentication) {
-		OAuth2AccessTokenAuthenticationToken accessTokenAuthentication = (OAuth2AccessTokenAuthenticationToken) authentication;
-		Map<String, Object> map = accessTokenAuthentication.getAdditionalParameters();
-		if (MapUtil.isNotEmpty(map)) {
-			PlatUser userInfo = (PlatUser) map.get(SecurityConstants.DETAILS_USER);
-			log.info("用户：{} 登录成功", userInfo.getName());
-			SecurityContextHolder.getContext().setAuthentication(accessTokenAuthentication);
-			JSONObject jsonObject = JSONUtil.parseObj(userInfo).putOnce("client", ((OAuth2AccessTokenAuthenticationToken) authentication).getRegisteredClient().getClientId());
-//			KafkaUtil.send(PlatAuthConstant.AUTH_LOGIN_LOG_TOPIC, JSONUtil.toJsonStr(jsonObject));
-		}
-		// 输出token
-		sendAccessTokenResponse(request, response, authentication);
-	}
+    @Override
+    public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
+                                        Authentication authentication) throws IOException {
+        OAuth2AccessTokenAuthenticationToken result = (OAuth2AccessTokenAuthenticationToken) authentication;
+        OAuth2AccessToken token = result.getAccessToken();
+        OAuth2AccessTokenResponse.Builder builder = OAuth2AccessTokenResponse.withToken(token.getTokenValue())
+                .tokenType(token.getTokenType()).scopes(token.getScopes())
+                .expiresIn(Duration.between(token.getIssuedAt(), token.getExpiresAt()).getSeconds());
+        if (result.getRefreshToken() != null) {
+            builder.refreshToken(result.getRefreshToken().getTokenValue());
+        }
+        Map<String, Object> extra = new HashMap<>(result.getAdditionalParameters());
+        OAuthClientPolicy policy = PlatRemoteRegisteredClientRepository.policy(result.getRegisteredClient());
+        if (policy.returnUserInfo() && token.getScopes().contains("server")) {
+            OAuth2Authorization grant = authorizations.findByToken(token.getTokenValue(), OAuth2TokenType.ACCESS_TOKEN);
+            if (grant != null && grant.getAttribute(Principal.class.getName()) instanceof Authentication identity
+                    && identity.getPrincipal() instanceof PlatUser user) {
+                List<String> permissions = user.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
+                extra.put("user_info", new UserSummary(user.getId(), user.getOrgId(), user.getName(), user.getName(),
+                        user.getAvatar(), user.getRoles(), permissions, user.getLoginType(), user.getSessionId(),
+                        policy.idleTimeout(), grant.getId()));
+            }
+        }
+        converter.write(builder.additionalParameters(extra).build(), null, new ServletServerHttpResponse(response));
+    }
 
-	private void sendAccessTokenResponse(HttpServletRequest request, HttpServletResponse response,
-			Authentication authentication) throws IOException {
-
-		OAuth2AccessTokenAuthenticationToken accessTokenAuthentication = (OAuth2AccessTokenAuthenticationToken) authentication;
-
-		OAuth2AccessToken accessToken = accessTokenAuthentication.getAccessToken();
-		OAuth2RefreshToken refreshToken = accessTokenAuthentication.getRefreshToken();
-		Map<String, Object> additionalParameters = accessTokenAuthentication.getAdditionalParameters();
-
-		OAuth2AccessTokenResponse.Builder builder = OAuth2AccessTokenResponse.withToken(accessToken.getTokenValue())
-				.tokenType(accessToken.getTokenType()).scopes(accessToken.getScopes());
-		if (accessToken.getIssuedAt() != null && accessToken.getExpiresAt() != null) {
-			builder.expiresIn(ChronoUnit.SECONDS.between(accessToken.getIssuedAt(), accessToken.getExpiresAt()));
-		}
-		if (refreshToken != null) {
-			builder.refreshToken(refreshToken.getTokenValue());
-		}
-		if (!CollectionUtils.isEmpty(additionalParameters)) {
-			builder.additionalParameters(additionalParameters);
-		}
-		OAuth2AccessTokenResponse accessTokenResponse = builder.build();
-		ServletServerHttpResponse httpResponse = new ServletServerHttpResponse(response);
-
-		// 无状态 注意删除 context 上下文的信息
-		SecurityContextHolder.clearContext();
-		this.accessTokenHttpResponseConverter.write(R.ok(accessTokenResponse), null, httpResponse);
-	}
-
+    /** 登录响应白名单，禁止直接序列化包含密码版本、冻结状态和手机号的 PlatUser。 */
+    private record UserSummary(String id, Long orgId, String username, String name, String avatar, Set<String> roles,
+                               List<String> authorities, String loginType, String sessionId, int idleTimeoutSeconds,
+                               String authorizationId) {
+    }
 }

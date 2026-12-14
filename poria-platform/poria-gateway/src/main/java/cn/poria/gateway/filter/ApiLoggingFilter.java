@@ -30,10 +30,9 @@ public class ApiLoggingFilter implements GlobalFilter, Ordered {
 	@Override
 	public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
 		if (log.isDebugEnabled()) {
-			String info = String.format("Method:{%s} Host:{%s} Path:{%s} Query:{%s}",
-					exchange.getRequest().getMethod().name(), exchange.getRequest().getURI().getHost(),
-					exchange.getRequest().getURI().getPath(), exchange.getRequest().getQueryParams());
-			log.debug(info);
+			// 授权请求可能带有 state、PKCE 挑战和临时 flow，仅记录请求路径。
+			log.debug("Method:{} Host:{} Path:{}", exchange.getRequest().getMethod(),
+					exchange.getRequest().getURI().getHost(), exchange.getRequest().getURI().getPath());
 		}
 		exchange.getAttributes().put(START_TIME, System.currentTimeMillis());
 		return chain.filter(exchange).then(Mono.fromRunnable(() -> {
