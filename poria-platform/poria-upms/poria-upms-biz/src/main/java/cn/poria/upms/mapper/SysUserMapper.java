@@ -2,7 +2,6 @@ package cn.poria.upms.mapper;
 
 import cn.poria.common.data.datascope.DataScope;
 import cn.poria.common.data.datascope.DepartmentScope;
-import cn.poria.upms.api.dto.DeptTree;
 import cn.poria.upms.api.dto.UserDTO;
 import cn.poria.upms.api.entity.SysUser;
 import cn.poria.upms.api.vo.response.user.UserVO;
@@ -17,25 +16,24 @@ import java.util.Set;
 
 @Mapper
 public interface SysUserMapper extends BaseMapper<SysUser> {
-   record ScopeGrant(String permission, Integer dsType, String dsScope, Long userDeptId) { }
+   List<DepartmentScope.Role> listUserScopeRoles(@Param("userId") String userId);
 
-   List<ScopeGrant> listAdminScopeGrants(@Param("userId") String userId, @Param("roleIds") Set<String> roleIds,
-                                        @Param("permissions") List<String> permissions);
+   Set<String> listAdminPermissions(@Param("userId") String userId, @Param("roleIds") Set<String> roleIds,
+                                    @Param("permissions") List<String> permissions);
 
    UserVO getUserVoByUsername(String username);
 
-   SysUser getAdminUserByUsername(@Param("username") String username, @Param("scope") DepartmentScope scope);
+   SysUser getAdminUserByUsername(@Param("username") String username, @Param("dataScope") DataScope dataScope);
 
-   IPage<UserVO> getUserVosPage(Page page, @Param("query") UserDTO userDTO, @Param("scope") DepartmentScope scope);
+   IPage<UserVO> getUserVosPage(Page<?> page, @Param("query") UserDTO userDTO, @Param("dataScope") DataScope dataScope);
 
-   UserVO getUserVoById(@Param("id") Integer id, @Param("scope") DepartmentScope scope);
+   UserVO getUserVoById(@Param("id") Integer id, @Param("dataScope") DataScope dataScope);
 
-   SysUser lockUserForEdit(@Param("id") Long id, @Param("scope") DepartmentScope scope);
+   SysUser lockUserForEdit(@Param("id") Long id, @Param("dataScope") DataScope dataScope);
 
-   List<DeptTree> listEditableDepartments(@Param("scope") DepartmentScope scope);
+   List<SysUser> listUsersByDept(@Param("deptId") Long deptId, @Param("dataScope") DataScope dataScope);
 
    Long lockDepartmentForCreate(@Param("deptId") Long deptId, @Param("dataScope") DataScope dataScope);
 
-   List<SysUser> listUsersForDelete(@Param("ids") List<Long> ids, @Param("dataScope") DataScope dataScope,
-                                    @Param("lockRows") boolean lockRows);
+   SysUser lockUserForDelete(@Param("id") Long id, @Param("dataScope") DataScope dataScope);
 }

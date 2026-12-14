@@ -1,5 +1,6 @@
 package cn.poria.upms.controller.api;
 
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.util.Assert;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
@@ -43,7 +44,7 @@ public class SysTreeDictItemController {
 
     @Operation(description = "添加字典项")
     @PostMapping({"/add"})
-    @CacheEvict(value = {"tree_dict_details_list", "tree_dict_details_tree"}, allEntries = true)
+    @CacheEvict(value = {CacheConstants.TREE_DICT_DETAILS_LIST, CacheConstants.TREE_DICT_DETAILS_TREE}, allEntries = true)
     @PreAuthorize("@pms.hasPermission('sys_treedict_item_add')")
     public R<SysTreeDictItem> add(@Validated @RequestBody TreeDictItemModel model) {
         Optional<SysTreeDict> dictOpt = this.treeDictService.findById(model.getDictId());
@@ -60,7 +61,7 @@ public class SysTreeDictItemController {
 
     @Operation(description = "更新字典项")
     @PutMapping({"/update"})
-    @CacheEvict(value = {"tree_dict_details_list", "tree_dict_details_tree"}, allEntries = true)
+    @CacheEvict(value = {CacheConstants.TREE_DICT_DETAILS_LIST, CacheConstants.TREE_DICT_DETAILS_TREE}, allEntries = true)
     @PreAuthorize("@pms.hasPermission('sys_treedict_item_edit')")
     public R<Boolean> updateItem(@Validated @RequestBody TreeDictItemModel req) {
         Optional<SysTreeDict> dictOpt = this.treeDictService.findById(req.getDictId());
@@ -88,7 +89,7 @@ public class SysTreeDictItemController {
 
     @Operation(description = "删除字典项")
     @DeleteMapping({"/del/{itemId}"})
-    @CacheEvict(value = {"tree_dict_details_list", "tree_dict_details_tree"}, allEntries = true)
+    @CacheEvict(value = {CacheConstants.TREE_DICT_DETAILS_LIST, CacheConstants.TREE_DICT_DETAILS_TREE}, allEntries = true)
     @PreAuthorize("@pms.hasPermission('sys_treedict_item_del')")
     public R<Boolean> delItem(@PathVariable("itemId") String itemId) {
         Optional<SysTreeDictItem> itemOpt = this.treeDictService.findItem(itemId);
@@ -113,7 +114,7 @@ public class SysTreeDictItemController {
 
     @Operation(summary = "查询所有城市", description = "查询所有的市")
     @GetMapping({"/cityList"})
-    @Cacheable({"tree_dict_details_city"})
+    @Cacheable(CacheConstants.TREE_DICT_DETAILS_CITY)
     @PreAuthorize("@pms.hasPermission('sys_treedict_item_city')")
     public R<List<TreeDictItemVo>> cityList() {
         List<SysTreeDictItem> citys = this.treeDictItemService.list(new QueryWrapper<SysTreeDictItem>().eq("dict_id", "china_positon").eq("simple_name", "市"));

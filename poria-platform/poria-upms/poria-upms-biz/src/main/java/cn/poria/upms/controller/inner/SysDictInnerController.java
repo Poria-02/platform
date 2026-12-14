@@ -1,5 +1,6 @@
 package cn.poria.upms.controller.inner;
 
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.util.R;
 import cn.poria.common.security.annotation.Inner;
 import cn.poria.upms.api.entity.SysDictItem;
@@ -24,7 +25,7 @@ public class SysDictInnerController {
 
     @Inner(false)
     @GetMapping({"/type/{type}"})
-    @Cacheable(value = {"dict_details"}, key = "#type", unless = "#result.data.isEmpty()")
+    @Cacheable(value = CacheConstants.DICT_DETAILS, key = "#type", unless = "#result.data.isEmpty()")
     public R getDictByType(@PathVariable String type) {
         return R.ok(this.sysDictItemService.list(Wrappers.<SysDictItem>lambdaQuery().eq(SysDictItem::getType, type)));
     }

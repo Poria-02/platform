@@ -38,6 +38,11 @@ public class DataScope extends HashMap {
 	/** 是否具有全部部门权限，由处理器重新计算。 */
 	private boolean allDepartments;
 
+	/** 写操作使用查询时已解析的范围，未经过拦截器时默认拒绝。 */
+	public boolean allows(Long deptId) {
+		return allDepartments || resolvedDeptList.contains(deptId);
+	}
+
 	/**
 	 * 具体查询的用户数据权限范围
 	 */

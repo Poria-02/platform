@@ -59,6 +59,7 @@ import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { displayResourceValue, optionsForField } from '@/core/resourceValues'
 import { tree as departmentTree } from '@/views/admin/dept/api'
+import { getAdminRoleIds, isAdminRoleCode } from '@/views/admin/role/api'
 import { useSession } from '@/core/session'
 import * as api from './api'
 import { useRequestController } from '@/core/requestController'
@@ -85,8 +86,8 @@ const lockOptions = [{ label: '正常', value: '0' }, { label: '冻结', value: 
 async function loadRoles() {
   const availableRoles = await api.roles()
   if (!Array.isArray(availableRoles)) throw new Error('角色选项格式错误')
-  const administrator = availableRoles.some(role => role.roleCode === 'ROLE_ADMIN' && session.permissions.includes(`ROLE_${role.roleId}`))
-  roles.value = administrator ? availableRoles : availableRoles.filter(role => role.roleCode !== 'ROLE_ADMIN')
+  const administrator = getAdminRoleIds(availableRoles).some(id => session.permissions.includes(`ROLE_${id}`))
+  roles.value = administrator ? availableRoles : availableRoles.filter(role => !isAdminRoleCode(role.roleCode))
 }
 
 async function loadDepartments(visible = true) {
@@ -126,7 +127,9 @@ const dictionaryError = ref('')
 
 const lockFlagChoices = computed(() => optionsForField({ dictionary: 'status_type', options: lockOptions }, dictionaryItems.value))
 
-const roleChoices = computed(() => roles.value.map(role => ({ label: role.roleName, value: role.roleId })))
+const roleChoices = computed(() => roles.value.map(role => ({
+  label: role.roleName, value: role.roleId, administrator: isAdminRoleCode(role.roleCode)
+})))
 
 let dictionaryLoadSequence = 0
 async function loadDictionaries() {

@@ -20,10 +20,11 @@
             <el-tree-select v-model="editor.form.deptId" :data="editor.editing ? editDepartments : departments" :props="{ label: 'name', children: 'children' }" node-key="id" popper-class="department-tree-popper" :indent="22" highlight-current check-strictly filterable style="width:100%" placeholder="请选择所属部门" @visible-change="visible => !editor.editing && loadDepartments(visible)" /><span v-if="!editor.editing && departmentError" class="department-error">{{ departmentError }}</span>
           </el-form-item>
           <el-form-item label="角色" prop="role">
-            <el-select v-model="editor.form.role" multiple :disabled="editor.editing && !roleChoices.length" style="width:100%" placeholder="请选择角色" @update:model-value="clearFieldError('role')"><el-option v-for="option in formRoleChoices" :key="option.value" :label="option.label" :value="option.value" :disabled="option.disabled" /></el-select>
+            <el-select :model-value="editor.form.role" multiple :disabled="editor.editing && !roleChoices.length" style="width:100%" placeholder="请选择角色" @update:model-value="updateRoles"><el-option v-for="option in formRoleChoices" :key="option.value" :label="option.label" :value="option.value" :disabled="option.disabled" /></el-select>
           </el-form-item>
           <el-form-item label="状态" prop="lockFlag">
-            <el-select v-model="editor.form.lockFlag" style="width:100%" placeholder="请选择状态" @update:model-value="clearFieldError('lockFlag')"><el-option v-for="option in lockFlagChoices" :key="option.value" :label="option.label" :value="option.value" /></el-select>
+            <el-select v-model="editor.form.lockFlag" :disabled="editor.lastAdministrator" style="width:100%" placeholder="请选择状态" @update:model-value="clearFieldError('lockFlag')"><el-option v-for="option in lockFlagChoices" :key="option.value" :label="option.label" :value="option.value" /></el-select>
+            <span v-if="editor.lastAdministrator" class="field-hint">最后一名启用的系统管理员不能被冻结或移除管理员角色。</span>
           </el-form-item>
         </div>
       </section>
@@ -35,13 +36,13 @@
         <Transition name="section-expand">
           <div v-if="passwordActive" class="motion-expand">
             <div class="motion-expand__inner">
-              <p class="password-hint">密码需包含大小写字母、数字和特殊符号，长度为 8–20 位。</p>
+              <p class="password-hint">{{ passwordRule.message }}。</p>
               <div class="user-editor-grid">
                 <el-form-item :label="editor.editing ? '新密码' : '密码'" prop="password">
-                  <el-input v-model="editor.form.password" type="password" autocomplete="new-password" show-password maxlength="20" placeholder="请输入密码" @update:model-value="handlePasswordInput" />
+                  <el-input v-model="editor.form.password" type="password" autocomplete="new-password" show-password :maxlength="passwordMaxLength" placeholder="请输入密码" @update:model-value="handlePasswordInput" />
                 </el-form-item>
                 <el-form-item :label="editor.editing ? '确认新密码' : '确认密码'" prop="confirmation">
-                  <el-input v-model="editor.form.confirmation" type="password" autocomplete="new-password" show-password maxlength="20" placeholder="请再次输入密码" @update:model-value="clearFieldError('confirmation')" />
+                  <el-input v-model="editor.form.confirmation" type="password" autocomplete="new-password" show-password :maxlength="passwordMaxLength" placeholder="请再次输入密码" @update:model-value="clearFieldError('confirmation')" />
                 </el-form-item>
               </div>
             </div>
@@ -56,6 +57,7 @@
 <script setup>
 import { computed, nextTick, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { passwordMaxLength, passwordRule } from '@/core/password'
 import { normalizeSelectValue } from '@/core/resourceValues'
 import { useSession } from '@/core/session'
 
@@ -79,6 +81,7 @@ async function prepareEdit(row) {
   const user = await api.detail(row.userId)
   if (!user) throw new Error('用户不存在，请刷新列表')
   if (user.canEdit !== true) throw new Error('该用户的编辑权限已变更，请刷新列表')
+  editor.lastAdministrator = user.lastAdministrator === true
   editDepartments.value = user.editableDepartments || []
   assignedRoles.value = (user.roleList || []).map(role => ({ value: role.roleId, label: role.roleName }))
   return {
@@ -92,14 +95,17 @@ async function prepareEdit(row) {
   }
 }
 
-const editor = reactive({ open: false, editing: false, editingSelf: false, saving: false, changePassword: false, originalPhone: '', form: {} })
+const editor = reactive({ open: false, editing: false, editingSelf: false, lastAdministrator: false, saving: false, changePassword: false, originalPhone: '', form: {} })
 
 const formRef = ref()
 const formRoleChoices = computed(() => {
   if (!editor.editing) return props.roleChoices
   const available = new Set(props.roleChoices.map(role => String(role.value)))
   const retained = assignedRoles.value.filter(role => !available.has(String(role.value)))
-  return [...props.roleChoices, ...retained.map(role => ({ ...role, disabled: true }))]
+  const choices = editor.lastAdministrator
+    ? props.roleChoices.map(role => role.administrator ? { ...role, disabled: true } : role)
+    : props.roleChoices
+  return [...choices, ...retained.map(role => ({ ...role, disabled: true }))]
 })
 const passwordActive = computed(() => !editor.editing || editor.changePassword)
 
@@ -107,7 +113,7 @@ const formRules = computed(() => ({
   username: [{ required: true, message: '请填写用户名', trigger: 'submit' }],
   password: passwordActive.value ? [
     { required: true, message: '请输入密码', trigger: 'blur' },
-    { pattern: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s])\S{8,20}$/, message: '密码需包含大小写字母、数字和特殊符号，长度8–20位', trigger: 'blur' }
+    passwordRule
   ] : [],
   confirmation: passwordActive.value ? [
     { required: true, message: '请再次输入密码', trigger: 'blur' },
@@ -139,6 +145,17 @@ function showEditor(form, editing) {
 
 function clearFieldError(field) { formRef.value?.clearValidate(field) }
 
+function updateRoles(values) {
+  const selected = [...(values || [])]
+  // 清空或键盘移除时，仍保留不可取消的已分配角色。
+  for (const role of formRoleChoices.value) {
+    if (role.disabled && assignedRoles.value.some(item => String(item.value) === String(role.value))
+      && !selected.some(id => String(id) === String(role.value))) selected.push(role.value)
+  }
+  editor.form.role = selected
+  clearFieldError('role')
+}
+
 function clearPasswords() {
   editor.form.password = ''
   editor.form.confirmation = ''
@@ -156,6 +173,7 @@ function handlePasswordInput() {
 
 function openCreate(defaults = {}) {
   if (!props.canCreate) return
+  editor.lastAdministrator = false
   showEditor({ username: '', password: '', phone: '', deptId: '', role: [], lockFlag: '0', ...defaults }, false)
 }
 

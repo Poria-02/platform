@@ -1,5 +1,6 @@
 package cn.poria.upms.controller.api;
 
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
 import cn.poria.upms.api.entity.SysTagItem;
@@ -35,7 +36,7 @@ public class SysTagItemController {
     @Operation(summary = "查询", description = "查询(admin_tagItem_key)")
     @GetMapping({"/list/{tagKey}"})
     @PreAuthorize("@pms.hasPermission('admin_tagItem_key')")
-    @Cacheable(value = {"tag_items"}, key = "#tagKey", unless = "#result.data.isEmpty()")
+    @Cacheable(value = CacheConstants.TAG_ITEMS, key = "#tagKey", unless = "#result.data.isEmpty()")
     public R<List<SysTagItem>> selectByKeys(@PathVariable("tagKey") String tagKey) {
         return R.ok(this.sysTagItemService.selectByKeys(tagKey));
     }
@@ -66,7 +67,7 @@ public class SysTagItemController {
 
     @DeleteMapping({"{id}"})
     @SysLog("通过id删除标签项")
-    @CacheEvict(value = {"tag_items"}, allEntries = true)
+    @CacheEvict(value = CacheConstants.TAG_ITEMS, allEntries = true)
     @Operation(summary = "通过ID删除标签项", description = "通过ID删除标签项 权限：admin_tagItem_del")
     @PreAuthorize("@pms.hasPermission('admin_tagItem_del')")
     public R delete(@PathVariable String id) {

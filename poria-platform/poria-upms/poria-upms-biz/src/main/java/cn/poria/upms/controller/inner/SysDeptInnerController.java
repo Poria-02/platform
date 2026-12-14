@@ -51,14 +51,14 @@ public class SysDeptInnerController {
     @Inner
     @PostMapping({"inner/save"})
     public R saveInner(@RequestBody @Valid SysDept sysDept) {
-        return R.ok(this.sysDeptService.saveDept(sysDept));
+        return R.ok(this.sysDeptService.saveDeptInner(sysDept));
     }
 
     @SysLog("删除部门-内部接口")
     @Inner
     @DeleteMapping({"inner/{id}"})
     public R removeByIdInner(@PathVariable Long id) {
-        return R.ok(this.sysDeptService.removeDeptById(id));
+        return R.ok(this.sysDeptService.removeDeptByIdInner(id));
     }
 
     @SysLog("编辑部门-内部接口")
@@ -66,6 +66,6 @@ public class SysDeptInnerController {
     @PutMapping({"inner/update"})
     public R updateInner(@RequestBody @Valid SysDept sysDept) {
         sysDept.setUpdateTime(LocalDateTime.now());
-        return R.ok(this.sysDeptService.updateDeptById(sysDept));
+        return R.ok(this.sysDeptService.updateDeptByIdInner(sysDept));
     }
 }

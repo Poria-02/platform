@@ -18,6 +18,8 @@
     </div>
     <section class="surface-card">
       <div v-if="typeError" class="resource-error" role="alert"><span>菜单类型加载失败：{{ typeError }}</span><el-button link type="primary" @click="loadTypes">重试</el-button></div>
+      <div v-if="accessError" class="resource-error" role="alert"><span>{{ accessError }}</span><el-button link type="primary" @click="load">重试</el-button></div>
+      <div v-if="!canRead && canCreate" class="resource-error" role="status">未授予菜单树查询权限，只能新增顶级菜单。</div>
       <div v-if="loadError" class="resource-error" role="alert"><span>{{ loadError }}</span><el-button :disabled="!canRead" link type="primary" @click="load">重试</el-button></div>
 
       <el-table v-loading="loading" :data="visibleRows" row-key="id" class="data-table" empty-text="暂无数据" style="width:100%">
@@ -46,13 +48,13 @@
           <template #default="scope">
 
             <el-button :disabled="!canEdit || !typeChoices.length" link type="primary" @click="openEdit(scope.row)">编辑</el-button>
-            <el-button :disabled="!canRemove" link type="danger" @click="remove(scope.row)">删除</el-button>
+            <el-button :disabled="!canRemove || scope.row.__hasChildren" :title="scope.row.__hasChildren ? '请先处理下级菜单或按钮' : ''" link type="danger" @click="remove(scope.row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
 
     </section>
-    <EditDialog ref="editorRef" :can-create="canCreate" :can-edit="canEdit" :type-choices="typeChoices" @saved="afterMenuSaved" />
+    <EditDialog ref="editorRef" :can-create="canCreate" :can-edit="canEdit" :type-choices="typeChoices" :tree="tree" @saved="afterMenuSaved" />
   </div>
 </template>
 
@@ -72,24 +74,46 @@ import { useResourcePermissions } from '@/core/permissions'
 
 const nextListRequest = useRequestController()
 
-const { canRead, canCreate, canEdit, canRemove } = useResourcePermissions('menu')
+const permissions = useResourcePermissions('menu')
+const canRead = permissions.canRead
+const administrator = ref(false)
+const accessError = ref('')
+const canWrite = computed(() => administrator.value && !loading.value && !loadError.value)
+const canCreate = computed(() => canWrite.value && permissions.canCreate.value)
+const canEdit = computed(() => canWrite.value && permissions.canEdit.value)
+const canRemove = computed(() => canWrite.value && permissions.canRemove.value)
 
 const session = useSession()
 
 const { options: typeChoices, error: typeError, load: loadTypes } = useEnumOptions(
-  api.typeOptions, () => canRead.value || canCreate.value || canEdit.value
+  api.typeOptions, () => canRead.value || permissions.canCreate.value || permissions.canEdit.value
 )
+
+async function loadAdministrator(request) {
+  administrator.value = false
+  accessError.value = ''
+  if (!permissions.canCreate.value && !permissions.canEdit.value && !permissions.canRemove.value) return
+  try {
+    const allowed = await api.administrator(request)
+    if (!request.signal.aborted) administrator.value = allowed === true
+  } catch {
+    if (!request.signal.aborted) accessError.value = '管理员身份核验失败，暂时无法修改菜单。'
+  }
+}
 
 async function refreshMenus() {
   try {
     const menus = await session.ensureMenus({ force: true })
     clearMenuRoutes()
     installMenuRoutes(menus)
-  } catch { /* 当前页面已显示保存结果，导航将在下次加载时重试。 */ }
+  } catch {
+    ElMessage.warning('菜单已更新，当前导航刷新失败，请重新加载页面。')
+  }
 }
 
 const loading = ref(false)
 const loadError = ref('')
+const tree = ref([])
 const rows = ref([])
 let loadSequence = 0
 
@@ -129,14 +153,23 @@ function expandAll() {
 async function load() {
   const sequence = ++loadSequence
   const request = nextListRequest()
-  if (!canRead.value) { loading.value = false; loadError.value = ''; return }
+  void loadAdministrator(request)
+  if (!canRead.value) {
+    tree.value = []
+    rows.value = []
+    loading.value = false
+    loadError.value = ''
+    return
+  }
   loading.value = true
   try {
     const params = await syncListRoute()
     if (!params || sequence !== loadSequence) return
-    const data = await api.list(params, request)
+    const data = await api.list({}, request)
     if (sequence !== loadSequence) return
-    rows.value = Array.isArray(data) ? data : data?.records || data?.rows || data?.list || []
+    if (!Array.isArray(data)) throw new Error('菜单树格式错误，请重试')
+    tree.value = data
+    rows.value = api.filterMenus(tree.value, params)
 
     if (Object.values(query).some(value => value !== '')) expandAll()
     loadError.value = ''
@@ -151,8 +184,8 @@ function search() { return load() }
 function resetSearch() { query.name = ''; query.platform = ''; return search() }
 
 async function remove(row) {
-  if (!canRemove.value) return
-  try { await ElMessageBox.confirm("确认删除这条菜单吗？", '确认删除', { type: 'warning' }) } catch { return }
+  if (!canRemove.value || row.__hasChildren) return
+  try { await ElMessageBox.confirm(`确认删除“${row.name}”及其角色授权吗？`, '确认删除', { type: 'warning' }) } catch { return }
   try {
     const result = await api.remove(row.id)
     if (result === false) { ElMessage.error('删除未完成'); return }

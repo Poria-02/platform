@@ -1,5 +1,6 @@
 package cn.poria.upms.service.impl;
 
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.constant.enums.DictTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.R;
@@ -16,14 +17,14 @@ import org.springframework.stereotype.Service;
 @Service
 public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper, SysPublicParam> implements SysPublicParamService {
 
-    @Cacheable(value = {"params_details"}, key = "#publicKey", unless = "#result == null ")
+    @Cacheable(value = CacheConstants.PARAMS_DETAILS, key = "#publicKey", unless = "#result == null ")
     public String getSysPublicParamKeyToValue(String publicKey) {
         SysPublicParam sysPublicParam = this.baseMapper.selectOne(Wrappers.<SysPublicParam>lambdaQuery()
                 .eq(SysPublicParam::getPublicKey, publicKey));
         return sysPublicParam != null ? sysPublicParam.getPublicValue() : null;
     }
 
-    @CacheEvict(value = {"params_details"}, key = "#sysPublicParam.publicKey")
+    @CacheEvict(value = CacheConstants.PARAMS_DETAILS, key = "#sysPublicParam.publicKey")
     public R updateParam(SysPublicParam sysPublicParam) {
         SysPublicParam param = this.getById(sysPublicParam.getPublicId());
         if (DictTypeEnum.SYSTEM.getType().equals(param.getSystem())) {
@@ -37,7 +38,7 @@ public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper,
         }
     }
 
-    @CacheEvict(value = {"params_details"}, allEntries = true)
+    @CacheEvict(value = CacheConstants.PARAMS_DETAILS, allEntries = true)
     public R removeParam(Long publicId) {
         SysPublicParam param = this.getById(publicId);
         return DictTypeEnum.SYSTEM.getType().equals(param.getSystem())

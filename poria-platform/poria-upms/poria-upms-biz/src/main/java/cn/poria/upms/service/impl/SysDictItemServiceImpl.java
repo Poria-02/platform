@@ -1,5 +1,6 @@
 package cn.poria.upms.service.impl;
 
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.constant.enums.DictTypeEnum;
 import cn.poria.common.core.util.R;
 import cn.poria.upms.api.entity.SysDict;
@@ -19,14 +20,14 @@ public class SysDictItemServiceImpl extends ServiceImpl<SysDictItemMapper, SysDi
 
     private final SysDictMapper sysDictMapper;
 
-    @CacheEvict(value = {"dict_details"}, allEntries = true)
+    @CacheEvict(value = CacheConstants.DICT_DETAILS, allEntries = true)
     public R removeDictItem(String id) {
         SysDictItem dictItem = this.getById(id);
         SysDict dict = this.sysDictMapper.selectById(dictItem.getDictId());
         return DictTypeEnum.SYSTEM.getType().equals(dict.getSystem()) ? R.failed("系统内置字典项目不能删除") : R.ok(this.removeById(id));
     }
 
-    @CacheEvict(value = {"dict_details"}, allEntries = true)
+    @CacheEvict(value = CacheConstants.DICT_DETAILS, allEntries = true)
     public R updateDictItem(SysDictItem item) {
         SysDict dict = this.sysDictMapper.selectById(item.getDictId());
         return DictTypeEnum.SYSTEM.getType().equals(dict.getSystem()) ? R.failed("系统内置字典项目不能删除") : R.ok(this.updateById(item));

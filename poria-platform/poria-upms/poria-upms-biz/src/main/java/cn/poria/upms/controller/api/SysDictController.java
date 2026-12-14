@@ -1,6 +1,7 @@
 package cn.poria.upms.controller.api;
 
 import cn.hutool.core.util.StrUtil;
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
 import cn.poria.upms.api.entity.SysDict;
@@ -96,7 +97,7 @@ public class SysDictController {
 
     @SysLog("新增字典项")
     @PostMapping({"/item"})
-    @CacheEvict(value = {"dict_details"}, allEntries = true)
+    @CacheEvict(value = CacheConstants.DICT_DETAILS, allEntries = true)
     @PreAuthorize("@pms.hasPermission('sys_dict_item_add')")
     public R save(@RequestBody @Valid SysDictItem sysDictItem) {
         return R.ok(this.sysDictItemService.save(sysDictItem));

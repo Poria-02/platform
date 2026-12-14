@@ -1,9 +1,11 @@
 package cn.poria.upms.api.entity;
 
 import com.baomidou.mybatisplus.annotation.IdType;
+import com.baomidou.mybatisplus.annotation.TableField;
 import com.baomidou.mybatisplus.annotation.TableId;
 import com.baomidou.mybatisplus.annotation.TableLogic;
 import com.baomidou.mybatisplus.extension.activerecord.Model;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -45,9 +47,14 @@ public class SysMenu extends Model<SysMenu> {
     @Schema(description = "排序值")
     private Integer sort;
 
-    @Schema(description = "菜单类型,0:菜单 1:按钮")
+    @Schema(description = "菜单类型编码，取自菜单类型选项")
     @NotBlank(message = "菜单类型不能为空")
     private String type;
+
+    @TableField(exist = false)
+    @JsonProperty(access = JsonProperty.Access.WRITE_ONLY)
+    @Schema(description = "保存时标记目录，目录可以不填路径")
+    private Boolean directory;
 
     @Schema(description = "路由缓冲")
     private String keepAlive;
@@ -62,6 +69,6 @@ public class SysMenu extends Model<SysMenu> {
     @Schema(description = "删除标记,1:已删除,0:正常")
     private String delFlag;
 
-    @Schema(description = "所属平台")
+    @Schema(description = "所属平台，新增留空默认 admin，编辑留空沿用原平台")
     private String platform;
 }

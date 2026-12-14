@@ -1,12 +1,14 @@
 package cn.poria.upms.controller.api;
 
 import cn.poria.common.core.constant.enums.MenuTypeEnum;
+import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
 import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.entity.SysMenu;
 import cn.poria.upms.api.vo.response.menu.MenuVO;
 import cn.poria.upms.service.SysMenuService;
+import cn.poria.upms.support.AdminRoleGuard;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -30,6 +32,15 @@ import java.util.stream.Collectors;
 public class SysMenuController {
 
     private final SysMenuService sysMenuService;
+
+    private final AdminRoleGuard adminRoleGuard;
+
+    @GetMapping("/administrator")
+    @PreAuthorize("@pms.hasPermission('sys_menu_tree', 'sys_menu_add', 'sys_menu_edit', 'sys_menu_del')")
+    @Operation(summary = "查询当前账号是否为系统管理员")
+    public R<Boolean> isAdministrator() {
+        return R.ok(this.adminRoleGuard.isAdministrator());
+    }
 
     @GetMapping("/type-options")
     @PreAuthorize("@pms.hasPermission('sys_menu_tree', 'sys_menu_add', 'sys_menu_edit')")
@@ -74,25 +85,27 @@ public class SysMenuController {
 
     @SysLog("新增菜单")
     @PostMapping
+    @PreAuthorize("@pms.hasPermission('sys_menu_add') && @adminRoleGuard.isAdministrator()")
     @Operation(summary = "新增菜单", description = "新增菜单 (sys_menu_add)")
-    @PreAuthorize("@pms.hasPermission('sys_menu_add')")
     public R save(@RequestBody @Valid SysMenu sysMenu) {
-        this.sysMenuService.save(sysMenu);
+        if (!this.sysMenuService.save(sysMenu)) {
+            throw new ServiceException("菜单新增失败");
+        }
         return R.ok(sysMenu);
     }
 
     @SysLog("删除菜单")
     @DeleteMapping({"/{id}"})
+    @PreAuthorize("@pms.hasPermission('sys_menu_del') && @adminRoleGuard.isAdministrator()")
     @Operation(summary = "删除菜单", description = "删除菜单 (sys_menu_del)")
-    @PreAuthorize("@pms.hasPermission('sys_menu_del')")
     public R removeById(@PathVariable Long id) {
         return this.sysMenuService.removeMenuById(id);
     }
 
     @SysLog("更新菜单")
     @PutMapping
+    @PreAuthorize("@pms.hasPermission('sys_menu_edit') && @adminRoleGuard.isAdministrator()")
     @Operation(summary = "更新菜单", description = "更新菜单 (sys_menu_edit)")
-    @PreAuthorize("@pms.hasPermission('sys_menu_edit')")
     public R update(@RequestBody @Valid SysMenu sysMenu) {
         return R.ok(this.sysMenuService.updateMenuById(sysMenu));
     }

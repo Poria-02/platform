@@ -2,8 +2,6 @@ package cn.poria.auth.service;
 
 import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.constant.CacheConstants;
-import cn.poria.common.core.constant.enums.LoginTypeEnum;
-import com.baomidou.mybatisplus.core.toolkit.StringPool;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.StringRedisTemplate;
@@ -51,8 +49,7 @@ public class VerifyCodeService {
     }
 
     public void checkAdminSmsVerifyCode(String mobile, String type, String code) {
-        String redisKey = CacheConstants.DEFAULT_CODE_KEY + LoginTypeEnum.SMS.getType() + StringPool.AT + type + StringPool.PIPE + mobile;
-        //DEFAULT_CODE_KEY:SMS@admin|17710026695
+        String redisKey = CacheConstants.smsCodeKey(type, mobile);
         Object cacheCode = redisTemplate.opsForValue().get(redisKey);
         log.info("登录验证码 key: {}  value:  {}", redisKey, null == cacheCode ? null : cacheCode.toString());
         if (cacheCode == null) {

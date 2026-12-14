@@ -107,8 +107,16 @@
 			WHERE u.username = #{username}  and u.del_flag = 0
 	</select>
 
-	<select id="listAdminScopeGrants" resultType="cn.poria.upms.mapper.SysUserMapper$ScopeGrant" useCache="false">
-        SELECT DISTINCT m.permission, r.ds_type, r.ds_scope, u.dept_id AS user_dept_id
+	<select id="listUserScopeRoles" resultType="cn.poria.common.data.datascope.DepartmentScope$Role" useCache="false">
+		SELECT r.role_id, r.ds_type, r.ds_scope, u.dept_id AS user_dept_id
+		FROM sys_user u
+		JOIN sys_user_role ur ON ur.user_id = u.user_id
+		JOIN sys_role r ON r.role_id = ur.role_id AND r.del_flag = '0'
+		WHERE u.user_id = #{userId} AND u.del_flag = '0' AND u.lock_flag = '0'
+	</select>
+
+	<select id="listAdminPermissions" resultType="string" useCache="false">
+        SELECT DISTINCT m.permission
             FROM sys_user u
             JOIN sys_user_role ur ON ur.user_id = u.user_id
             JOIN sys_role r ON r.role_id = ur.role_id AND r.del_flag = '0'
@@ -122,19 +130,6 @@
               <foreach collection="permissions" item="permission" open="(" separator="," close=")">HEX(#{permission})</foreach>
 	</select>
 
-	<!-- departmentColumn 由下方各语句固定指定。空授权范围返回零行。 -->
-	<sql id="departmentScope">
-		<if test="!scope.allDepartments">
-			<choose>
-				<when test="!scope.departmentIds.isEmpty()">
-					AND ${departmentColumn} IN
-					<foreach collection="scope.departmentIds" item="dept" open="(" separator="," close=")">#{dept}</foreach>
-				</when>
-				<otherwise>AND 1 = 0</otherwise>
-			</choose>
-		</if>
-	</sql>
-
 	<select id="getUserVoById" resultMap="userVoResultMap">
         SELECT
 	   		<include refid="userRoleDeptSql"/>
@@ -145,39 +140,32 @@
             LEFT JOIN sys_dept  d ON d.dept_id = u.dept_id
         WHERE
            u.user_id = #{id} AND u.del_flag = '0'
-           <include refid="departmentScope"><property name="departmentColumn" value="u.dept_id"/></include>
     </select>
 
 	<select id="getAdminUserByUsername" resultType="cn.poria.upms.api.entity.SysUser">
 		SELECT u.user_id, u.username, u.phone, u.avatar, u.dept_id, u.tenant_id, u.lock_flag, u.del_flag,
 		       u.create_time, u.update_time, u.last_pwd_update_time
 		FROM sys_user u WHERE u.username = #{username} AND u.del_flag = '0'
-		<include refid="departmentScope"><property name="departmentColumn" value="u.dept_id"/></include>
 	</select>
 
 	<select id="lockUserForEdit" resultType="cn.poria.upms.api.entity.SysUser" useCache="false" flushCache="true">
 		SELECT u.user_id, u.dept_id, u.phone, u.lock_flag FROM sys_user u
 		WHERE u.user_id = #{id} AND u.del_flag = '0'
-		<include refid="departmentScope"><property name="departmentColumn" value="u.dept_id"/></include>
 		FOR UPDATE
 	</select>
 
-	<select id="listEditableDepartments" resultType="cn.poria.upms.api.dto.DeptTree">
-		SELECT d.dept_id AS id, d.parent_id AS parentId, d.name FROM sys_dept d
-		WHERE d.del_flag = '0'
-		<include refid="departmentScope"><property name="departmentColumn" value="d.dept_id"/></include>
-		ORDER BY d.sort, d.dept_id
+	<select id="listUsersByDept" resultType="cn.poria.upms.api.entity.SysUser">
+		SELECT u.user_id, u.username, u.dept_id FROM sys_user u
+		JOIN sys_dept d ON d.dept_id = u.dept_id AND d.del_flag = '0'
+		WHERE u.dept_id = #{deptId} AND u.del_flag = '0'
 	</select>
 
 	<select id="lockDepartmentForCreate" resultType="long" useCache="false" flushCache="true">
 		SELECT dept_id FROM sys_dept WHERE dept_id = #{deptId} AND del_flag = '0' FOR UPDATE
 	</select>
 
-	<select id="listUsersForDelete" resultType="cn.poria.upms.api.entity.SysUser" useCache="false">
-		SELECT user_id, username, dept_id FROM sys_user WHERE del_flag = '0'
-		AND user_id IN
-		<foreach collection="ids" item="id" open="(" separator="," close=")">#{id}</foreach>
-		<if test="lockRows">FOR UPDATE</if>
+	<select id="lockUserForDelete" resultType="cn.poria.upms.api.entity.SysUser" useCache="false" flushCache="true">
+		SELECT user_id, username, dept_id FROM sys_user WHERE user_id = #{id} AND del_flag = '0' FOR UPDATE
 	</select>
 
 	<select id="getUserVosPage" resultMap="baseResultMap">
@@ -202,7 +190,6 @@
 		LEFT JOIN sys_dept  d ON d.dept_id = u.dept_id
 		<where>
 			u.del_flag = '0'
-			<include refid="departmentScope"><property name="departmentColumn" value="u.dept_id"/></include>
 			<if test="query.username != null and query.username != ''">
 				AND u.username LIKE CONCAT('%',#{query.username},'%')
 			</if>

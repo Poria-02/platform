@@ -1,5 +1,6 @@
 package cn.poria.upms.controller.api;
 
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
 import cn.poria.common.security.util.SecurityUtils;
@@ -58,7 +59,7 @@ public class SysTagController {
     @PutMapping
     @SysLog("修改标签分类")
     @Operation(summary = "修改标签分类", description = "修改标签分类，权限标识 admin_tag_edit")
-    @CacheEvict(value = {"tag_items"}, allEntries = true)
+    @CacheEvict(value = CacheConstants.TAG_ITEMS, allEntries = true)
     @PreAuthorize("@pms.hasPermission('admin_tag_edit')")
     public R update(@RequestBody @Validated SysTag sysTag) {
         this.sysTagService.updateById(sysTag);
@@ -67,7 +68,7 @@ public class SysTagController {
 
     @DeleteMapping({"{id}"})
     @SysLog("通过id删除标签分类")
-    @CacheEvict(value = {"tag_items"}, allEntries = true)
+    @CacheEvict(value = CacheConstants.TAG_ITEMS, allEntries = true)
     @Operation(summary = "通过ID删除标签分类", description = "通过ID删除标签分类,权限标识admin_tag_del ")
     @PreAuthorize("@pms.hasPermission('admin_tag_del')")
     public R delete(@PathVariable String id) {

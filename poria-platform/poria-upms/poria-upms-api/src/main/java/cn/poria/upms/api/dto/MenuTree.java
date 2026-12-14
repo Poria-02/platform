@@ -1,5 +1,6 @@
 package cn.poria.upms.api.dto;
 
+import cn.poria.common.core.constant.enums.MenuTypeEnum;
 import cn.poria.upms.api.vo.response.menu.MenuVO;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
@@ -29,7 +30,7 @@ public class MenuTree extends TreeNode implements Serializable {
     @Schema(description = "权限编码")
     private String permission;
 
-    @Schema(description = "菜单类型,0:菜单 1:按钮")
+    @Schema(description = "菜单类型编码，取自菜单类型选项")
     private String type;
 
     @Schema(description = "菜单标签")
@@ -42,6 +43,11 @@ public class MenuTree extends TreeNode implements Serializable {
 
     @Schema(description = "所属平台")
     private String platform;
+
+    @Schema(description = "是否为按钮")
+    public boolean isButton() {
+        return MenuTypeEnum.BUTTON.getType().equals(type);
+    }
 
     public MenuTree() {
     }

@@ -2,6 +2,7 @@ package cn.poria.upms.controller.inner;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.util.Assert;
 import cn.poria.common.core.util.R;
 import cn.poria.common.security.annotation.Inner;
@@ -48,7 +49,7 @@ public class SysTreeDictItemInnerController {
     @Inner(false)
     @Operation(summary = "查询字典项(返回树)", description = "查询字典项(返回树)")
     @GetMapping({"/detail/{code}"})
-    @Cacheable(value = {"tree_dict_details_tree"}, key = "#code", unless = "#result.data.isEmpty()")
+    @Cacheable(value = CacheConstants.TREE_DICT_DETAILS_TREE, key = "#code", unless = "#result.data.isEmpty()")
     public R<List<TreeDictItemVo>> dictItemTrees(@PathVariable("code") String code) {
         Optional<SysTreeDict> dictOpt = this.treeDictService.findByCode(code);
         Assert.isTrue(dictOpt.isPresent(), "字典项不存在");
@@ -64,7 +65,7 @@ public class SysTreeDictItemInnerController {
     @Inner(false)
     @Operation(summary = "查询字典项(返回列表)", description = "查询字典项(返回列表)")
     @GetMapping({"/list/{code}"})
-    @Cacheable(value = {"tree_dict_details_list"}, key = "#code", unless = "#result.data.isEmpty()")
+    @Cacheable(value = CacheConstants.TREE_DICT_DETAILS_LIST, key = "#code", unless = "#result.data.isEmpty()")
     public R<List<TreeDictItemVo>> dictItems(@PathVariable("code") String code) {
         Optional<SysTreeDict> dictOpt = this.treeDictService.findByCode(code);
         Assert.isTrue(dictOpt.isPresent(), "字典项不存在");

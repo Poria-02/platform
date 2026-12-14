@@ -1,6 +1,7 @@
 package cn.poria.upms.service.impl;
 
 import cn.hutool.core.util.StrUtil;
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.constant.enums.MenuTypeEnum;
 import cn.poria.upms.api.entity.SysRoleMenu;
 import cn.poria.upms.api.entity.SysMenu;
@@ -34,7 +35,7 @@ public class SysRoleMenuServiceImpl extends ServiceImpl<SysRoleMenuMapper, SysRo
     private final SysMenuMapper sysMenuMapper;
 
     @Transactional(rollbackFor = {Exception.class})
-    @CacheEvict(value = {"menu_details"}, allEntries = true)
+    @CacheEvict(value = CacheConstants.MENU_DETAILS, allEntries = true)
     public Boolean saveRoleMenus(String role, Integer roleId, String menuIds) {
         Set<String> profilePermissions = Set.of("sys_user_profile", "sys_user_profile_edit");
         List<SysMenu> personalMenus = this.sysMenuMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
@@ -84,7 +85,7 @@ public class SysRoleMenuServiceImpl extends ServiceImpl<SysRoleMenuMapper, SysRo
         if (!this.saveBatch(roleMenuList)) {
             throw new ServiceException("角色权限保存失败");
         }
-        Objects.requireNonNull(this.cacheManager.getCache("user_details")).clear();
+        Objects.requireNonNull(this.cacheManager.getCache(CacheConstants.USER_DETAILS)).clear();
         return Boolean.TRUE;
     }
 }

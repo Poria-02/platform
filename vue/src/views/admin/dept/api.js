@@ -2,6 +2,7 @@ import { http } from '@/core/http'
 import { fetchDictionary } from '@/core/dictionaries'
 
 export const tree = (config = {}) => http.get('/upms/dept/tree', config)
+export const parentOptions = () => http.get('/upms/dept/parent-options')
 export const detail = id => http.get(`/upms/dept/detail/${id}`)
 export const typeItems = () => fetchDictionary('dept_type')
 
@@ -9,7 +10,7 @@ function payload(data) {
   return {
     ...(data.deptId != null ? { deptId: data.deptId } : {}),
     name: data.name?.trim(),
-    parentId: data.parentId ?? 0,
+    parentId: data.parentId,
     sort: data.sort ?? 0,
     type: data.type === '' || data.type == null ? null : Number(data.type),
     detailId: data.detailId || null

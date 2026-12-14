@@ -1,5 +1,6 @@
 package cn.poria.upms.controller.inner;
 
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.util.R;
 import cn.poria.common.security.annotation.Inner;
 import cn.poria.upms.api.entity.SysTagItem;
@@ -21,7 +22,7 @@ public class SysTagItemInnerController {
 
     @Inner
     @GetMapping({"/items/{tagKey}"})
-    @Cacheable(value = {"tag_items"}, key = "#tagKey", unless = "#result.data.isEmpty()")
+    @Cacheable(value = CacheConstants.TAG_ITEMS, key = "#tagKey", unless = "#result.data.isEmpty()")
     public R<List<SysTagItem>> selectItemsByKeys(@PathVariable("tagKey") String tagKey) {
         return R.ok(this.sysTagItemService.selectByKeys(tagKey));
     }

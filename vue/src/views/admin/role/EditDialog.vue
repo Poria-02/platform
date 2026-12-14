@@ -5,7 +5,7 @@
         <el-input v-model="editor.form.roleName" placeholder="请输入角色名称" @update:model-value="clearFieldError('roleName')" />
       </el-form-item>
       <el-form-item label="角色编码" prop="roleCode">
-        <el-input v-model="editor.form.roleCode" placeholder="请输入角色编码" @update:model-value="clearFieldError('roleCode')" />
+        <el-input v-model="editor.form.roleCode" :disabled="administratorRole" placeholder="请输入角色编码" @update:model-value="clearFieldError('roleCode')" />
       </el-form-item>
       <el-form-item label="描述" prop="roleDesc">
         <el-input v-model="editor.form.roleDesc" type="textarea" :rows="3" placeholder="请输入描述" @update:model-value="clearFieldError('roleDesc')" />
@@ -44,16 +44,29 @@ const props = defineProps({
 })
 const emit = defineEmits(["saved"])
 
-const editor = reactive({ open: false, editing: false, saving: false, form: {} })
+const editor = reactive({ open: false, editing: false, saving: false, originalRoleCode: '', form: {} })
 
+const administratorRole = computed(() => api.isAdminRoleCode(editor.originalRoleCode))
 const selectedScope = computed(() => props.scopeOption(editor.form.dsType))
 const formRef = ref()
 
-const formRules = computed(() => ({ roleName: [{ required: true, message: "请填写角色名称", trigger: 'submit' }], roleCode: [{ required: true, message: "请填写角色编码", trigger: 'submit' }], dsType: [{ required: true, message: "请填写数据权限", trigger: 'submit' }] }))
+const formRules = computed(() => ({
+  roleName: [{ required: true, message: "请填写角色名称", trigger: 'submit' }],
+  roleCode: [{ required: true, message: "请填写角色编码", trigger: 'submit' }, {
+    trigger: 'submit',
+    validator: (_rule, value, callback) => {
+      if (administratorRole.value && value !== editor.originalRoleCode) return callback(new Error('系统管理员角色编码不能修改'))
+      if (!administratorRole.value && api.isAdminRoleCode(value)) return callback(new Error('该编码为系统管理员角色保留'))
+      callback()
+    }
+  }],
+  dsType: [{ required: true, message: "请填写数据权限", trigger: 'submit' }]
+}))
 
 function showEditor(form, editing) {
   form.dsType = normalizeSelectValue(form.dsType, {  }, props.dataScopeOptions)
   editor.editing = editing
+  editor.originalRoleCode = editing ? form.roleCode : ''
   editor.form = form
   editor.open = true
   nextTick(() => formRef.value?.clearValidate())

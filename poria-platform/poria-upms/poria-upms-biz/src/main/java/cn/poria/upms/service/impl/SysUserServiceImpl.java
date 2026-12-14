@@ -15,16 +15,15 @@ import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.constant.CommonConstants;
-import cn.poria.common.core.constant.enums.LoginTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.IPUtils;
 import cn.poria.common.core.util.R;
 import cn.poria.common.data.datascope.DataScope;
-import cn.poria.common.data.datascope.DepartmentScope;
 import cn.poria.common.security.component.AuthConfigProperties;
 import cn.poria.common.security.component.PermissionService;
 import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
+import cn.poria.common.security.util.AuthConstant;
 import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.AdminSendCodeDTO;
 import cn.poria.upms.api.dto.UserDTO;
@@ -32,13 +31,13 @@ import cn.poria.upms.api.dto.UserInfo;
 import cn.poria.upms.api.dto.UserPwdUpdateDTO;
 import cn.poria.upms.api.entity.*;
 import cn.poria.upms.api.util.ParamResolver;
-import cn.poria.upms.api.util.TreeUtil;
 import cn.poria.upms.api.vo.request.user.UserProfileUpdateModel;
 import cn.poria.upms.api.vo.response.menu.MenuVO;
 import cn.poria.upms.api.vo.response.user.UserProfileVO;
 import cn.poria.upms.api.vo.response.user.UserVO;
 import cn.poria.upms.mapper.SysUserMapper;
 import cn.poria.upms.service.*;
+import cn.poria.upms.support.AdminRoleGuard;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
@@ -53,8 +52,6 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.transaction.TransactionAwareCacheDecorator;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -63,12 +60,10 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.time.LocalDateTime;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.TimeUnit;
@@ -81,12 +76,21 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     private final AuthConfigProperties authConfigProperties;
     private final PermissionService permissionService;
+    private final AdminRoleGuard adminRoleGuard;
 
     private static final PasswordEncoder ENCODER = new BCryptPasswordEncoder();
+    private static final int PASSWORD_MIN_LENGTH = 8;
+    private static final int PASSWORD_MAX_LENGTH = 20;
+    // 与浏览器一致，长度按 UTF-16 计算，空白字符包括 Unicode 分隔符和 BOM。
+    private static final Pattern PASSWORD_PATTERN = Pattern.compile(
+            "(?=.*[a-z])(?=.*[A-Z])(?=.*[0-9])(?=.*[^A-Za-z0-9])[^\\s\\p{Z}\\uFEFF]+", Pattern.DOTALL);
     private static final String USER_PAGE = "sys_user_page";
     private static final String USER_GET = "sys_user_get";
+    private static final String USER_ADD = "sys_user_add";
     private static final String USER_EDIT = "sys_user_edit";
+    private static final String USER_DELETE = "sys_user_del";
     private static final String USER_QUERY = "sys_user_query";
+    private static final String USER_PARENT = "sys_user_parent";
 
     private final SysMenuService sysMenuService;
 
@@ -109,28 +113,35 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     @Transactional(rollbackFor = {Exception.class})
     public Boolean saveUser(UserDTO userDto) {
+        checkUserPermission(USER_ADD);
+        if (CollectionUtil.isEmpty(userDto.getRole())) {
+            throw new ServiceException("请选择角色");
+        }
+        this.adminRoleGuard.load(true).checkAssignment(userDto.getRole());
         Long deptId = userDto.getDeptId();
         DataScope scope = new DataScope();
         if (deptId == null || this.baseMapper.lockDepartmentForCreate(deptId, scope) == null
-                || (!scope.isAllDepartments() && !scope.getResolvedDeptList().contains(deptId))) {
+                || !scope.allows(deptId)) {
             throw new AccessDeniedException("目标部门不存在或不在可新增范围内");
         }
-        if (StrUtil.isNotBlank(userDto.getPassword())) {
-            AES aes = new AES(
-                    Mode.CFB, Padding.NoPadding,
-                    new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"),
-                    new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
-            userDto.setPassword(aes.decryptStr(userDto.getPassword()));
+        if (StrUtil.isBlank(userDto.getPassword())) {
+            throw new ServiceException("请填写密码");
         }
+        AES aes = new AES(
+                Mode.CFB, Padding.NoPadding,
+                new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"),
+                new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
+        String password = aes.decryptStr(userDto.getPassword());
+        this.checkNewPassword(password);
 
         SysUser one = this.getOne(Wrappers.<SysUser>lambdaQuery().eq(SysUser::getPhone, userDto.getPhone()));
         if (null != one) {
             throw new ServiceException("手机号已注册");
         } else {
             SysUser sysUser = new SysUser();
-            BeanUtils.copyProperties(userDto, sysUser);
-            sysUser.setDelFlag("0");
-            sysUser.setPassword(ENCODER.encode(userDto.getPassword()));
+            BeanUtils.copyProperties(userDto, sysUser, "userId", "password");
+            sysUser.setDelFlag(CommonConstants.STATUS_NORMAL);
+            sysUser.setPassword(ENCODER.encode(password));
             sysUser.setLastPwdUpdateTime(new Date());
             this.baseMapper.insert(sysUser);
             List<SysUserRole> userRoleList = userDto.getRole().stream().map((roleId) -> {
@@ -139,7 +150,10 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 userRole.setRoleId(roleId);
                 return userRole;
             }).collect(Collectors.toList());
-            return this.sysUserRoleService.saveBatch(userRoleList);
+            if (!this.sysUserRoleService.saveBatch(userRoleList)) {
+                throw new ServiceException("用户角色保存失败");
+            }
+            return Boolean.TRUE;
         }
     }
 
@@ -172,65 +186,62 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         return userInfo;
     }
 
-    private Map<String, DepartmentScope> scopesFor(String... actions) {
-        Authentication authentication = SecurityUtils.getAuthentication();
-        PlatUser user = authentication == null ? null : SecurityUtils.getUser(authentication);
-        if (user == null) {
-            throw new AccessDeniedException("请先使用平台账号登录");
+    /** 复核登录后是否已撤权。接口和按钮权限不参与部门范围计算。 */
+    private Set<String> checkUserPermission(String required, String... buttons) {
+        PlatUser user = SecurityUtils.getUser();
+        if (user == null || CollectionUtil.isEmpty(user.getRoles()) || !this.permissionService.hasPermission(required)) {
+            throw new AccessDeniedException("无权执行该操作");
         }
-        Map<String, DepartmentScope> scopes = new HashMap<>();
-        for (String action : actions) {
-            scopes.put(action, new DepartmentScope());
+        List<String> permissions = new ArrayList<>();
+        permissions.add(required);
+        for (String button : buttons) {
+            if (this.permissionService.hasPermission(button)) {
+                permissions.add(button);
+            }
         }
-        Set<String> sessionPermissions = authentication.getAuthorities().stream()
-                .map(GrantedAuthority::getAuthority).collect(Collectors.toSet());
-        List<String> permissions = Arrays.stream(actions).filter(sessionPermissions::contains).toList();
-        if (permissions.isEmpty() || CollectionUtil.isEmpty(user.getRoles())) {
-            return scopes;
+        Set<String> granted = this.baseMapper.listAdminPermissions(user.getId(), user.getRoles(), permissions);
+        if (!granted.contains(required)) {
+            throw new AccessDeniedException("操作权限已变更，请重新登录");
         }
-        List<SysUserMapper.ScopeGrant> grants = this.baseMapper.listAdminScopeGrants(user.getId(), user.getRoles(), permissions);
-        Map<Long, List<Long>> children = new HashMap<>();
-        for (SysUserMapper.ScopeGrant grant : grants) {
-            scopes.get(grant.permission()).addRole(grant.dsType(), grant.dsScope(), grant.userDeptId(),
-                    deptId -> children.computeIfAbsent(deptId, this.sysDeptService::getDeptIdsWithChildren));
-        }
-        return scopes;
+        return granted;
     }
 
     @Transactional(readOnly = true)
     public IPage<UserVO> getUsersWithRolePage(Page page, UserDTO userDTO) {
-        Map<String, DepartmentScope> scopes = scopesFor(USER_PAGE, USER_GET, USER_EDIT);
-        IPage<UserVO> users = this.baseMapper.getUserVosPage(page, userDTO, scopes.get(USER_PAGE));
-        Set<Long> deletable = Set.of();
-        if (!users.getRecords().isEmpty() && this.permissionService.hasPermission("sys_user_del")) {
-            List<Long> ids = users.getRecords().stream().map(UserVO::getUserId).toList();
-            deletable = usersForDelete(ids, false).stream().map(SysUser::getUserId).collect(Collectors.toSet());
-        }
+        Set<String> permissions = checkUserPermission(USER_PAGE, USER_GET, USER_EDIT, USER_DELETE);
+        IPage<UserVO> users = this.baseMapper.getUserVosPage(page, userDTO, new DataScope());
+        boolean canEdit = permissions.contains(USER_GET) && permissions.contains(USER_EDIT);
+        boolean canDelete = permissions.contains(USER_DELETE);
+        AdminRoleGuard.Access access = this.adminRoleGuard.load(false);
         for (UserVO user : users.getRecords()) {
-            user.setCanEdit(scopes.get(USER_GET).allows(user.getDeptId()) && scopes.get(USER_EDIT).allows(user.getDeptId()));
-            user.setCanDelete(deletable.contains(user.getUserId()));
+            boolean manageable = access.canEdit(user.getUserId());
+            user.setLastAdministrator(access.isLast(user.getUserId()));
+            user.setCanEdit(canEdit && manageable);
+            user.setCanDelete(canDelete && manageable && !user.isLastAdministrator());
         }
         return users;
     }
 
     @Transactional(readOnly = true)
     public UserVO selectUserVoById(Integer id) {
-        Map<String, DepartmentScope> scopes = scopesFor(USER_GET, USER_EDIT);
-        UserVO user = this.baseMapper.getUserVoById(id, scopes.get(USER_GET));
+        Set<String> permissions = checkUserPermission(USER_GET, USER_EDIT);
+        UserVO user = this.baseMapper.getUserVoById(id, new DataScope());
         if (user == null) {
             throw new AccessDeniedException("用户不存在或不在可查看范围内");
         }
-        DepartmentScope editScope = scopes.get(USER_EDIT);
-        user.setCanEdit(editScope.allows(user.getDeptId()));
+        AdminRoleGuard.Access access = this.adminRoleGuard.load(false);
+        user.setLastAdministrator(access.isLast(user.getUserId()));
+        user.setCanEdit(permissions.contains(USER_EDIT) && access.canEdit(user.getUserId()));
         if (user.isCanEdit()) {
-            user.setEditableDepartments(TreeUtil.build(this.baseMapper.listEditableDepartments(editScope)));
+            user.setEditableDepartments(this.sysDeptService.selectTree());
         }
         return user;
     }
 
     @Override
     public SysUser getAdminUserByUsername(String username) {
-        SysUser user = this.baseMapper.getAdminUserByUsername(username, scopesFor(USER_QUERY).get(USER_QUERY));
+        checkUserPermission(USER_QUERY);
+        SysUser user = this.baseMapper.getAdminUserByUsername(username, new DataScope());
         if (user == null) {
             throw new AccessDeniedException("用户不存在或不在可查看范围内");
         }
@@ -262,20 +273,16 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         return profile;
     }
 
-    private List<SysUser> usersForDelete(List<Long> ids, boolean lockRows) {
-        DataScope scope = new DataScope();
-        List<SysUser> users = this.baseMapper.listUsersForDelete(ids, scope, lockRows);
-        if (scope.isAllDepartments()) {
-            return users;
-        }
-        Set<Long> departments = new HashSet<>(scope.getResolvedDeptList());
-        return users.stream().filter(user -> departments.contains(user.getDeptId())).toList();
-    }
-
     @Transactional(rollbackFor = {Exception.class})
     public Boolean deleteUserById(Long userId) {
-        SysUser sysUser = usersForDelete(List.of(userId), true).stream().findFirst()
-                .orElseThrow(() -> new AccessDeniedException("用户不存在或不在可删除范围内"));
+        checkUserPermission(USER_DELETE);
+        AdminRoleGuard.Access access = this.adminRoleGuard.load(true);
+        DataScope scope = new DataScope();
+        SysUser sysUser = this.baseMapper.lockUserForDelete(userId, scope);
+        if (sysUser == null || !scope.allows(sysUser.getDeptId())) {
+            throw new AccessDeniedException("用户不存在或不在可删除范围内");
+        }
+        access.checkDelete(sysUser.getUserId());
         this.sysUserRoleService.deleteByUserId(sysUser.getUserId());
         if (!this.removeById(sysUser.getUserId())) {
             throw new ServiceException("用户删除失败");
@@ -326,12 +333,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             if (StrUtil.equals(oldPassword, newPassword)) {
                 return R.failed("新密码与原密码相同，修改失败");
             }
-            if (!Pattern.matches(
-                    "^(?![A-Za-z0-9]+$)(?![a-z0-9\\W]+$)(?![A-Za-z\\W]+$)(?![A-Z0-9\\W]+$)[a-zA-Z0-9\\W]{8,20}$",
-                    newPassword)) {
-                throw new ServiceException("密码必须包含大小写字母、数字、特殊符号，且至少8位");
-            }
-            this.weakPwdCheck(newPassword);
+            this.checkNewPassword(newPassword);
             encodedPassword = ENCODER.encode(newPassword);
             update.eq(SysUser::getPassword, current.getPassword())
                     .set(SysUser::getPassword, encodedPassword)
@@ -360,7 +362,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     }
 
     @Transactional(rollbackFor = {Exception.class})
-    @CacheEvict(value = {"user_details"}, key = "#userDto.username")
+    @CacheEvict(value = CacheConstants.USER_DETAILS, key = "#userDto.username")
     public R<Boolean> updateUserPwd(UserPwdUpdateDTO userDto) {
         AES aes = new AES(
                 Mode.CFB, Padding.NoPadding,
@@ -377,12 +379,11 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 return R.failed("原密码错误，修改失败");
             } else if (ENCODER.matches(userDto.getNewpassword1(), existUser.getPassword())) {
                 return R.failed("新密码不能与原密码相同");
-            } else if (!Pattern.matches(
-                    "^(?=.*[a-z])(?=.*[A-Z])(?=.*\\d)(?=.*[^A-Za-z0-9\\s])\\S{8,20}$",
-                    userDto.getNewpassword1())) {
-                return R.failed("密码必须包含大小写字母、数字和特殊符号，长度为8–20位");
             } else {
-                this.weakPwdCheck(userDto.getNewpassword1());
+                String error = this.newPasswordError(userDto.getNewpassword1());
+                if (error != null) {
+                    return R.failed(error);
+                }
                 String encodedPassword = ENCODER.encode(userDto.getNewpassword1());
                 boolean updated = this.update(new LambdaUpdateWrapper<SysUser>()
                         .set(SysUser::getPassword, encodedPassword)
@@ -401,16 +402,19 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     }
 
     @Transactional(rollbackFor = {Exception.class})
-    @CacheEvict(value = {"user_details"}, key = "#userDto.username")
+    @CacheEvict(value = CacheConstants.USER_DETAILS, key = "#userDto.username")
     public Boolean updateUser(UserDTO userDto) {
-        DepartmentScope scope = scopesFor(USER_EDIT).get(USER_EDIT);
+        checkUserPermission(USER_EDIT);
+        AdminRoleGuard.Access access = this.adminRoleGuard.load(true);
+        DataScope scope = new DataScope();
         SysUser one = this.baseMapper.lockUserForEdit(userDto.getUserId(), scope);
-        if (one == null) {
+        if (one == null || !scope.allows(one.getDeptId())) {
             throw new AccessDeniedException("用户不存在或不在可编辑范围内");
         }
+        access.checkEdit(one.getUserId(), userDto.getRole(), userDto.getLockFlag());
         Long targetDept = userDto.getDeptId();
         if (targetDept != null && !targetDept.equals(one.getDeptId())
-                && (!scope.allows(targetDept) || this.sysDeptService.getById(targetDept) == null)) {
+                && (!scope.allows(targetDept) || this.baseMapper.lockDepartmentForCreate(targetDept, scope) == null)) {
             throw new AccessDeniedException("目标部门不在可编辑范围内");
         }
         if (null != userDto.getPhone() && !userDto.getPhone().isEmpty()) {
@@ -418,24 +422,18 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         }
 
         SysUser sysUser = new SysUser();
-        BeanUtils.copyProperties(userDto, sysUser, "password", "lastPwdUpdateTime");
+        BeanUtils.copyProperties(userDto, sysUser, "password", "lastPwdUpdateTime", "delFlag");
         sysUser.setUpdateTime(LocalDateTime.now());
         if (StrUtil.isNotBlank(userDto.getPassword())) {
             AES aes = new AES(
                     Mode.CFB, Padding.NoPadding,
                     new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"),
                     new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
-            userDto.setPassword(aes.decryptStr(userDto.getPassword()));
-            if (!Pattern.matches(
-                    "^(?![A-Za-z0-9]+$)(?![a-z0-9\\W]+$)(?![A-Za-z\\W]+$)(?![A-Z0-9\\W]+$)[a-zA-Z0-9\\W]{8,20}$",
-                    userDto.getPassword())) {
-                throw new ServiceException("密码必须包含大小写字母、数字、特殊符号，且至少8位");
-            }
-
-            this.weakPwdCheck(userDto.getPassword());
-            sysUser.setPassword(ENCODER.encode(userDto.getPassword()));
+            String password = aes.decryptStr(userDto.getPassword());
+            this.checkNewPassword(password);
+            sysUser.setPassword(ENCODER.encode(password));
             sysUser.setLastPwdUpdateTime(new Date());
-            this.redisTemplate.delete("ADMIN_PWD_LIMIT_KEY:" + sysUser.getUserId());
+            this.redisTemplate.delete(AuthConstant.ADMIN_PWD_LIMIT_KEY + sysUser.getUserId());
         }
 
         if (!this.updateById(sysUser)) {
@@ -448,7 +446,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 SysUserRole userRole = new SysUserRole();
                 userRole.setUserId(sysUser.getUserId());
                 userRole.setRoleId(roleId);
-                userRole.insert();
+                if (!userRole.insert()) {
+                    throw new ServiceException("用户角色保存失败");
+                }
             });
         }
         if (sysUser.getPassword() != null) {
@@ -463,15 +463,18 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         return Boolean.TRUE;
     }
 
+    @Transactional(readOnly = true)
     public List<SysUser> listAncestorUsers(String username) {
-        SysUser sysUser = this.getOne(Wrappers.<SysUser>lambdaQuery().eq(SysUser::getUsername, username));
-        SysDept sysDept = this.sysDeptService.getById(sysUser.getDeptId());
-        if (sysDept == null) {
-            return null;
-        } else {
-            Long parentId = sysDept.getParentId();
-            return this.list(Wrappers.<SysUser>lambdaQuery().eq(SysUser::getDeptId, parentId));
+        checkUserPermission(USER_PARENT);
+        SysUser sysUser = this.baseMapper.getAdminUserByUsername(username, new DataScope());
+        if (sysUser == null || sysUser.getDeptId() == null) {
+            return List.of();
         }
+        SysDept sysDept = this.sysDeptService.getById(sysUser.getDeptId());
+        if (sysDept == null || sysDept.getParentId() == null || sysDept.getParentId() <= 0) {
+            return List.of();
+        }
+        return this.baseMapper.listUsersByDept(sysDept.getParentId(), new DataScope());
     }
 
     private List<Long> getChildDepts() {
@@ -482,15 +485,23 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 .collect(Collectors.toList());
     }
 
-    private void weakPwdCheck(String pwd) {
-        String weakCipher = ParamResolver.getStr("WEAK_CIPHER");
-        if (StrUtil.isNotBlank(weakCipher)) {
-            List weakCiphers = CollectionUtil.toList(weakCipher.split(","));
-            if (weakCiphers.contains(pwd)) {
-                throw new ServiceException("系统验证为弱密码,请重新修改");
-            }
+    private void checkNewPassword(String password) {
+        String error = this.newPasswordError(password);
+        if (error != null) {
+            throw new ServiceException(error);
         }
+    }
 
+    private String newPasswordError(String password) {
+        if (password == null || password.length() < PASSWORD_MIN_LENGTH || password.length() > PASSWORD_MAX_LENGTH
+                || !PASSWORD_PATTERN.matcher(password).matches()) {
+            return "密码需包含大小写字母、数字和特殊符号，长度为 " + PASSWORD_MIN_LENGTH + "–" + PASSWORD_MAX_LENGTH + " 位";
+        }
+        String weakCipher = ParamResolver.getStr("WEAK_CIPHER");
+        if (StrUtil.isNotBlank(weakCipher) && ArrayUtil.contains(weakCipher.split(","), password)) {
+            return "系统验证为弱密码,请重新修改";
+        }
+        return null;
     }
 
     public R sendSmsCode(AdminSendCodeDTO model, HttpServletRequest request) {
@@ -498,9 +509,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             String ip = IPUtils.getIpAddr(request);
             String userAgent = request.getHeader("user-agent");
             log.info("ip:{},agent:{}", ip, userAgent);
-            String key = MD5.create().digestHex16(ip + userAgent);
+            String limitKey = CacheConstants.SMS_LIMIT_KEY + MD5.create().digestHex16(ip + userAgent);
             if (!this.writeMobiles.contains(model.getMobile())) {
-                Object blackLimit = this.redisTemplate.opsForValue().get("black_limit:" + key);
+                Object blackLimit = this.redisTemplate.opsForValue().get(limitKey);
                 if (blackLimit != null) {
                     log.info("同ip发送短信访问限制");
                     return R.ok(Boolean.TRUE);
@@ -512,8 +523,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 log.info("手机号未注册:{}", model.getMobile());
                 return R.failed(Boolean.FALSE, "请联系管理员");
             } else {
-                String exception = LoginTypeEnum.SMS.getType();
-                String redisKey = "DEFAULT_CODE_KEY:" + exception + "@" + model.getType() + "|" + model.getMobile();
+                String redisKey = CacheConstants.smsCodeKey(model.getType(), model.getMobile());
                 Object codeObj = this.redisTemplate.opsForValue().get(redisKey);
                 if (codeObj != null) {
                     log.info("手机号验证码未过期:{}，{}", model.getMobile(), codeObj);
@@ -536,7 +546,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                         return R.failed("验证码发送失败！");
                     } else {
                         this.redisTemplate.opsForValue().set(redisKey, code, 300L, TimeUnit.SECONDS);
-                        this.redisTemplate.opsForValue().set("black_limit:" + key, code, 300L, TimeUnit.SECONDS);
+                        this.redisTemplate.opsForValue().set(limitKey, code, 300L, TimeUnit.SECONDS);
                         return R.ok(Boolean.TRUE);
                     }
                 }
@@ -547,7 +557,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     }
 
     private Boolean checkCode(AdminSendCodeDTO model) {
-        String key = "DEFAULT_CODE_KEY:" + model.getRandomStr();
+        String key = CacheConstants.DEFAULT_CODE_KEY + model.getRandomStr();
         log.info("验证码key:{}", key);
         Object codeObj = this.redisTemplate.opsForValue().get(key);
         if (ObjectUtil.isEmpty(codeObj)) {
@@ -563,6 +573,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     public SysUserServiceImpl(
             final AuthConfigProperties authConfigProperties,
             final PermissionService permissionService,
+            final AdminRoleGuard adminRoleGuard,
             final SysMenuService sysMenuService,
             final SysRoleService sysRoleService,
             final SysDeptService sysDeptService,
@@ -574,6 +585,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             final List<String> writeMobiles) {
         this.authConfigProperties = authConfigProperties;
         this.permissionService = permissionService;
+        this.adminRoleGuard = adminRoleGuard;
         this.sysMenuService = sysMenuService;
         this.sysRoleService = sysRoleService;
         this.sysDeptService = sysDeptService;

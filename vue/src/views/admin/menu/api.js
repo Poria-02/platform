@@ -1,7 +1,11 @@
 import { http } from '@/core/http'
 export const typeOptions = config => http.get('/upms/menu/type-options', { ...config, silent: true })
+export const administrator = config => http.get('/upms/menu/administrator', { ...config, silent: true })
 export async function list({ name = '', platform = '', ...params } = {}, config = {}) {
   const tree = await http.get('/upms/menu/tree', { ...config, params }) || []
+  return filterMenus(tree, { name, platform })
+}
+export function filterMenus(tree, { name = '', platform = '' } = {}) {
   if (!name && !platform) return tree
   function filter(nodes) {
     return nodes.flatMap(node => {

@@ -29,13 +29,13 @@
           <template #default="scope">
             <el-button :disabled="!canCreate" link type="primary" @click="openCreate({ parentId: scope.row.id })">新增下级</el-button>
             <el-button :disabled="!canEdit" link type="primary" @click="openEdit(scope.row)">编辑</el-button>
-            <el-button :disabled="!canRemove" link type="danger" @click="remove(scope.row)">删除</el-button>
+            <el-button :disabled="!canRemove || scope.row.__hasChildren" :title="scope.row.__hasChildren ? '请先处理下级部门' : ''" link type="danger" @click="remove(scope.row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
 
     </section>
-    <EditDialog ref="editorRef" :parent-options="parentOptions" :can-create="canCreate" :can-edit="canEdit" :type-choices="typeChoices" @saved="load" />
+    <EditDialog ref="editorRef" :can-create="canCreate" :can-edit="canEdit" :type-choices="typeChoices" @saved="load" />
   </div>
 </template>
 
@@ -53,23 +53,13 @@ const nextListRequest = useRequestController()
 
 const { canRead: canQuery, canCreate, canEdit, canRemove } = useResourcePermissions('dept')
 
-const departments = ref([])
-
-function parentOptions(deptId) {
-  function exclude(nodes) {
-    return nodes.filter(node => String(node.id) !== String(deptId)).map(node => ({ ...node, children: exclude(node.children || []) }))
-  }
-  return [{ id: 0, name: '顶级部门', children: exclude(departments.value) }]
-}
-
 function removeMessage(row) {
-  return `确认删除“${row.name}”及其所有下级部门吗？请先处理关联的用户。`
+  return `确认删除“${row.name}”吗？存在下级部门或关联用户时无法删除。`
 }
 
 async function listDepartments({ name = '' } = {}, request) {
   const tree = await api.tree(request) || []
   if (request.signal.aborted) return []
-  departments.value = tree
   const keyword = name.trim()
   function filter(nodes) {
     return nodes.flatMap(node => {
@@ -77,7 +67,7 @@ async function listDepartments({ name = '' } = {}, request) {
       return node.name?.includes(keyword) ? [node] : children.length ? [{ ...node, children }] : []
     })
   }
-  return keyword ? filter(departments.value) : departments.value
+  return keyword ? filter(tree) : tree
 }
 
 const loading = ref(false)
@@ -148,7 +138,6 @@ async function load() {
   const request = nextListRequest()
   if (!canQuery.value) {
     rows.value = []
-    departments.value = []
     loadError.value = ''
     loading.value = false
     return
@@ -175,7 +164,7 @@ function search() { return load() }
 function resetSearch() { query.name = ''; return search() }
 
 async function remove(row) {
-  if (!canRemove.value) return
+  if (!canRemove.value || row.__hasChildren) return
   try { await ElMessageBox.confirm(removeMessage(row), '确认删除', { type: 'warning' }) } catch { return }
   try {
     const result = await api.remove(row.id)
@@ -193,7 +182,7 @@ const editorRef = ref()
 async function openCreate(defaults = {}) {
   if (!canCreate.value) return
   if (!(await loadTypeDictionary())) { ElMessage.error(dictionaryError.value); return }
-  editorRef.value?.openCreate(defaults)
+  return editorRef.value?.openCreate(defaults)
 }
 async function openEdit(row) {
   if (!canEdit.value) return

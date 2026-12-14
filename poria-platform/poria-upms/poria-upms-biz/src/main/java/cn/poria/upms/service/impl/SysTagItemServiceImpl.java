@@ -1,6 +1,7 @@
 package cn.poria.upms.service.impl;
 
 import cn.hutool.core.util.StrUtil;
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.util.Assert;
 import cn.poria.upms.api.entity.SysTag;
 import cn.poria.upms.api.entity.SysTagItem;
@@ -27,14 +28,14 @@ public class SysTagItemServiceImpl extends ServiceImpl<SysTagItemMapper, SysTagI
         return this.list(new LambdaQueryWrapper<SysTagItem>().eq(SysTagItem::getTagId, tag.getId()));
     }
 
-    @CacheEvict(value = {"tag_items"}, allEntries = true)
+    @CacheEvict(value = CacheConstants.TAG_ITEMS, allEntries = true)
     public SysTagItem saveTagItem(SysTagItem sysTagItem) {
         Assert.isNull(this.selectByTagIdAndValue(sysTagItem.getTagId(), sysTagItem.getValue()), "标签值:{}已存在", sysTagItem.getValue());
         this.save(sysTagItem);
         return sysTagItem;
     }
 
-    @CacheEvict(value = {"tag_items"}, allEntries = true)
+    @CacheEvict(value = CacheConstants.TAG_ITEMS, allEntries = true)
     public void updateTagItem(SysTagItem sysTagItem) {
         SysTagItem local = this.getById(sysTagItem.getId());
         Assert.notNull(local, "标签不存在");

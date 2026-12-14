@@ -31,24 +31,8 @@
 			AND b.ancestor = #{descendant};
 	</update>
 
-	<!--删除部门-->
+	<!-- 删除叶子部门时只清理该部门的关系。 -->
 	<delete id="deleteDeptRelationsById">
-        DELETE
-        FROM
-            sys_dept_relation
-        WHERE
-            descendant IN (
-                SELECT
-                    temp.descendant
-                FROM
-                    (
-                        SELECT
-                            descendant
-                        FROM
-                            sys_dept_relation
-                        WHERE
-                            ancestor = #{id}
-                    ) temp
-            )
+        DELETE FROM sys_dept_relation WHERE descendant = #{id} OR ancestor = #{id}
     </delete>
 </mapper>

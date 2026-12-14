@@ -40,7 +40,7 @@
           <template #default="scope">
             <el-button :disabled="!canMenus" link type="primary" @click="openMenus(scope.row)">菜单权限</el-button>
             <el-button :disabled="!canEdit || !dataScopeOptions.length" link type="primary" @click="openEdit(scope.row)">编辑</el-button>
-            <el-button :disabled="!canRemove" link type="danger" @click="remove(scope.row)">删除</el-button>
+            <el-button :disabled="!canRemove || api.isAdminRoleCode(scope.row.roleCode)" link type="danger" @click="remove(scope.row)">删除</el-button>
           </template>
         </el-table-column>
       </el-table>
@@ -51,13 +51,13 @@
     </section>
     <EditDialog ref="editorRef" :data-scope-options="dataScopeOptions" :scope-option="scopeOption" :departments="departments" :department-error="departmentError" :scope-ids="scopeIds" :load-departments="loadDepartments" :can-create="canCreate" :can-edit="canEdit" @saved="load" />
   </div>
-  <MenuPermissionDialog ref="permissionRef" />
+  <MenuPermissionDialog ref="permissionRef" :can-menus="canMenus" />
 </template>
 
 <script setup>
 import MenuPermissionDialog from './MenuPermissionDialog.vue'
 import EditDialog from './EditDialog.vue'
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { displayResourceValue } from '@/core/resourceValues'
 import { useEnumOptions } from '@/core/enumOptions'
@@ -65,10 +65,19 @@ import * as api from './api'
 import { useRequestController } from '@/core/requestController'
 import { useListRouteState } from '@/core/listRouteState'
 import { useResourcePermissions } from '@/core/permissions'
+import { useSession } from '@/core/session'
 
 const nextListRequest = useRequestController()
 
-const { canRead, canCreate, canEdit, canRemove, canMenus } = useResourcePermissions('role')
+const session = useSession()
+const permissions = useResourcePermissions('role')
+const adminRoleIds = ref([])
+const administrator = computed(() => adminRoleIds.value.some(id => session.permissions.includes(`ROLE_${id}`)))
+const canRead = permissions.canRead
+const canCreate = computed(() => administrator.value && permissions.canCreate.value)
+const canEdit = computed(() => administrator.value && permissions.canEdit.value)
+const canRemove = computed(() => administrator.value && permissions.canRemove.value)
+const canMenus = computed(() => administrator.value && permissions.canMenus.value)
 
 const { options: dataScopeOptions, error: scopeError, load: loadScopes } = useEnumOptions(
   api.dataScopeOptions, () => canRead.value || canCreate.value || canEdit.value
@@ -111,19 +120,23 @@ const { syncListRoute, changePage, changePageSize } = useListRouteState({ query,
 async function load() {
   const sequence = ++loadSequence
   const request = nextListRequest()
-  if (!canRead.value) { loading.value = false; loadError.value = ''; return }
+  if (!canRead.value) { adminRoleIds.value = []; loading.value = false; loadError.value = ''; return }
   loading.value = true
   try {
     const params = await syncListRoute()
     if (!params || sequence !== loadSequence) return
     const data = await api.list(params, request)
     if (sequence !== loadSequence) return
+    adminRoleIds.value = data.adminRoleIds || []
     rows.value = Array.isArray(data) ? data : data?.records || data?.rows || data?.list || []
     total.value = Number(Array.isArray(data) ? data.length : data?.total ?? data?.totalCount ?? rows.value.length)
 
     loadError.value = ''
   } catch (error) {
-    if (sequence === loadSequence && error?.code !== 'ERR_CANCELED') loadError.value = (error?.message || '数据加载失败')
+    if (sequence === loadSequence && error?.code !== 'ERR_CANCELED') {
+      adminRoleIds.value = []
+      loadError.value = (error?.message || '数据加载失败')
+    }
   } finally {
     if (sequence === loadSequence) loading.value = false
   }
@@ -133,7 +146,7 @@ function search() { page.current = 1; return load() }
 function resetSearch() { query.roleName = ''; query.roleCode = ''; return search() }
 
 async function remove(row) {
-  if (!canRemove.value) return
+  if (!canRemove.value || api.isAdminRoleCode(row.roleCode)) return
   try { await ElMessageBox.confirm("确认删除这条角色吗？", '确认删除', { type: 'warning' }) } catch { return }
   try {
     const result = await api.remove(row.roleId)

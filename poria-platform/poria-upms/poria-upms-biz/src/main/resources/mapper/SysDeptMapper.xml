@@ -6,6 +6,19 @@
 		SELECT * FROM sys_dept WHERE del_flag = '0'
 	</select>
 
+	<select id="lockDeptForWrite" resultType="cn.poria.upms.api.entity.SysDept" useCache="false" flushCache="true">
+		SELECT dept_id, parent_id FROM sys_dept WHERE dept_id = #{deptId} AND del_flag = '0' FOR UPDATE
+	</select>
+
+	<!-- 删除前检查实际关联，不能被操作者的可见范围过滤。 -->
+	<select id="lockChildDept" resultType="long" useCache="false" flushCache="true">
+		SELECT dept_id FROM sys_dept WHERE parent_id = #{deptId} AND del_flag = '0' LIMIT 1 FOR UPDATE
+	</select>
+
+	<select id="lockDeptUser" resultType="long" useCache="false" flushCache="true">
+		SELECT user_id FROM sys_user WHERE dept_id = #{deptId} AND del_flag = '0' LIMIT 1 FOR UPDATE
+	</select>
+
 	<select id="getOrgByDeptId" resultType="cn.poria.upms.api.entity.SysDept">
 		WITH RECURSIVE cte AS (
 			SELECT *

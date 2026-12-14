@@ -65,7 +65,7 @@ public class SysRoleController {
 
     @SysLog("添加角色")
     @PostMapping
-    @PreAuthorize("@pms.hasPermission('sys_role_add')")
+    @PreAuthorize("@pms.hasPermission('sys_role_add') && @adminRoleGuard.isAdministrator()")
     @Operation(summary = "添加角色", description = "添加角色 (sys_role_add)")
     public R save(@RequestBody @Valid SysRole sysRole) {
         if (this.sysRoleService.existSysRole(sysRole)) {
@@ -77,7 +77,7 @@ public class SysRoleController {
 
     @SysLog("修改角色")
     @PutMapping
-    @PreAuthorize("@pms.hasPermission('sys_role_edit')")
+    @PreAuthorize("@pms.hasPermission('sys_role_edit') && @adminRoleGuard.isAdministrator()")
     @Operation(summary = "修改角色", description = "修改角色 (sys_role_edit)")
     public R update(@RequestBody @Valid SysRole sysRole) {
         if (this.sysRoleService.existSysRole(sysRole)) {
@@ -89,7 +89,7 @@ public class SysRoleController {
 
     @SysLog("删除角色")
     @DeleteMapping({"/{id}"})
-    @PreAuthorize("@pms.hasPermission('sys_role_del')")
+    @PreAuthorize("@pms.hasPermission('sys_role_del') && @adminRoleGuard.isAdministrator()")
     @Operation(summary = "删除角色", description = "删除角色 (sys_role_del)")
     public R removeById(@PathVariable Integer id) {
         return R.ok(this.sysRoleService.removeRoleById(id));
@@ -111,10 +111,13 @@ public class SysRoleController {
 
     @SysLog("更新角色菜单")
     @PutMapping({"/menu"})
-    @PreAuthorize("@pms.hasPermission('sys_role_perm')")
+    @PreAuthorize("@pms.hasPermission('sys_role_perm') && @adminRoleGuard.isAdministrator()")
     @Operation(summary = "更新角色菜单", description = "更新角色菜单 (sys_role_perm)")
     public R saveRoleMenus(@RequestBody RoleMenuModel roleMenuModel) {
         SysRole sysRole = this.sysRoleService.getById(roleMenuModel.getRoleId());
+        if (sysRole == null) {
+            throw new ServiceException("角色不存在或已删除");
+        }
         return R.ok(this.sysRoleMenuService.saveRoleMenus(
                 sysRole.getRoleCode(), roleMenuModel.getRoleId(), roleMenuModel.getMenuIds()));
     }

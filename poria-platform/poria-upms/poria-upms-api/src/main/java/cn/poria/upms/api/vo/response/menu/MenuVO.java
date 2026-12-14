@@ -39,7 +39,7 @@ public class MenuVO implements Serializable {
     @Schema(description = "排序值")
     private Integer sort;
 
-    @Schema(description = "菜单类型,0:菜单 1:按钮")
+    @Schema(description = "菜单类型编码，取自菜单类型选项")
     private String type;
 
     @Schema(description = "路由缓冲")

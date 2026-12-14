@@ -15,6 +15,23 @@
 		<result column="del_flag" property="delFlag"/>
 	</resultMap>
 
+	<!-- 按固定顺序先锁角色，再读取最新成员。管理员数量按全平台计算，不受部门筛选影响。 -->
+	<select id="listAdminRoleIds" resultType="long" useCache="false">
+		SELECT role_id FROM sys_role
+		WHERE role_code = #{code} AND HEX(role_code) = HEX(#{code}) AND del_flag = '0'
+		ORDER BY role_id
+		<if test="lockRows">FOR UPDATE</if>
+	</select>
+
+	<select id="listAdministrators" resultType="cn.poria.upms.mapper.SysRoleMapper$Administrator" useCache="false">
+		SELECT ur.role_id, u.user_id, u.lock_flag
+		FROM sys_user_role ur JOIN sys_user u ON u.user_id = ur.user_id
+		WHERE u.del_flag = '0' AND ur.role_id IN
+		<foreach collection="roleIds" item="roleId" open="(" separator="," close=")">#{roleId}</foreach>
+		ORDER BY ur.role_id, u.user_id
+		<if test="lockRows">FOR UPDATE</if>
+	</select>
+
 	<!-- 通过用户ID，查询角色信息-->
 	<select id="listRolesByUserId" resultMap="BaseResultMap">
         SELECT

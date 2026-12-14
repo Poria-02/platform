@@ -1,5 +1,7 @@
 package cn.poria.common.core.constant;
 
+import cn.poria.common.core.constant.enums.LoginTypeEnum;
+
 /**
  * 定义菜单、字典、令牌和路由等模块使用的缓存名称、Redis 键和消息主题。
  */
@@ -21,6 +23,18 @@ public interface CacheConstants {
 	 * 验证码前缀
 	 */
 	String DEFAULT_CODE_KEY = "DEFAULT_CODE_KEY:";
+
+	/**
+	 * 短信验证码发送频率限制
+	 */
+	String SMS_LIMIT_KEY = "black_limit:";
+
+	/**
+	 * 短信发送和登录校验共用的验证码键。
+	 */
+	static String smsCodeKey(String type, String mobile) {
+		return DEFAULT_CODE_KEY + LoginTypeEnum.SMS.getType() + "@" + type + "|" + mobile;
+	}
 
 	/**
 	 * 菜单信息缓存

@@ -3,7 +3,6 @@ package cn.poria.common.data.datascope;
 import cn.hutool.core.collection.CollectionUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.constant.SecurityConstants;
-import cn.poria.common.core.constant.enums.DataScopeTypeEnum;
 import cn.poria.common.core.util.R;
 import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.util.SecurityUtils;
@@ -14,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
 import java.util.*;
+import java.util.function.Function;
 
 /**
  * 按当前用户的有效角色和部门关系计算可见部门。调用方指定的部门只能收窄该范围。
@@ -22,9 +22,25 @@ import java.util.*;
 @RequiredArgsConstructor
 public class PlatDefaultDatascopeHandle implements DataScopeHandle {
 
-    private final RemoteDataScopeService dataScopeService;
+    private final Function<PlatUser, List<DepartmentScope.Role>> roleLoader;
+    private final Function<Long, List<Long>> departmentsWithChildren;
 
-    private final RemoteDeptService deptService;
+    public PlatDefaultDatascopeHandle(RemoteDataScopeService dataScopeService, RemoteDeptService deptService) {
+        this(user -> {
+            R<List<SysRole>> result = dataScopeService.getRoleList(new ArrayList<>(user.getRoles()));
+            if (result == null || !result.isSuccess() || result.getData() == null) {
+                return List.of();
+            }
+            return result.getData().stream()
+                    .filter(Objects::nonNull)
+                    .filter(role -> "0".equals(role.getDelFlag()))
+                    .map(role -> new DepartmentScope.Role(role.getRoleId(), role.getDsType(), role.getDsScope(), user.getOrgId()))
+                    .toList();
+        }, deptId -> {
+            R<List<Long>> body = deptService.getDeptIdsWithChildrenInner(deptId, SecurityConstants.FROM_IN);
+            return body != null && body.isSuccess() && body.getData() != null ? body.getData() : List.of();
+        });
+    }
 
     @Override
     public Boolean calcScope(DataScope dataScope) {
@@ -36,24 +52,21 @@ public class PlatDefaultDatascopeHandle implements DataScopeHandle {
         if (CollectionUtil.isEmpty(roleIdList)) {
             return false;
         }
-        R<List<SysRole>> result = dataScopeService.getRoleList(new ArrayList<>(roleIdList));
-        if (result == null || !result.isSuccess() || result.getData() == null) {
-            return false;
-        }
-        // 未指定业务动作的旧查询仍沿用原有优先级，避免扩大其可见范围。
-        SysRole role = result.getData().stream()
-                .filter(Objects::nonNull)
-                .filter(item -> roleIdList.contains(String.valueOf(item.getRoleId())))
-                .filter(item -> DataScopeTypeEnum.fromType(item.getDsType()) != null)
-                .min(Comparator.comparingInt(SysRole::getDsType)).orElse(null);
-        if (role == null) {
-            return false;
-        }
+        List<DepartmentScope.Role> roles = roleLoader.apply(user);
         DepartmentScope granted = new DepartmentScope();
-        granted.addRole(role.getDsType(), role.getDsScope(), user.getOrgId(), deptId -> {
-            R<List<Long>> body = deptService.getDeptIdsWithChildrenInner(deptId, SecurityConstants.FROM_IN);
-            return body != null && body.isSuccess() && body.getData() != null ? body.getData() : List.of();
-        });
+        Long ownDepartment = null;
+        Map<Long, List<Long>> children = new HashMap<>();
+        for (DepartmentScope.Role role : roles) {
+            if (role.roleId() == null || !roleIdList.contains(role.roleId().toString())) {
+                continue;
+            }
+            ownDepartment = role.userDeptId();
+            granted.addRole(role.dsType(), role.dsScope(), ownDepartment,
+                    deptId -> children.computeIfAbsent(deptId, departmentsWithChildren));
+            if (granted.isAllDepartments()) {
+                break;
+            }
+        }
         boolean allDepartments = granted.isAllDepartments();
         Set<Long> allowedDepartments = new LinkedHashSet<>(granted.getDepartmentIds());
         // 查询部门是筛选条件，只能与账号允许的范围取交集。
@@ -68,14 +81,13 @@ public class PlatDefaultDatascopeHandle implements DataScopeHandle {
             }
         }
         if (Boolean.TRUE.equals(dataScope.getIsOnly())) {
-            Long deptId = user.getOrgId();
             if (allDepartments) {
-                if (deptId != null && deptId > 0) {
-                    allowedDepartments.add(deptId);
+                if (ownDepartment != null && ownDepartment > 0) {
+                    allowedDepartments.add(ownDepartment);
                 }
                 allDepartments = false;
             } else {
-                allowedDepartments.removeIf(id -> !id.equals(deptId));
+                allowedDepartments.retainAll(Collections.singleton(ownDepartment));
             }
         }
         dataScope.setResolvedDeptList(new ArrayList<>(allowedDepartments));

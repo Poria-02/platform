@@ -1,6 +1,7 @@
 package cn.poria.upms.config;
 
 import cn.hutool.core.util.StrUtil;
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.upms.service.SysOauthClientDetailsService;
 import jakarta.annotation.Resource;
 import lombok.RequiredArgsConstructor;
@@ -42,7 +43,7 @@ public class ClientDetailsInitRunner implements InitializingBean {
     public void initClientDetails() {
         log.debug("初始化客户端信息开始 ");
         this.clientDetailsService.list().stream().filter((client) -> StrUtil.isNotBlank(client.getAdditionalInformation())).forEach((client) -> {
-            String key = String.format("%s:%s", "client_config_flag", client.getClientId());
+            String key = String.format("%s:%s", CacheConstants.CLIENT_FLAG, client.getClientId());
             this.redisTemplate.opsForValue().set(key, client.getAdditionalInformation());
             log.debug("初始化客户端信息结束 ");
         });
@@ -52,7 +53,7 @@ public class ClientDetailsInitRunner implements InitializingBean {
         this.listenerContainer.addMessageListener((message, bytes) -> {
             log.warn("接收到重新Redis 重新加载客户端配置事件");
             this.initClientDetails();
-        }, new ChannelTopic("upms_redis_client_reload_topic"));
+        }, new ChannelTopic(CacheConstants.CLIENT_REDIS_RELOAD_TOPIC));
     }
 
     public static class ClientDetailsInitEvent extends ApplicationEvent {

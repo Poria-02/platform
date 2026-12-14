@@ -6,7 +6,7 @@
         <el-form-item label="新手机号" prop="phone"><el-input v-model="editor.form.phone" inputmode="tel" autocomplete="tel" maxlength="11" placeholder="请输入11位手机号" /></el-form-item>
       </template>
       <template v-else>
-        <p class="profile-edit-hint">新密码需要包含大小写字母、数字和特殊符号，长度为 8–20 位。修改后需重新登录。</p>
+        <p class="profile-edit-hint">新{{ passwordRule.message }}。修改后需重新登录。</p>
         <el-form-item label="原密码" prop="password"><el-input v-model="editor.form.password" type="password" autocomplete="current-password" show-password placeholder="请输入原密码" /></el-form-item>
         <el-form-item label="新密码" prop="newpassword1"><el-input v-model="editor.form.newpassword1" type="password" autocomplete="new-password" show-password placeholder="请输入新密码" /></el-form-item>
         <el-form-item label="确认新密码" prop="confirmation"><el-input v-model="editor.form.confirmation" type="password" autocomplete="new-password" show-password placeholder="请再次输入新密码" /></el-form-item>
@@ -19,6 +19,7 @@
 <script setup>
 import { computed, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
+import { passwordRule } from '@/core/password'
 import { useResourcePermissions } from '@/core/permissions'
 import { updateProfile } from './api'
 
@@ -32,7 +33,7 @@ const rules = computed(() => editor.mode === 'phone' ? {
   password: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
   newpassword1: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
-    { pattern: /^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[^A-Za-z0-9\s])\S{8,20}$/, message: '密码需包含大小写字母、数字和特殊符号，长度8–20位', trigger: 'blur' },
+    passwordRule,
     { validator: (_rule, value, callback) => callback(value === editor.form.password ? new Error('新密码不能与原密码相同') : undefined), trigger: 'blur' }
   ],
   confirmation: [{ required: true, message: '请确认新密码', trigger: 'blur' }, { validator: (_rule, value, callback) => callback(value !== editor.form.newpassword1 ? new Error('两次输入的密码不一致') : undefined), trigger: 'blur' }]

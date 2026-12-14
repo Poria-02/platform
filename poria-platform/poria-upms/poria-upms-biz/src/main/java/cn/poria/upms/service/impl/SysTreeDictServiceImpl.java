@@ -1,6 +1,7 @@
 package cn.poria.upms.service.impl;
 
 import cn.hutool.core.util.StrUtil;
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.data.datascope.DataScope;
 import cn.poria.upms.api.entity.SysTreeDict;
 import cn.poria.upms.api.entity.SysTreeDictItem;
@@ -57,7 +58,8 @@ public class SysTreeDictServiceImpl extends ServiceImpl<SysTreeDictMapper, SysTr
     }
 
     @Transactional(rollbackFor = {Exception.class})
-    @CacheEvict(value = {"tree_dict_details_list", "tree_dict_details_tree", "tree_dict_details_city"}, allEntries = true)
+    @CacheEvict(value = {CacheConstants.TREE_DICT_DETAILS_LIST, CacheConstants.TREE_DICT_DETAILS_TREE,
+            CacheConstants.TREE_DICT_DETAILS_CITY}, allEntries = true)
     public boolean removeDictById(String id) {
         this.treeDictItemMapper.delete(Wrappers.<SysTreeDictItem>lambdaQuery().eq(SysTreeDictItem::getDictId, id));
         return this.removeById(id);

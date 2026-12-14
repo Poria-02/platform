@@ -45,8 +45,10 @@ export function flattenMenus(items) {
   return (items || []).flatMap(item => [item, ...flattenMenus(item.children)])
 }
 
-export function isButtonMenu(item) {
-  return String(item.type) === '1'
+export function isButtonMenu(item, typeChoices) {
+  // 菜单树由后端标记按钮，编辑中的类型以当前选择为准。
+  if (!typeChoices) return item.button === true
+  return typeChoices.some(option => option.key === 'button' && String(option.value) === String(item.type))
 }
 
 export function isPageMenu(item) {

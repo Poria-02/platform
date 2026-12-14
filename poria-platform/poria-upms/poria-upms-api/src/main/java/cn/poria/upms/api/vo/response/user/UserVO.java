@@ -69,6 +69,9 @@ public class UserVO implements Serializable {
     @Schema(description = "当前账号能否删除该用户")
     private boolean canDelete;
 
+    @Schema(description = "该用户是否为最后一个启用的系统管理员")
+    private boolean lastAdministrator;
+
     @JsonInclude(JsonInclude.Include.NON_NULL)
     @Schema(description = "编辑详情中的可选目标部门")
     private List<DeptTree> editableDepartments;

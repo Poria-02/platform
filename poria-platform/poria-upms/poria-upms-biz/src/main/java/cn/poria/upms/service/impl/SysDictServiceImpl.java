@@ -41,7 +41,7 @@ public class SysDictServiceImpl extends ServiceImpl<SysDictMapper, SysDict> impl
 
     private final SysDictItemService sysDictItemService;
 
-    @CacheEvict(value = {"dict_details"}, allEntries = true)
+    @CacheEvict(value = CacheConstants.DICT_DETAILS, allEntries = true)
     @Transactional(rollbackFor = {Exception.class})
     public R removeDict(String id) {
         SysDict dict = this.getById(id);

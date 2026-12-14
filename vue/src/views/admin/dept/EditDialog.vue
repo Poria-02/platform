@@ -5,7 +5,7 @@
         <el-input v-model="editor.form.name" placeholder="请输入部门名称" @update:model-value="clearFieldError('name')" />
       </el-form-item>
       <el-form-item label="上级部门" prop="parentId">
-        <el-tree-select v-model="editor.form.parentId" :data="parentOptions(editor.form.deptId)" :props="{ label: 'name', children: 'children' }" node-key="id" popper-class="department-tree-popper" :indent="22" highlight-current check-strictly filterable default-expand-all style="width:100%" placeholder="请选择上级部门" />
+        <el-tree-select v-model="editor.form.parentId" :data="parents" :props="{ label: 'name', children: 'children', disabled: 'disabled' }" node-key="id" popper-class="department-tree-popper" :indent="22" highlight-current check-strictly filterable default-expand-all style="width:100%" placeholder="请选择上级部门" @change="clearFieldError('parentId')" />
       </el-form-item>
       <el-form-item label="部门类型" prop="type">
         <el-select v-model="editor.form.type" style="width:100%" placeholder="请选择部门类型" @update:model-value="clearFieldError('type')"><el-option v-for="option in typeChoices" :key="option.value" :label="option.label" :value="option.value" /></el-select>
@@ -30,20 +30,27 @@ import { normalizeSelectValue } from '@/core/resourceValues'
 import * as api from './api'
 
 const props = defineProps({
-  parentOptions: { type: Function, required: true },
   canCreate: { type: Boolean, required: true },
   canEdit: { type: Boolean, required: true },
   typeChoices: { type: Array, required: true }
 })
 const emit = defineEmits(["saved"])
 
-async function prepareEdit(row) {
-  const dept = await api.detail(row.id)
-  if (!dept) throw new Error('部门不存在，请刷新列表')
-  return { ...dept, parentId: dept.parentId ?? 0 }
+const parents = ref([])
+
+function findDepartment(nodes, id) {
+  for (const node of nodes) {
+    if (String(node.id) === String(id)) return node
+    const found = findDepartment(node.children || [], id)
+    if (found) return found
+  }
 }
 
-const editor = reactive({ open: false, editing: false, saving: false, form: {} })
+function excludeBranch(nodes, id) {
+  return nodes.filter(node => String(node.id) !== String(id)).map(node => ({ ...node, children: excludeBranch(node.children || [], id) }))
+}
+
+const editor = reactive({ open: false, editing: false, loading: false, saving: false, form: {} })
 
 const formRef = ref()
 
@@ -59,15 +66,40 @@ function showEditor(form, editing) {
 
 function clearFieldError(field) { formRef.value?.clearValidate(field) }
 
-function openCreate(defaults = {}) {
-  if (!props.canCreate) return
-  showEditor({ name: '', parentId: 0, type: props.typeChoices[0]?.value ?? '', sort: 0, detailId: '', ...defaults }, false)
+async function openEditor(row, defaults = {}) {
+  if (editor.loading || editor.saving) return
+  editor.loading = true
+  try {
+    const tree = await api.parentOptions()
+    if (!Array.isArray(tree)) throw new Error('上级部门选项格式错误')
+    if (!row) {
+      if (!tree.length) throw new Error('当前没有可选的上级部门')
+      const parent = findDepartment(tree, defaults.parentId ?? 0)
+      if (defaults.parentId != null && !parent) throw new Error('上级部门不在可选范围内，请刷新列表')
+      parents.value = tree
+      showEditor({ name: '', type: props.typeChoices[0]?.value ?? '', sort: 0, detailId: '', ...defaults, parentId: parent?.id }, false)
+      return
+    }
+    if (!findDepartment(tree, row.id)) throw new Error('部门不存在或不在可编辑范围内，请刷新列表')
+    const dept = await api.detail(row.id)
+    if (!dept) throw new Error('部门不存在，请刷新列表')
+    parents.value = excludeBranch(tree, row.id)
+    const parentId = dept.parentId ?? 0
+    const parent = findDepartment(parents.value, parentId)
+    // 保留范围外的原上级，允许仅修改部门资料。
+    if (!parent) parents.value.unshift({ id: parentId, name: '保留当前上级', disabled: true })
+    showEditor({ ...dept, parentId: parent?.id ?? parentId }, true)
+  } catch (error) {
+    if (!error?.response && !error?.config) ElMessage.error(error?.message || '部门信息加载失败')
+  } finally { editor.loading = false }
 }
 
-async function openEdit(row) {
-  if (!props.canEdit) return
-  try { showEditor(await prepareEdit(row), true) }
-  catch (error) { if (!error?.response && !error?.config) ElMessage.error(error?.message || '编辑信息加载失败') }
+function openCreate(defaults) {
+  if (props.canCreate) return openEditor(null, defaults)
+}
+
+function openEdit(row) {
+  if (props.canEdit) return openEditor(row)
 }
 
 async function save() {

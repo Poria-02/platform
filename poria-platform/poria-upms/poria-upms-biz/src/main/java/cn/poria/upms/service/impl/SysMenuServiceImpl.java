@@ -1,8 +1,10 @@
 package cn.poria.upms.service.impl;
 
 import cn.hutool.core.util.StrUtil;
+import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.constant.CommonConstants;
 import cn.poria.common.core.constant.enums.MenuTypeEnum;
+import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.R;
 import cn.poria.upms.api.dto.MenuTree;
 import cn.poria.upms.api.entity.SysMenu;
@@ -21,52 +23,182 @@ import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.net.URI;
 import java.util.*;
 import java.util.function.Predicate;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 @Service
 public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> implements SysMenuService {
 
+    private static final Pattern ROUTE_PATH = Pattern.compile("/?[A-Za-z0-9_-]+(?:/[A-Za-z0-9_-]+)*/?");
+
     private final SysRoleMenuMapper sysRoleMenuMapper;
 
-    @Cacheable(value = {"menu_details"}, key = "#roleId  + '_' + #platform  + '_menu'", unless = "#result.isEmpty()")
+    @Cacheable(value = CacheConstants.MENU_DETAILS, key = "#roleId  + '_' + #platform  + '_menu'", unless = "#result.isEmpty()")
     public List<MenuVO> findMenuByRoleId(Long roleId, String platform) {
         return this.baseMapper.listMenusByRoleId(roleId, platform);
     }
 
-    @Transactional(rollbackFor = {Exception.class})
-    @CacheEvict(value = {"menu_details"}, allEntries = true)
-    public R removeMenuById(Long id) {
-        List<SysMenu> menus = this.list();
-        Map<Long, List<Long>> childrenByParentId = new HashMap<>();
-        Set<Long> menuIds = new HashSet<>();
-        ArrayDeque<Long> pendingIds = new ArrayDeque<>();
-        pendingIds.add(id);
-
-        for (SysMenu menu : menus) {
-            childrenByParentId.computeIfAbsent(menu.getParentId(), key -> new java.util.ArrayList<>()).add(menu.getMenuId());
-        }
-
-        while (!pendingIds.isEmpty()) {
-            Long menuId = pendingIds.removeFirst();
-            if (!menuIds.add(menuId)) {
-                continue;
-            }
-            List<Long> children = childrenByParentId.get(menuId);
-            if (children != null) {
-                pendingIds.addAll(children);
-            }
-        }
-
-        this.sysRoleMenuMapper.delete(Wrappers.<SysRoleMenu>lambdaQuery().in(SysRoleMenu::getMenuId, menuIds));
-        return R.ok(this.removeByIds(menuIds));
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(value = CacheConstants.MENU_DETAILS, allEntries = true)
+    public boolean save(SysMenu sysMenu) {
+        sysMenu.setMenuId(null);
+        prepareMenu(sysMenu, true);
+        return super.save(sysMenu);
     }
 
-    @CacheEvict(value = {"menu_details"}, allEntries = true)
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(value = {CacheConstants.MENU_DETAILS, CacheConstants.USER_DETAILS}, allEntries = true)
     public Boolean updateMenuById(SysMenu sysMenu) {
+        prepareMenu(sysMenu, false);
         return this.updateById(sysMenu);
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    @CacheEvict(value = {CacheConstants.MENU_DETAILS, CacheConstants.USER_DETAILS}, allEntries = true)
+    public R removeMenuById(Long id) {
+        List<SysMenu> menus = lockMenus();
+        if (menus.stream().noneMatch(menu -> menu.getMenuId().equals(id))) {
+            throw new ServiceException("菜单不存在或已删除");
+        }
+        if (menus.stream().anyMatch(menu -> id.equals(menu.getParentId()))) {
+            throw new ServiceException("该菜单存在下级，请先移除或调整下级菜单");
+        }
+        if (!this.removeById(id)) {
+            throw new ServiceException("菜单删除失败");
+        }
+        this.sysRoleMenuMapper.delete(Wrappers.<SysRoleMenu>lambdaQuery().eq(SysRoleMenu::getMenuId, id));
+        return R.ok(true);
+    }
+
+    /** 菜单写入使用同一顺序加锁，避免并发移动成环或删除时新增下级。 */
+    private List<SysMenu> lockMenus() {
+        return this.list(Wrappers.<SysMenu>lambdaQuery()
+                .select(SysMenu::getMenuId, SysMenu::getParentId, SysMenu::getType, SysMenu::getPlatform,
+                        SysMenu::getPath, SysMenu::getSort)
+                .orderByAsc(SysMenu::getMenuId).last("FOR UPDATE"));
+    }
+
+    private void prepareMenu(SysMenu menu, boolean creating) {
+        if (Arrays.stream(MenuTypeEnum.values()).noneMatch(type -> type.getType().equals(menu.getType()))) {
+            throw new ServiceException("请选择有效的菜单类型");
+        }
+        List<SysMenu> menus = lockMenus();
+        Map<Long, SysMenu> byId = menus.stream().collect(Collectors.toMap(SysMenu::getMenuId, item -> item));
+        SysMenu current = byId.get(menu.getMenuId());
+        if (!creating && current == null) {
+            throw new ServiceException("菜单不存在或已删除");
+        }
+        String originalPlatform = current == null ? null : current.getPlatform();
+        String platform = StrUtil.blankToDefault(menu.getPlatform(), originalPlatform);
+        menu.setPlatform(StrUtil.blankToDefault(platform, "admin").strip());
+        menu.setDelFlag(creating ? CommonConstants.STATUS_NORMAL : null);
+        if (menu.getSort() == null) {
+            menu.setSort(current == null || current.getSort() == null ? 0 : current.getSort());
+        }
+
+        boolean button = MenuTypeEnum.BUTTON.getType().equals(menu.getType());
+        if (button && CommonConstants.MENU_TREE_ROOT_ID.equals(menu.getParentId())) {
+            throw new ServiceException("按钮请选择所属菜单");
+        }
+        Set<Long> visited = new HashSet<>();
+        visited.add(menu.getMenuId());
+        Long parentId = menu.getParentId();
+        while (!CommonConstants.MENU_TREE_ROOT_ID.equals(parentId)) {
+            SysMenu parent = byId.get(parentId);
+            if (parent == null || MenuTypeEnum.BUTTON.getType().equals(parent.getType())) {
+                throw new ServiceException("上级菜单不存在或为按钮");
+            }
+            if (!visited.add(parentId)) {
+                throw new ServiceException("上级菜单不能是自身或下级，菜单层级不能循环");
+            }
+            if (!menu.getPlatform().equals(parent.getPlatform())) {
+                throw new ServiceException("上级菜单与当前菜单必须属于同一平台");
+            }
+            parentId = parent.getParentId();
+        }
+        if (!creating) {
+            for (SysMenu child : menus) {
+                if (!menu.getMenuId().equals(child.getParentId())) {
+                    continue;
+                }
+                if (button) {
+                    throw new ServiceException("存在下级的菜单不能改为按钮");
+                }
+                if (!menu.getPlatform().equals(child.getPlatform())) {
+                    throw new ServiceException("下级菜单与当前菜单必须属于同一平台");
+                }
+            }
+        }
+        menu.setPermission(StrUtil.trim(menu.getPermission()));
+        if (button) {
+            if (StrUtil.isBlank(menu.getPermission())) {
+                throw new ServiceException("请填写按钮权限标识");
+            }
+            menu.setPath("");
+            return;
+        }
+        String path = StrUtil.trimToEmpty(menu.getPath());
+        menu.setPath(path);
+        if (path.isEmpty() || "/".equals(path)) {
+            if (!Boolean.TRUE.equals(menu.getDirectory())) {
+                throw new ServiceException("请填写页面路由，目录可不填路径");
+            }
+        } else if (StrUtil.startWithAnyIgnoreCase(path, "http://", "https://")) {
+            try {
+                if (URI.create(path).getHost() == null) {
+                    throw new ServiceException("外部链接地址无效");
+                }
+            } catch (IllegalArgumentException ex) {
+                throw new ServiceException("外部链接地址无效");
+            }
+        } else if (!ROUTE_PATH.matcher(path).matches()) {
+            throw new ServiceException("路由只能包含字母、数字、下划线、短横线和路径分隔符");
+        }
+        byId.put(menu.getMenuId(), menu);
+        validateRoutes(menu, byId.values());
+    }
+
+    /** 与前端一致，按上级路径展开相对路由。移动目录时一并检查受影响的下级。 */
+    private void validateRoutes(SysMenu changed, Collection<SysMenu> menus) {
+        Map<Long, List<SysMenu>> children = menus.stream()
+                .filter(item -> changed.getPlatform().equals(item.getPlatform()) && item.getParentId() != null)
+                .filter(item -> !MenuTypeEnum.BUTTON.getType().equals(item.getType()))
+                .collect(Collectors.groupingBy(SysMenu::getParentId));
+        Deque<SysMenu> pending = new ArrayDeque<>(children.getOrDefault(CommonConstants.MENU_TREE_ROOT_ID, List.of()));
+        Map<Long, String> bases = new HashMap<>();
+        Set<Long> affected = new HashSet<>();
+        Map<String, Boolean> routes = new HashMap<>();
+        while (!pending.isEmpty()) {
+            SysMenu item = pending.removeFirst();
+            boolean checking = item == changed || affected.contains(item.getParentId());
+            if (checking) {
+                affected.add(item.getMenuId());
+            }
+            String base = bases.getOrDefault(item.getParentId(), "");
+            String path = StrUtil.trimToEmpty(item.getPath());
+            if ("/".equals(path)) {
+                base = "";
+            } else if (ROUTE_PATH.matcher(path).matches()) {
+                base = StrUtil.removeSuffix(path.startsWith("/") ? path : base + "/" + path, "/");
+                String key = base.toLowerCase(Locale.ROOT);
+                if (checking && "/login".equals(key)) {
+                    throw new ServiceException("登录地址不能用作菜单路由");
+                }
+                Boolean previous = routes.putIfAbsent(key, checking);
+                if (previous != null && (previous || checking)) {
+                    throw new ServiceException("同一平台存在重复路由 " + base);
+                }
+            }
+            bases.put(item.getMenuId(), base);
+            pending.addAll(children.getOrDefault(item.getMenuId(), List.of()));
+        }
     }
 
     public List<MenuTree> treeMenu(boolean lazy, Long parentId, String type) {
@@ -91,7 +223,7 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
         List<MenuTree> menuTreeList = all.stream()
                 .filter(this.menuTypePredicate(type))
                 .map(MenuTree::new)
-                .sorted(Comparator.comparingInt(MenuTree::getSort))
+                .sorted(Comparator.comparingInt(menu -> Objects.requireNonNullElse(menu.getSort(), 0)))
                 .collect(Collectors.toList());
         Long parent = parentId == null ? CommonConstants.MENU_TREE_ROOT_ID : parentId;
         return TreeUtil.build(menuTreeList, parent);

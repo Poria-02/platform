@@ -83,11 +83,18 @@ public class MybatisPlusConfiguration implements WebMvcConfigurer {
     @Bean
     @ConditionalOnMissingBean
     @ConditionalOnClass(PlatUser.class)
-    public DataScopeInterceptor dataScopeInterceptor(@Lazy RemoteDataScopeService dataScopeService,
-                                                   @Lazy RemoteDeptService deptService) {
+    public DataScopeInterceptor dataScopeInterceptor(DataScopeHandle dataScopeHandle) {
         DataScopeInnerInterceptor dataScopeInnerInterceptor = new DataScopeInnerInterceptor();
-        dataScopeInnerInterceptor.setDataScopeHandle(new PlatDefaultDatascopeHandle(dataScopeService, deptService));
+        dataScopeInnerInterceptor.setDataScopeHandle(dataScopeHandle);
         return dataScopeInnerInterceptor;
+    }
+
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnClass(PlatUser.class)
+    public DataScopeHandle dataScopeHandle(@Lazy RemoteDataScopeService dataScopeService,
+                                           @Lazy RemoteDeptService deptService) {
+        return new PlatDefaultDatascopeHandle(dataScopeService, deptService);
     }
 
     /**

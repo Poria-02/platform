@@ -10,9 +10,8 @@
 import { nextTick, reactive, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import * as api from './api'
-import { useResourcePermissions } from '@/core/permissions'
 
-const { canMenus } = useResourcePermissions('role')
+const props = defineProps({ canMenus: { type: Boolean, required: true } })
 
 const treeRef = ref()
 
@@ -30,7 +29,7 @@ function handleMenuCheck(menu, { checkedKeys }) {
 }
 
 async function openMenus(row) {
-  if (!canMenus.value || dialog.saving) return
+  if (!props.canMenus || dialog.saving) return
   const [tree, checked] = await Promise.all([api.menuTree(), api.assignedMenuIds(row.roleId)])
   dialog.roleId = row.roleId
   dialog.roleName = row.roleName
@@ -42,7 +41,7 @@ async function openMenus(row) {
 }
 
 async function saveMenus() {
-  if (!canMenus.value || dialog.saving) return
+  if (!props.canMenus || dialog.saving) return
   dialog.saving = true
   try {
     const ids = new Set(treeRef.value?.getCheckedKeys(false) || [])

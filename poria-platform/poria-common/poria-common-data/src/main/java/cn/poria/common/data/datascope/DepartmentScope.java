@@ -8,8 +8,10 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 
-/** 同一权限下各角色允许访问的部门并集。 */
+/** 当前用户所有有效角色允许访问的部门并集，独立于接口权限。 */
 public final class DepartmentScope {
+
+    public record Role(Long roleId, Integer dsType, String dsScope, Long userDeptId) { }
 
     private boolean allDepartments;
     private final Set<Long> departmentIds = new LinkedHashSet<>();

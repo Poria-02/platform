@@ -3,6 +3,7 @@ package cn.poria.upms.controller.api;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
 import cn.poria.common.security.util.SecurityUtils;
+import cn.poria.upms.api.dto.DeptTree;
 import cn.poria.upms.api.entity.SysDept;
 import cn.poria.upms.api.entity.SysDeptRelation;
 import cn.poria.upms.service.SysDeptRelationService;
@@ -36,6 +37,13 @@ public class SysDeptController {
     public R getTree() {
         SecurityUtils.getUser();
         return R.ok(this.sysDeptService.selectTree());
+    }
+
+    @GetMapping("/parent-options")
+    @PreAuthorize("@pms.hasPermission('sys_dept_add', 'sys_dept_edit')")
+    @Operation(summary = "查询当前账号可选择的上级部门")
+    public R<List<DeptTree>> parentOptions() {
+        return R.ok(this.sysDeptService.selectParentOptions());
     }
 
     @SysLog("添加部门")
