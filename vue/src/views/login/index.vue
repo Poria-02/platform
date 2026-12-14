@@ -9,18 +9,12 @@
         <el-input v-model="form.password" name="password" size="large" type="password" show-password autocomplete="current-password" placeholder="请输入密码" />
       </el-form-item>
       <el-form-item label="验证码" prop="verifyCode" class="captcha-item">
-        <div class="captcha-row">
-          <el-input v-model="form.verifyCode" name="verifyCode" size="large" autocomplete="one-time-code" placeholder="请输入验证码" />
-          <button class="captcha-button" type="button" :disabled="captchaLoading || submitting" title="刷新验证码" @click="refreshCaptcha">
-            <img v-if="captchaUrl" :src="captchaUrl" alt="验证码" />
-            <span v-else>{{ captchaLoading ? '加载中' : '点击刷新' }}</span>
-          </button>
-        </div>
+        <CaptchaInput ref="captchaInput" v-model="form.verifyCode" v-model:random-str="form.randomStr" :disabled="submitting" />
       </el-form-item>
       <p class="login-help">看不清？点击验证码刷新</p>
-      <el-button type="primary" size="large" class="submit-button" v-stable-loading="submitting" :loading="submitting" :disabled="captchaLoading || !captchaUrl" native-type="submit">{{ isConsole ? '进入工作台' : '继续登录' }}</el-button>
+      <el-button type="primary" size="large" class="submit-button" v-stable-loading="submitting" :loading="submitting" :disabled="!form.randomStr" native-type="submit">{{ isConsole ? '进入工作台' : '继续登录' }}</el-button>
     </el-form>
-    <ExpiredPasswordDialog ref="passwordDialog" @saved="passwordChanged" />
+    <ExpiredPasswordDialog ref="passwordDialog" @closed="resumeLogin" />
   </AuthPage>
 </template>
 
@@ -28,10 +22,10 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus/es/components/message/index.mjs'
-import { showRequestError } from '@/core/http'
 import { useSession } from '@/core/session'
 import { authorizePath, clientId, createAuthorization, loginReturnPath, resumeAuthorization } from '@/core/oauth'
-import { captcha, login, loginContext } from './api'
+import { credentialErrorMessage, login, loginContext } from './api'
+import CaptchaInput from './CaptchaInput.vue'
 import AuthPage from './AuthPage.vue'
 import ExpiredPasswordDialog from './ExpiredPasswordDialog.vue'
 
@@ -88,7 +82,6 @@ async function initialize() {
     resumeAuthorization(data)
     if (!data.allowedLoginTypes?.includes('ADMIN_PWD')) throw new Error('该应用不支持管理员账号登录')
     context.value = data
-    await refreshCaptcha()
   } catch (error) {
     errorMessage.value = error.message || '该登录请求已过期，请重新登录'
   }
@@ -102,33 +95,11 @@ const rules = {
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
   verifyCode: [{ required: true, message: '请输入验证码', trigger: 'blur' }]
 }
-const captchaUrl = ref('')
-const captchaLoading = ref(false)
+const captchaInput = ref()
 const submitting = ref(false)
-let captchaRequest
-
-async function refreshCaptcha() {
-  if (captchaLoading.value) return
-  captchaLoading.value = true
-  const controller = new AbortController()
-  captchaRequest = controller
-  if (captchaUrl.value) URL.revokeObjectURL(captchaUrl.value)
-  captchaUrl.value = ''
-  form.verifyCode = ''
-  form.randomStr = crypto.randomUUID?.() || `${Date.now()}-${Math.random()}`
-  try {
-    const blob = await captcha(form.randomStr, { signal: controller.signal })
-    if (controller.signal.aborted) return
-    captchaUrl.value = URL.createObjectURL(blob)
-  } catch {
-    if (!controller.signal.aborted) ElMessage.error('验证码加载失败')
-  } finally {
-    captchaLoading.value = false
-  }
-}
 
 async function submit() {
-  if (submitting.value || captchaLoading.value || !captchaUrl.value) return
+  if (submitting.value || !form.randomStr) return
   submitting.value = true
   try {
     if (!(await formRef.value.validate().catch(() => false))) return
@@ -144,34 +115,34 @@ async function submit() {
     location.replace(authorization)
   } catch (error) {
     if (error.code === 602 || error.response?.data?.code === 602) {
-      passwordDialog.value.open(form.username.trim())
+      form.username = form.username.trim()
       form.password = ''
+      form.verifyCode = ''
+      form.randomStr = ''
+      passwordDialog.value.open(form.username)
+      return
     } else if (error.message?.includes('授权请求已失效') || error.response?.status === 403) {
       errorMessage.value = '登录请求已失效，请重新登录'
       form.password = ''
       return
     } else {
-      showRequestError(error, '登录失败')
+      ElMessage.error(credentialErrorMessage(error, '登录失败，请稍后重试'))
     }
-    await refreshCaptcha()
+    await captchaInput.value?.refresh()
   } finally {
     submitting.value = false
   }
 }
 
-async function passwordChanged(username) {
-  form.username = username
+// 登录验证码已经被消费，改密成功或取消后都换一张。
+function resumeLogin() {
   form.password = ''
   formRef.value?.clearValidate()
-  await refreshCaptcha()
+  void captchaInput.value?.refresh()
 }
 
 onMounted(initialize)
-onBeforeUnmount(() => {
-  captchaRequest?.abort()
-  form.password = ''
-  if (captchaUrl.value) URL.revokeObjectURL(captchaUrl.value)
-})
+onBeforeUnmount(() => { form.password = '' })
 </script>
 
 <style scoped>
@@ -196,16 +167,5 @@ onBeforeUnmount(() => {
   caret-color: var(--el-input-text-color, #242424);
 }
 :deep(.captcha-item) { margin-bottom: 26px; }
-.captcha-row { display: flex; width: 100%; gap: 12px; }
-.captcha-row :deep(.el-input) { flex: 1; min-width: 0; }
-.captcha-button { width: 126px; height: 48px; flex: 0 0 126px; overflow: hidden; padding: 0; border: 1px solid #e1e1e1; border-radius: 3px; background: #fff; color: #858585; cursor: pointer; }
-.captcha-button:hover { border-color: #a0a0a0; }
-.captcha-button:focus-visible { outline: 2px solid #303030; outline-offset: 3px; }
-.captcha-button:disabled { cursor: wait; }
-.captcha-button img { display: block; width: 100%; height: 100%; object-fit: contain; }
 .login-help { margin: 0 0 22px; color: #858585; font-size: 12px; line-height: 18px; }
-@media (max-width: 600px) {
-  .captcha-row { gap: 8px; }
-  .captcha-button { width: 110px; flex-basis: 110px; }
-}
 </style>

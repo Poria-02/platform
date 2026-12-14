@@ -1,21 +1,21 @@
-package cn.poria.auth.utils;
+package cn.poria.common.security.util;
 
+import lombok.RequiredArgsConstructor;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
-import org.springframework.stereotype.Component;
 
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 
-@Component
+/** 管理台登录和过期改密按账号共用密码错误记录，避免通过不同入口绕过临时锁定。 */
+@RequiredArgsConstructor
 public class PwdLockUtil {
 
     private static final PasswordEncoder ENCODER = new BCryptPasswordEncoder();
@@ -23,14 +23,11 @@ public class PwdLockUtil {
     private static final Duration FAILURE_WINDOW = Duration.ofMinutes(10);
     private static final Duration LOCK_DURATION = Duration.ofHours(8);
 
-    @Autowired
-    private RedisTemplate<String, Object> redisTemplate;
+    private final RedisTemplate<String, Object> redisTemplate;
 
-    @Autowired
-    private StringRedisTemplate stringRedisTemplate;
+    private final StringRedisTemplate stringRedisTemplate;
 
-    @Autowired
-    private RedissonClient redissonClient;
+    private final RedissonClient redissonClient;
 
     public void preProcessing(String cacheKey) {
         readAttempts(cacheKey);

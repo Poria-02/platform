@@ -6,6 +6,7 @@ import cn.poria.common.core.constant.CommonConstants;
 import cn.poria.common.core.constant.enums.MenuTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.R;
+import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.upms.api.dto.MenuTree;
 import cn.poria.upms.api.entity.SysMenu;
 import cn.poria.upms.api.entity.SysRoleMenu;
@@ -21,7 +22,6 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
-import org.springframework.cache.annotation.Cacheable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -42,8 +42,10 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
 
     private final AdminRoleGuard adminRoleGuard;
 
-    /** 按授权来源过滤后再缓存，避免普通角色历史误授权进入登录权限和动态菜单。 */
-    @Cacheable(value = CacheConstants.MENU_DETAILS, key = "#roleId + '_' + #platform + '_menu_v2'", unless = "#result.isEmpty()")
+    private final PlatRedisOAuth2AuthorizationService authorizationService;
+
+    /** 登录和动态菜单直接读取当前授权，避免并发旧查询在权限变更后回填缓存。 */
+    @Override
     public List<MenuVO> findMenuByRoleId(Long roleId, String platform) {
         List<MenuVO> menus = this.baseMapper.listMenusByRoleId(roleId, platform);
         if (!menus.isEmpty() && !adminRoleGuard.isAdministratorRole(roleId)) {
@@ -61,24 +63,40 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @CacheEvict(value = CacheConstants.MENU_DETAILS, allEntries = true)
     public boolean save(SysMenu sysMenu) {
         sysMenu.setMenuId(null);
-        prepareMenu(sysMenu, true);
+        prepareMenu(sysMenu, true, lockMenus());
         return super.save(sysMenu);
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @CacheEvict(value = {CacheConstants.MENU_DETAILS, CacheConstants.USER_DETAILS}, allEntries = true)
+    @CacheEvict(value = CacheConstants.USER_DETAILS, allEntries = true)
     public Boolean updateMenuById(SysMenu sysMenu) {
-        prepareMenu(sysMenu, false);
-        return this.updateById(sysMenu);
+        List<SysMenu> menus = lockMenus();
+        SysMenu previous = prepareMenu(sysMenu, false, menus);
+        if (!this.updateById(sysMenu)) {
+            return false;
+        }
+        // 读取实际落库值，避免局部提交或字段更新策略跳过空值时误判权限变化。
+        SysMenu saved = getById(previous.getMenuId());
+        if (!Objects.equals(previous.getParentId(), saved.getParentId())
+                || !Objects.equals(previous.getType(), saved.getType())
+                || !Objects.equals(previous.getPlatform(), saved.getPlatform())
+                || !StrUtil.nullToEmpty(previous.getPath()).equals(StrUtil.nullToEmpty(saved.getPath()))
+                || !StrUtil.nullToEmpty(previous.getPermission()).equals(StrUtil.nullToEmpty(saved.getPermission()))) {
+            Set<Long> ids = affectedMenus(menus, saved);
+            Set<Long> roles = assignedRoles(ids);
+            if (!roles.isEmpty()) {
+                authorizationService.changeRolePermissions(roles);
+            }
+        }
+        return true;
     }
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @CacheEvict(value = {CacheConstants.MENU_DETAILS, CacheConstants.USER_DETAILS}, allEntries = true)
+    @CacheEvict(value = CacheConstants.USER_DETAILS, allEntries = true)
     public R removeMenuById(Long id) {
         List<SysMenu> menus = lockMenus();
         if (menus.stream().noneMatch(menu -> menu.getMenuId().equals(id))) {
@@ -87,26 +105,50 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
         if (menus.stream().anyMatch(menu -> id.equals(menu.getParentId()))) {
             throw new ServiceException("该菜单存在下级，请先移除或调整下级菜单");
         }
+        Set<Long> roles = assignedRoles(Set.of(id));
         if (!this.removeById(id)) {
             throw new ServiceException("菜单删除失败");
         }
         this.sysRoleMenuMapper.delete(Wrappers.<SysRoleMenu>lambdaQuery().eq(SysRoleMenu::getMenuId, id));
+        if (!roles.isEmpty()) {
+            authorizationService.changeRolePermissions(roles);
+        }
         return R.ok(true);
+    }
+
+    /** 父菜单移动可能改变整个子树的管理员限制，一并处理可见性发生变化的下级按钮。 */
+    private Set<Long> affectedMenus(List<SysMenu> menus, SysMenu saved) {
+        Set<Long> before = ClientMenuPolicy.restrictedIds(menus);
+        Set<Long> after = ClientMenuPolicy.restrictedIds(menus.stream()
+                .map(menu -> menu.getMenuId().equals(saved.getMenuId()) ? saved : menu)
+                .toList());
+        Set<Long> changed = new HashSet<>();
+        changed.add(saved.getMenuId());
+        before.stream().filter(id -> !after.contains(id)).forEach(changed::add);
+        after.stream().filter(id -> !before.contains(id)).forEach(changed::add);
+        return changed;
+    }
+
+    /** 在删除关联前读取并锁定当前授权来源，按角色去重后再更新权限版本。 */
+    private Set<Long> assignedRoles(Set<Long> menuIds) {
+        return sysRoleMenuMapper.selectList(Wrappers.<SysRoleMenu>lambdaQuery()
+                        .select(SysRoleMenu::getRoleId).in(SysRoleMenu::getMenuId, menuIds)
+                        .orderByAsc(SysRoleMenu::getRoleId).last("FOR UPDATE"))
+                .stream().map(link -> link.getRoleId().longValue()).collect(Collectors.toSet());
     }
 
     /** 菜单写入使用同一顺序加锁，避免并发移动成环或删除时新增下级。 */
     private List<SysMenu> lockMenus() {
         return this.list(Wrappers.<SysMenu>lambdaQuery()
                 .select(SysMenu::getMenuId, SysMenu::getParentId, SysMenu::getType, SysMenu::getPlatform,
-                        SysMenu::getPath, SysMenu::getSort)
+                        SysMenu::getPath, SysMenu::getSort, SysMenu::getPermission)
                 .orderByAsc(SysMenu::getMenuId).last("FOR UPDATE"));
     }
 
-    private void prepareMenu(SysMenu menu, boolean creating) {
+    private SysMenu prepareMenu(SysMenu menu, boolean creating, List<SysMenu> menus) {
         if (Arrays.stream(MenuTypeEnum.values()).noneMatch(type -> type.getType().equals(menu.getType()))) {
             throw new ServiceException("请选择有效的菜单类型");
         }
-        List<SysMenu> menus = lockMenus();
         Map<Long, SysMenu> byId = menus.stream().collect(Collectors.toMap(SysMenu::getMenuId, item -> item));
         SysMenu current = byId.get(menu.getMenuId());
         if (!creating && current == null) {
@@ -159,7 +201,7 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
                 throw new ServiceException("请填写按钮权限标识");
             }
             menu.setPath("");
-            return;
+            return current;
         }
         String path = StrUtil.trimToEmpty(menu.getPath());
         menu.setPath(path);
@@ -180,6 +222,7 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
         }
         byId.put(menu.getMenuId(), menu);
         validateRoutes(menu, byId.values());
+        return current;
     }
 
     /** 与前端一致，按上级路径展开相对路由。移动目录时一并检查受影响的下级。 */

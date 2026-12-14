@@ -1,23 +1,22 @@
 package cn.poria.auth.service.login;
 
-import cn.hutool.core.date.DateUtil;
 import cn.hutool.core.util.ArrayUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.Mode;
 import cn.hutool.crypto.Padding;
 import cn.hutool.crypto.symmetric.AES;
-import cn.poria.auth.service.VerifyCodeService;
-import cn.poria.auth.utils.PwdLockUtil;
 import cn.poria.common.core.constant.CommonConstants;
 import cn.poria.common.core.constant.SecurityConstants;
 import cn.poria.common.core.util.R;
 import cn.poria.common.security.component.AuthConfigProperties;
 import cn.poria.common.security.constant.PlatLoginType;
 import cn.poria.common.security.service.PlatLoginModel;
-import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.service.PlatUserLoginService;
+import cn.poria.common.security.service.VerifyCodeService;
+import cn.poria.common.security.util.AdminPasswordExpiry;
 import cn.poria.common.security.util.AuthConstant;
+import cn.poria.common.security.util.PwdLockUtil;
 import cn.poria.upms.api.dto.UserInfo;
 import cn.poria.upms.api.entity.SysUser;
 import cn.poria.upms.api.feign.RemoteUserService;
@@ -52,9 +51,6 @@ public class AdminPwdLoginServiceImpl implements PlatUserLoginService {
     @Resource
     private AuthConfigProperties authConfigProperties;
 
-    @Resource
-    private PlatRedisOAuth2AuthorizationService authorizationService;
-
     @Override
     public PlatUser authenticate(PlatLoginModel model) {
         verifyCodeService.checkVerifyCode(model.getRandomStr(), model.getVerifyCode());
@@ -75,7 +71,8 @@ public class AdminPwdLoginServiceImpl implements PlatUserLoginService {
         pwdLockUtil.preProcessing(lockKey);
         pwdLockUtil.postProcessing(password, user.getPassword(), lockKey);
         int days = Integer.parseInt(ParamResolver.getStr("PWD_EXPIRE_DAY"));
-        if (user.getLastPwdUpdateTime() == null || DateUtil.offsetDay(user.getLastPwdUpdateTime(), days).before(new Date())) {
+        long passwordExpiresAt = AdminPasswordExpiry.expiresAt(user.getLastPwdUpdateTime(), days);
+        if (passwordExpiresAt <= System.currentTimeMillis()) {
             throw new CredentialsExpiredException("账号密码已过期，请修改");
         }
 
@@ -94,7 +91,10 @@ public class AdminPwdLoginServiceImpl implements PlatUserLoginService {
         String id = user.getUserId().toString();
         PlatUser principal = new PlatUser(id, user.getDeptId(), user.getPhone(), user.getAvatar(), id, user.getUsername(),
                 user.getPassword(), model.getLoginType(), true, true, true, true, authorities, roles);
-        principal.setFreezeVersion(authorizationService.getAdminFreezeVersion(id));
+        principal.setFreezeVersion(info.getFreezeVersion());
+        principal.setUserVersion(info.getUserVersion());
+        principal.setPermissionVersions(info.getPermissionVersions());
+        principal.setPasswordExpiresAt(passwordExpiresAt);
         return principal;
     }
 

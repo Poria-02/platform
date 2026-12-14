@@ -15,10 +15,12 @@ import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 @RequiredArgsConstructor
+@Slf4j
 @RestController
 @RequestMapping("/user")
 @Tag(name = "用户内部接口")
@@ -50,10 +52,23 @@ public class SysUserInnerController {
     }
 
     @Inner(false)
-    @SysLog("修改个人信息")
+    @SysLog("过期密码修改")
     @PutMapping({"/pwd/update"})
-    public R updateUserPwd(@RequestBody @Valid UserPwdUpdateDTO userDto) {
-        return this.userService.updateUserPwd(userDto);
+    @Operation(summary = "使用原密码和图片验证码修改已过期的管理台密码")
+    public R<Boolean> updateUserPwd(@RequestBody @Valid UserPwdUpdateDTO userDto) {
+        try {
+            return this.userService.updateUserPwd(userDto);
+        } catch (RuntimeException ex) {
+            log.warn("过期改密暂时不可用，异常类型 {}", ex.getClass().getSimpleName());
+            return R.failed("暂时无法修改密码，请稍后重试");
+        } finally {
+            // 日志切面在方法退出后读取参数，避免账号、密码或验证码进入审计记录。
+            userDto.setUsername(null);
+            userDto.setPassword(null);
+            userDto.setNewpassword1(null);
+            userDto.setRandomStr(null);
+            userDto.setVerifyCode(null);
+        }
     }
 
     @Inner

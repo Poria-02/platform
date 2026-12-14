@@ -1,25 +1,24 @@
-package cn.poria.auth.service;
+package cn.poria.common.security.service;
 
 import cn.poria.common.core.constant.CacheConstants;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.redis.core.RedisCallback;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.authentication.BadCredentialsException;
-import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 
-/** 一次性消费网关生成的验证码，成功与失败都需要重新获取。 */
-@Service
+/** 登录和过期改密共用的一次性验证码校验，成功与失败都需要重新获取。 */
 @RequiredArgsConstructor
 public class VerifyCodeService {
 
     private final StringRedisTemplate redisTemplate;
 
     public void checkVerifyCode(String randomStr, String code) {
-        if (!StringUtils.hasText(randomStr) || randomStr.length() > 128 || !StringUtils.hasText(code)
+        if (!StringUtils.hasText(randomStr) || randomStr.length() > 128 || randomStr.contains("|")
+                || !StringUtils.hasText(code) || code.length() > 16
                 || !code.equals(consume(CacheConstants.DEFAULT_CODE_KEY + randomStr))) {
             throw new BadCredentialsException("验证码错误或已失效");
         }

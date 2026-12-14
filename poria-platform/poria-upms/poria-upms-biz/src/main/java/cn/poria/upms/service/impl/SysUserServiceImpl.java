@@ -23,7 +23,10 @@ import cn.poria.common.security.component.AuthConfigProperties;
 import cn.poria.common.security.component.PermissionService;
 import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
+import cn.poria.common.security.service.VerifyCodeService;
+import cn.poria.common.security.util.AdminPasswordExpiry;
 import cn.poria.common.security.util.AuthConstant;
+import cn.poria.common.security.util.PwdLockUtil;
 import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.AdminSendCodeDTO;
 import cn.poria.upms.api.dto.UserDTO;
@@ -52,6 +55,7 @@ import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.transaction.TransactionAwareCacheDecorator;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -59,6 +63,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Date;
@@ -75,10 +80,14 @@ import java.util.stream.Collectors;
 public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> implements SysUserService {
 
     private final AuthConfigProperties authConfigProperties;
+    private final VerifyCodeService verifyCodeService;
+    private final PwdLockUtil pwdLockUtil;
     private final PermissionService permissionService;
     private final AdminRoleGuard adminRoleGuard;
 
     private static final PasswordEncoder ENCODER = new BCryptPasswordEncoder();
+    private static final String DUMMY_PASSWORD_HASH = ENCODER.encode(RandomUtil.randomString(32));
+    private static final String PASSWORD_CHANGE_DENIED = "账号或原密码错误，或当前无法修改密码";
     private static final int PASSWORD_MIN_LENGTH = 8;
     private static final int PASSWORD_MAX_LENGTH = 20;
     // 与浏览器一致，长度按 UTF-16 计算，空白字符包括 Unicode 分隔符和 BOM。
@@ -169,10 +178,24 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     public UserInfo findUserInfo(SysUser sysUser, String userType) {
         UserInfo userInfo = new UserInfo();
-        userInfo.setSysUser(sysUser);
+        String id = sysUser.getUserId().toString();
+        userInfo.setUserVersion(authorizationService.getAdminUserVersion(id));
+        userInfo.setFreezeVersion(authorizationService.getAdminFreezeVersion(id));
+        // 先取版本再核对当前账号，避免在登录与删号、调部门并发时沿用旧身份。
+        SysUser current = getById(sysUser.getUserId());
+        if (current == null || !Objects.equals(current.getUsername(), sysUser.getUsername())) {
+            return null;
+        }
+        userInfo.setSysUser(current);
         List<Long> roleIds = this.sysRoleService.findRolesByUserId(sysUser.getUserId()).stream()
                 .map(SysRole::getRoleId)
                 .collect(Collectors.toList());
+        userInfo.setPermissionVersions(authorizationService.getRolePermissionVersions(roleIds));
+        // 角色本身可能在读取版本前被删除，此时不可签发携带旧角色的身份。
+        if (!roleIds.isEmpty() && !new HashSet<>(roleIds).equals(this.sysRoleService.findRolesByUserId(current.getUserId())
+                .stream().map(SysRole::getRoleId).collect(Collectors.toSet()))) {
+            return null;
+        }
         userInfo.setRoles(ArrayUtil.toArray(roleIds, Long.class));
         Set<String> permissions = new HashSet<>();
         roleIds.forEach((roleId) -> {
@@ -287,6 +310,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         if (!this.removeById(sysUser.getUserId())) {
             throw new ServiceException("用户删除失败");
         }
+        authorizationService.changeAdminIdentity(sysUser.getUserId().toString());
         new TransactionAwareCacheDecorator(Objects.requireNonNull(this.cacheManager.getCache(CacheConstants.USER_DETAILS)))
                 .evict(sysUser.getUsername());
         return Boolean.TRUE;
@@ -362,43 +386,79 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     }
 
     @Transactional(rollbackFor = {Exception.class})
-    @CacheEvict(value = CacheConstants.USER_DETAILS, key = "#userDto.username")
+    @CacheEvict(value = CacheConstants.USER_DETAILS, key = "#userDto.username", condition = "#result.success")
     public R<Boolean> updateUserPwd(UserPwdUpdateDTO userDto) {
-        AES aes = new AES(
-                Mode.CFB, Padding.NoPadding,
-                new SecretKeySpec(this.authConfigProperties.getEncodeKey().getBytes(), "AES"),
-                new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
-        userDto.setUsername(aes.decryptStr(userDto.getUsername()));
-        userDto.setPassword(aes.decryptStr(userDto.getPassword()));
-        userDto.setNewpassword1(aes.decryptStr(userDto.getNewpassword1()));
-        UserVO existUser = this.baseMapper.getUserVoByUsername(userDto.getUsername());
-        if (existUser == null) {
-            return R.failed("未查询到用户信息");
-        } else if (!StrUtil.isBlank(userDto.getPassword()) && !StrUtil.isBlank(userDto.getNewpassword1())) {
-            if (!ENCODER.matches(userDto.getPassword(), existUser.getPassword())) {
-                return R.failed("原密码错误，修改失败");
-            } else if (ENCODER.matches(userDto.getNewpassword1(), existUser.getPassword())) {
-                return R.failed("新密码不能与原密码相同");
-            } else {
-                String error = this.newPasswordError(userDto.getNewpassword1());
-                if (error != null) {
-                    return R.failed(error);
-                }
-                String encodedPassword = ENCODER.encode(userDto.getNewpassword1());
-                boolean updated = this.update(new LambdaUpdateWrapper<SysUser>()
-                        .set(SysUser::getPassword, encodedPassword)
-                        .set(SysUser::getLastPwdUpdateTime, new Date())
-                        .eq(SysUser::getUserId, existUser.getUserId())
-                        .eq(SysUser::getPassword, existUser.getPassword()));
-                if (!updated) {
-                    return R.failed("密码已变更，请重新登录");
-                }
-                this.authorizationService.revokeAdminSessions(existUser.getUserId().toString(), encodedPassword);
-                return R.ok(true);
-            }
-        } else {
-            return R.failed("参数错误");
+        try {
+            this.verifyCodeService.checkVerifyCode(userDto.getRandomStr(), userDto.getVerifyCode());
+        } catch (BadCredentialsException ex) {
+            return R.failed("验证码错误或已失效");
         }
+
+        String username = userDto.getUsername();
+        String password = userDto.getPassword();
+        String newPassword = userDto.getNewpassword1();
+        if (this.authConfigProperties.isEnable()) {
+            try {
+                byte[] key = this.authConfigProperties.getEncodeKey().getBytes(StandardCharsets.UTF_8);
+                AES aes = new AES(Mode.CFB, Padding.NoPadding, new SecretKeySpec(key, "AES"), new IvParameterSpec(key));
+                username = aes.decryptStr(username);
+                password = aes.decryptStr(password);
+                newPassword = aes.decryptStr(newPassword);
+            } catch (RuntimeException ex) {
+                return R.failed(PASSWORD_CHANGE_DENIED);
+            }
+        }
+        if (StrUtil.isBlank(username) || StrUtil.isBlank(password) || StrUtil.isBlank(newPassword)) {
+            return R.failed(PASSWORD_CHANGE_DENIED);
+        }
+
+        SysUser current = this.getOne(Wrappers.<SysUser>lambdaQuery()
+                .select(SysUser::getUserId, SysUser::getUsername, SysUser::getPassword, SysUser::getLastPwdUpdateTime)
+                .eq(SysUser::getUsername, username)
+                .eq(SysUser::getLockFlag, CommonConstants.STATUS_NORMAL));
+        if (current == null || StrUtil.isBlank(current.getPassword())) {
+            // 账号不存在、已删除或被冻结时仍执行一次 BCrypt，减少按响应时长识别账号的差异。
+            ENCODER.matches(password, DUMMY_PASSWORD_HASH);
+            return R.failed(PASSWORD_CHANGE_DENIED);
+        }
+
+        String lockKey = AuthConstant.ADMIN_PWD_LIMIT_KEY + current.getUserId();
+        try {
+            this.pwdLockUtil.preProcessing(lockKey);
+            this.pwdLockUtil.postProcessing(password, current.getPassword(), lockKey);
+        } catch (BadCredentialsException ex) {
+            return R.failed(PASSWORD_CHANGE_DENIED);
+        }
+        int validDays = Integer.parseInt(ParamResolver.getStr("PWD_EXPIRE_DAY"));
+        Date lastUpdate = current.getLastPwdUpdateTime();
+        if (!AdminPasswordExpiry.isExpired(lastUpdate, validDays)) {
+            return R.failed(PASSWORD_CHANGE_DENIED);
+        }
+        if (ENCODER.matches(newPassword, current.getPassword())) {
+            return R.failed("新密码不能与原密码相同");
+        }
+        String error = this.newPasswordError(newPassword);
+        if (error != null) {
+            return R.failed(error);
+        }
+
+        // 再次限制账号状态、密码和更新时间，避免校验期间的冻结或其他改密被覆盖。
+        String encodedPassword = ENCODER.encode(newPassword);
+        boolean updated = this.update(Wrappers.<SysUser>lambdaUpdate()
+                .eq(SysUser::getUserId, current.getUserId())
+                .eq(SysUser::getUsername, current.getUsername())
+                .eq(SysUser::getLockFlag, CommonConstants.STATUS_NORMAL)
+                .eq(SysUser::getPassword, current.getPassword())
+                .isNull(lastUpdate == null, SysUser::getLastPwdUpdateTime)
+                .eq(lastUpdate != null, SysUser::getLastPwdUpdateTime, lastUpdate)
+                .set(SysUser::getPassword, encodedPassword)
+                .set(SysUser::getLastPwdUpdateTime, new Date()));
+        if (!updated) {
+            return R.failed(PASSWORD_CHANGE_DENIED);
+        }
+        this.authorizationService.revokeAdminSessions(current.getUserId().toString(), encodedPassword);
+        userDto.setUsername(current.getUsername());
+        return R.ok(true);
     }
 
     @Transactional(rollbackFor = {Exception.class})
@@ -431,6 +491,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                     new IvParameterSpec(this.authConfigProperties.getEncodeKey().getBytes()));
             String password = aes.decryptStr(userDto.getPassword());
             this.checkNewPassword(password);
+            if (ENCODER.matches(password, one.getPassword())) {
+                throw new ServiceException("新密码不能与原密码相同");
+            }
             sysUser.setPassword(ENCODER.encode(password));
             sysUser.setLastPwdUpdateTime(new Date());
             this.redisTemplate.delete(AuthConstant.ADMIN_PWD_LIMIT_KEY + sysUser.getUserId());
@@ -439,7 +502,13 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         if (!this.updateById(sysUser)) {
             return false;
         }
+        boolean identityChanged = targetDept != null && !targetDept.equals(one.getDeptId())
+                || StrUtil.isNotBlank(userDto.getUsername()) && !userDto.getUsername().equals(one.getUsername());
         if (userDto.getRole() != null) {
+            Set<Long> previousRoles = sysUserRoleService.list(Wrappers.<SysUserRole>lambdaQuery()
+                            .select(SysUserRole::getRoleId).eq(SysUserRole::getUserId, userDto.getUserId()))
+                    .stream().map(SysUserRole::getRoleId).collect(Collectors.toSet());
+            identityChanged |= !previousRoles.equals(new HashSet<>(userDto.getRole()));
             this.sysUserRoleService.remove(Wrappers.<SysUserRole>lambdaUpdate()
                     .eq(SysUserRole::getUserId, userDto.getUserId()));
             userDto.getRole().forEach((roleId) -> {
@@ -450,6 +519,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                     throw new ServiceException("用户角色保存失败");
                 }
             });
+        }
+        if (identityChanged) {
+            authorizationService.changeAdminIdentity(sysUser.getUserId().toString());
         }
         if (sysUser.getPassword() != null) {
             this.authorizationService.revokeAdminSessions(sysUser.getUserId().toString(), sysUser.getPassword());
@@ -568,6 +640,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     public SysUserServiceImpl(
             final AuthConfigProperties authConfigProperties,
+            final VerifyCodeService verifyCodeService,
+            final PwdLockUtil pwdLockUtil,
             final PermissionService permissionService,
             final AdminRoleGuard adminRoleGuard,
             final SysMenuService sysMenuService,
@@ -580,6 +654,8 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             final CacheManager cacheManager,
             final List<String> writeMobiles) {
         this.authConfigProperties = authConfigProperties;
+        this.verifyCodeService = verifyCodeService;
+        this.pwdLockUtil = pwdLockUtil;
         this.permissionService = permissionService;
         this.adminRoleGuard = adminRoleGuard;
         this.sysMenuService = sysMenuService;

@@ -1,6 +1,8 @@
 package cn.poria.upms.service.impl;
 
+import cn.poria.common.core.constant.enums.DataScopeTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
+import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.upms.api.entity.SysRole;
 import cn.poria.upms.api.entity.SysRoleMenu;
 import cn.poria.upms.mapper.SysRoleMapper;
@@ -14,8 +16,13 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.Arrays;
 import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
 
+/** 维护角色和内置管理员保护。角色标识、实际数据范围或角色存续状态变化时使原授权失效。 */
 @RequiredArgsConstructor
 @Service
 public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> implements SysRoleService {
@@ -23,6 +30,8 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
     private final SysRoleMenuMapper sysRoleMenuMapper;
 
     private final SysRoleMenuService sysRoleMenuService;
+
+    private final PlatRedisOAuth2AuthorizationService authorizationService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -44,7 +53,8 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean updateById(SysRole role) {
-        SysRole current = this.getById(role.getRoleId());
+        SysRole current = getOne(Wrappers.<SysRole>lambdaQuery()
+                .eq(SysRole::getRoleId, role.getRoleId()).last("FOR UPDATE"));
         if (current == null) {
             throw new ServiceException("角色不存在或已删除");
         }
@@ -56,7 +66,27 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
             throw new ServiceException("系统管理员角色编码为保留编码");
         }
         role.setDelFlag(null);
-        return super.updateById(role);
+        if (!super.updateById(role)) {
+            return false;
+        }
+        SysRole saved = getById(current.getRoleId());
+        if (!Objects.equals(current.getRoleCode(), saved.getRoleCode())
+                || !Objects.equals(current.getDsType(), saved.getDsType())
+                || !customScope(current).equals(customScope(saved))) {
+            authorizationService.changeRolePermissions(List.of(current.getRoleId()));
+        }
+        return true;
+    }
+
+    /** 自定义部门按集合比较，调整排列顺序不改变数据权限。 */
+    private Set<String> customScope(SysRole role) {
+        if (DataScopeTypeEnum.fromType(role.getDsType()) != DataScopeTypeEnum.CUSTOM || role.getDsScope() == null) {
+            return Set.of();
+        }
+        return Arrays.stream(role.getDsScope().split(","))
+                .map(String::trim)
+                .filter(id -> !id.isEmpty())
+                .collect(Collectors.toSet());
     }
 
     public List<SysRole> findRolesByUserId(Long userId) {
@@ -65,7 +95,8 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
 
     @Transactional(rollbackFor = {Exception.class})
     public Boolean removeRoleById(Integer id) {
-        SysRole role = this.getById(id);
+        SysRole role = getOne(Wrappers.<SysRole>lambdaQuery()
+                .eq(SysRole::getRoleId, id).last("FOR UPDATE"));
         if (role == null) {
             throw new ServiceException("角色不存在或已删除");
         }
@@ -73,7 +104,11 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
             throw new ServiceException("不能删除系统管理员角色");
         }
         this.sysRoleMenuMapper.delete(Wrappers.<SysRoleMenu>lambdaUpdate().eq(SysRoleMenu::getRoleId, id));
-        return this.removeById(id);
+        if (!this.removeById(id)) {
+            throw new ServiceException("角色删除失败");
+        }
+        authorizationService.changeRolePermissions(List.of(role.getRoleId()));
+        return true;
     }
 
     public Boolean existSysRole(SysRole sysRole) {

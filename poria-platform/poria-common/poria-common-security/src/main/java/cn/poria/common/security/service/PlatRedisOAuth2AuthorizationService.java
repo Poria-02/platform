@@ -31,6 +31,8 @@ import java.security.Principal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
+import java.util.LinkedHashSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -50,8 +52,11 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
     private static final String ADMIN_PASSWORD_VERSION = "admin_password_version";
 
     private static final String ADMIN_FREEZE_VERSION = "admin_freeze_version";
+    private static final String ADMIN_USER_VERSION = "admin_user_version";
+    private static final String ROLE_PERMISSION_VERSION = "role_permission_version";
+    private static final String PENDING_PREFIX = "pending:";
     private static final String FROZEN_PREFIX = "frozen:";
-    private static final String INITIAL_FREEZE_VERSION = "initial";
+    private static final String INITIAL_VERSION = "initial";
 
     private static final String REVISION = PlatRedisOAuth2AuthorizationService.class.getName() + ".revision";
     private static final String ID = "id";
@@ -118,7 +123,45 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
 
     public String getAdminFreezeVersion(String userId) {
         String version = stringRedisTemplate.opsForValue().get(buildKey(ADMIN_FREEZE_VERSION, userId));
-        return version == null ? INITIAL_FREEZE_VERSION : version;
+        return version == null ? INITIAL_VERSION : version;
+    }
+
+    /** 读取账号基本信息前取版本，避免登录途中把旧部门或旧角色绑定到刚变更的版本。 */
+    public String getAdminUserVersion(String userId) {
+        String version = stringRedisTemplate.opsForValue().get(buildKey(ADMIN_USER_VERSION, userId));
+        return version == null ? INITIAL_VERSION : version;
+    }
+
+    /** 每个角色只存一个版本，修改授权时无需扫描全部用户和令牌。 */
+    public Map<String, String> getRolePermissionVersions(Collection<Long> roleIds) {
+        List<String> ids = roleIds.stream().map(String::valueOf).distinct().toList();
+        Map<String, String> versions = readVersions(ids.stream().map(id -> buildKey(ROLE_PERMISSION_VERSION, id)).toList());
+        Map<String, String> snapshot = new HashMap<>();
+        for (String id : ids) {
+            snapshot.put(id, versions.getOrDefault(buildKey(ROLE_PERMISSION_VERSION, id), INITIAL_VERSION));
+        }
+        return snapshot;
+    }
+
+    public void changeRolePermissions(Collection<Long> roleIds) {
+        roleIds.stream().distinct().sorted().forEach(id ->
+                writeVersion(buildKey(ROLE_PERMISSION_VERSION, id.toString()), UUID.randomUUID().toString()));
+    }
+
+    /** 删除、调部门或调整角色时撤销此账号全部设备会话，版本还会拦截变更前发起的并发登录。 */
+    public void changeAdminIdentity(String userId) {
+        Assert.hasText(userId, "userId cannot be empty");
+        writeVersion(buildKey(ADMIN_USER_VERSION, userId), UUID.randomUUID().toString());
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    sessions.revokeAdmin(userId);
+                }
+            });
+        } else {
+            sessions.revokeAdmin(userId);
+        }
     }
 
     public void changeAdminFreezeState(String userId, boolean frozen) {
@@ -126,41 +169,46 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
         writeVersion(buildKey(ADMIN_FREEZE_VERSION, userId), version);
     }
 
+    /**
+     * 持锁到数据库事务结束。待提交期间拒绝旧凭据，防止其他写入把中间标记当成可回滚的历史版本。
+     * 同一角色被不同菜单并发修改时快速失败，由业务事务回滚后重试。
+     */
     private void writeVersion(String key, String version) {
         RLock lock = redissonClient.getLock(key + "::lock");
-        lock.lock();
-        try {
-            if (TransactionSynchronizationManager.isSynchronizationActive()) {
-                String previous = stringRedisTemplate.opsForValue().get(key);
-                TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
-                    @Override
-                    public void afterCompletion(int status) {
-                        if (status == STATUS_ROLLED_BACK) {
-                            restoreVersion(key, version, previous);
-                        }
-                    }
-                });
-            }
-            stringRedisTemplate.opsForValue().set(key, version);
-        } finally {
-            lock.unlock();
+        if (!lock.tryLock()) {
+            throw new IllegalStateException("账号或角色正在调整，请稍后重试");
         }
-    }
-
-    // 事务回滚仅撤回本次操作写入的版本，避免覆盖其他请求后续更新的密码或冻结状态。
-    private void restoreVersion(String key, String version, String previous) {
-        RLock lock = redissonClient.getLock(key + "::lock");
-        lock.lock();
+        boolean deferred = false;
         try {
-            if (version.equals(stringRedisTemplate.opsForValue().get(key))) {
-                if (previous == null) {
-                    stringRedisTemplate.delete(key);
-                } else {
-                    stringRedisTemplate.opsForValue().set(key, previous);
-                }
+            if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+                stringRedisTemplate.opsForValue().set(key, version);
+                return;
             }
+            String previous = stringRedisTemplate.opsForValue().get(key);
+            String pending = PENDING_PREFIX + UUID.randomUUID();
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCompletion(int status) {
+                    try {
+                        if (!pending.equals(stringRedisTemplate.opsForValue().get(key))) {
+                            return;
+                        }
+                        if (status == STATUS_ROLLED_BACK && previous == null) {
+                            stringRedisTemplate.delete(key);
+                        } else {
+                            stringRedisTemplate.opsForValue().set(key, status == STATUS_ROLLED_BACK ? previous : version);
+                        }
+                    } finally {
+                        lock.unlock();
+                    }
+                }
+            });
+            deferred = true;
+            stringRedisTemplate.opsForValue().set(key, pending);
         } finally {
-            lock.unlock();
+            if (!deferred) {
+                lock.unlock();
+            }
         }
     }
 
@@ -325,9 +373,9 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
         if (!PlatLoginType.ADMIN_PASSWORD.equals(user.getLoginType())) {
             return true;
         }
-        List<String> versions = stringRedisTemplate.opsForValue().multiGet(List.of(
-                buildKey(ADMIN_PASSWORD_VERSION, user.getId()), buildKey(ADMIN_FREEZE_VERSION, user.getId())));
-        return matchesVersions(user, versions.get(0), versions.get(1));
+        Set<String> keys = new LinkedHashSet<>();
+        collectVersionKeys(user, keys);
+        return matchesVersions(user, readVersions(keys));
     }
 
     private PlatUser loginUser(OAuth2Authorization authorization) {
@@ -340,12 +388,55 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
         return null;
     }
 
-    private boolean matchesVersions(PlatUser user, String passwordVersion, String freezeVersion) {
-        if (passwordVersion != null && !passwordVersion.equals(user.getPasswordVersion())) {
+    private void collectVersionKeys(PlatUser user, Set<String> keys) {
+        keys.add(buildKey(ADMIN_PASSWORD_VERSION, user.getId()));
+        keys.add(buildKey(ADMIN_FREEZE_VERSION, user.getId()));
+        keys.add(buildKey(ADMIN_USER_VERSION, user.getId()));
+        if (user.getRoles() != null) {
+            user.getRoles().forEach(role -> keys.add(buildKey(ROLE_PERMISSION_VERSION, role)));
+        }
+    }
+
+    private Map<String, String> readVersions(Collection<String> keys) {
+        if (keys.isEmpty()) {
+            return Map.of();
+        }
+        List<String> values = stringRedisTemplate.opsForValue().multiGet(keys);
+        Assert.state(values != null && values.size() == keys.size(), "读取账号版本失败");
+        Map<String, String> versions = new HashMap<>();
+        int index = 0;
+        for (String key : keys) {
+            String version = values.get(index++);
+            if (version != null) {
+                versions.put(key, version);
+            }
+        }
+        return versions;
+    }
+
+    /** 普通请求、授权码兑换、刷新、静默续期和在线列表复用同一判定。旧版本会话缺少快照，需要重新登录。 */
+    private boolean matchesVersions(PlatUser user, Map<String, String> versions) {
+        if (user.getPasswordExpiresAt() <= System.currentTimeMillis() || user.getRoles() == null
+                || user.getPermissionVersions() == null || !user.getRoles().equals(user.getPermissionVersions().keySet())) {
             return false;
         }
-        String current = freezeVersion == null ? INITIAL_FREEZE_VERSION : freezeVersion;
-        return !current.startsWith(FROZEN_PREFIX) && current.equals(user.getFreezeVersion());
+        String password = versions.get(buildKey(ADMIN_PASSWORD_VERSION, user.getId()));
+        if (password != null && !password.equals(user.getPasswordVersion())) {
+            return false;
+        }
+        String freeze = versions.getOrDefault(buildKey(ADMIN_FREEZE_VERSION, user.getId()), INITIAL_VERSION);
+        String identity = versions.getOrDefault(buildKey(ADMIN_USER_VERSION, user.getId()), INITIAL_VERSION);
+        if (freeze.startsWith(FROZEN_PREFIX) || freeze.startsWith(PENDING_PREFIX) || !freeze.equals(user.getFreezeVersion())
+                || identity.startsWith(PENDING_PREFIX) || !identity.equals(user.getUserVersion())) {
+            return false;
+        }
+        for (String role : user.getRoles()) {
+            String value = versions.getOrDefault(buildKey(ROLE_PERMISSION_VERSION, role), INITIAL_VERSION);
+            if (value.startsWith(PENDING_PREFIX) || !value.equals(user.getPermissionVersions().get(role))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** 批量读取访问令牌、账号版本和设备会话，避免令牌管理分页时逐条访问 Redis。 */
@@ -380,8 +471,7 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
             }
         }
 
-        List<String> versionKeys = new ArrayList<>();
-        Map<String, Integer> offsets = new HashMap<>();
+        Set<String> versionKeys = new LinkedHashSet<>();
         Map<String, Integer> sessionOffsets = new HashMap<>();
         List<String> sessionKeys = new ArrayList<>();
         for (OAuth2Authorization authorization : authorizations) {
@@ -389,28 +479,23 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
             if (user == null) {
                 continue;
             }
-            if (PlatLoginType.ADMIN_PASSWORD.equals(user.getLoginType()) && !offsets.containsKey(user.getId())) {
-                offsets.put(user.getId(), versionKeys.size());
-                versionKeys.add(buildKey(ADMIN_PASSWORD_VERSION, user.getId()));
-                versionKeys.add(buildKey(ADMIN_FREEZE_VERSION, user.getId()));
+            if (PlatLoginType.ADMIN_PASSWORD.equals(user.getLoginType())) {
+                collectVersionKeys(user, versionKeys);
             }
             if (user.getSessionId() != null && !sessionOffsets.containsKey(sessions.key(user))) {
                 sessionOffsets.put(sessions.key(user), sessionKeys.size());
                 sessionKeys.add(sessions.key(user));
             }
         }
-        List<String> versions = versionKeys.isEmpty() ? List.of() : stringRedisTemplate.opsForValue().multiGet(versionKeys);
+        Map<String, String> versions = readVersions(versionKeys);
         List<Object> devices = sessionKeys.isEmpty() ? List.of() : redisTemplate.opsForValue().multiGet(sessionKeys);
         return authorizations.stream().filter(authorization -> {
             PlatUser user = loginUser(authorization);
             if (user == null || user.getSessionId() == null) {
                 return AuthorizationGrantType.CLIENT_CREDENTIALS.equals(authorization.getAuthorizationGrantType());
             }
-            if (PlatLoginType.ADMIN_PASSWORD.equals(user.getLoginType())) {
-                int offset = offsets.get(user.getId());
-                if (!matchesVersions(user, versions.get(offset), versions.get(offset + 1))) {
-                    return false;
-                }
+            if (PlatLoginType.ADMIN_PASSWORD.equals(user.getLoginType()) && !matchesVersions(user, versions)) {
+                return false;
             }
             return sessions.active(user, authorization.getRegisteredClientId(),
                     devices.get(sessionOffsets.get(sessions.key(user))));

@@ -89,6 +89,24 @@ public class PlatUser extends User implements OAuth2AuthenticatedPrincipal {
     @Getter
     private final String passwordVersion;
 
+    /** 登录时的账号版本，删除用户、调整所属部门或重新分配角色后失效。 */
+    @JsonIgnore
+    @Getter
+    @Setter
+    private String userVersion;
+
+    /** 按角色 ID 记录权限版本，任意一个角色变更都要求重新获取完整权限。 */
+    @JsonIgnore
+    @Getter
+    @Setter
+    private Map<String, String> permissionVersions;
+
+    /** 密码到期时间戳，静默续期和刷新令牌都不能延后此时限。 */
+    @JsonIgnore
+    @Getter
+    @Setter
+    private long passwordExpiresAt;
+
     /** 同一浏览器登录产生的多个授权共用该标识，重新换码不增加设备数量。 */
     @JsonIgnore
     @Getter

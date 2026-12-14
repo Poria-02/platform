@@ -1,5 +1,6 @@
 package cn.poria.common.security.service;
 
+import cn.poria.common.security.constant.PlatLoginType;
 import lombok.RequiredArgsConstructor;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
@@ -13,6 +14,7 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -47,7 +49,7 @@ final class PlatSessionRegistry {
             sessions.removeIf(session -> !session.matchesVersion(user));
             if (newLogin) {
                 sessions.add(new Session(id, Set.of(clientId), now, now, idleSeconds, maxSeconds,
-                        user.getPasswordVersion(), user.getFreezeVersion()));
+                        user.getPasswordVersion(), user.getFreezeVersion(), user.getUserVersion(), user.getPermissionVersions()));
             } else {
                 Session previous = sessions.stream().filter(session -> session.id().equals(id)).findFirst()
                         .orElseThrow(() -> new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT));
@@ -55,7 +57,7 @@ final class PlatSessionRegistry {
                 clients.add(clientId);
                 Session bound = new Session(id, clients, previous.created(), previous.lastActive(),
                         Math.min(idleSeconds, previous.idleSeconds()), Math.min(maxSeconds, previous.maxSeconds()),
-                        previous.passwordVersion(), previous.freezeVersion());
+                        previous.passwordVersion(), previous.freezeVersion(), previous.userVersion(), previous.permissionVersions());
                 if (bound.expiresAt() <= now) {
                     throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
                 }
@@ -97,7 +99,8 @@ final class PlatSessionRegistry {
             if (currentUser.test(user)) {
                 sessions.replaceAll(session -> session.id().equals(user.getSessionId()) && session.matchesVersion(user)
                         ? new Session(session.id(), session.clients(), session.created(), now, session.idleSeconds(),
-                        session.maxSeconds(), session.passwordVersion(), session.freezeVersion()) : session);
+                        session.maxSeconds(), session.passwordVersion(), session.freezeVersion(),
+                        session.userVersion(), session.permissionVersions()) : session);
             }
         });
     }
@@ -106,8 +109,24 @@ final class PlatSessionRegistry {
         update(user, (sessions, now) -> sessions.removeIf(session -> session.id().equals(user.getSessionId())));
     }
 
+    /** 与活动上报使用同一把锁，防止删除后被并发的旧会话写回。 */
+    void revokeAdmin(String userId) {
+        String key = key(PlatLoginType.ADMIN_PASSWORD, userId);
+        RLock lock = redissonClient.getLock(key + "::lock");
+        lock.lock();
+        try {
+            redisTemplate.delete(key);
+        } finally {
+            lock.unlock();
+        }
+    }
+
     String key(PlatUser user) {
-        return "token::sessions::" + user.getLoginType() + "::" + user.getId();
+        return key(user.getLoginType(), user.getId());
+    }
+
+    private String key(String type, String id) {
+        return "token::sessions::" + type + "::" + id;
     }
 
     private void update(PlatUser user, BiConsumer<List<Session>, Long> change) {
@@ -136,7 +155,8 @@ final class PlatSessionRegistry {
 
     /** 仅存放会话归属、版本和时间，避免复制用户资料和登录凭据。 */
     private record Session(String id, Set<String> clients, long created, long lastActive, int idleSeconds,
-                           int maxSeconds, String passwordVersion, String freezeVersion) implements Serializable {
+                           int maxSeconds, String passwordVersion, String freezeVersion,
+                           String userVersion, Map<String, String> permissionVersions) implements Serializable {
 
         long expiresAt() {
             return Math.min(lastActive + idleSeconds * 1000L, created + maxSeconds * 1000L);
@@ -144,7 +164,9 @@ final class PlatSessionRegistry {
 
         boolean matchesVersion(PlatUser user) {
             return Objects.equals(passwordVersion, user.getPasswordVersion())
-                    && Objects.equals(freezeVersion, user.getFreezeVersion());
+                    && Objects.equals(freezeVersion, user.getFreezeVersion())
+                    && Objects.equals(userVersion, user.getUserVersion())
+                    && Objects.equals(permissionVersions, user.getPermissionVersions());
         }
     }
 }

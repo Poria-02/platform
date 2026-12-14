@@ -3,10 +3,13 @@ package cn.poria.upms.service.impl;
 import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.constant.enums.MenuTypeEnum;
-import cn.poria.upms.api.entity.SysRoleMenu;
-import cn.poria.upms.api.entity.SysMenu;
-import cn.poria.upms.mapper.SysMenuMapper;
 import cn.poria.common.core.exception.ServiceException;
+import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
+import cn.poria.upms.api.entity.SysMenu;
+import cn.poria.upms.api.entity.SysRole;
+import cn.poria.upms.api.entity.SysRoleMenu;
+import cn.poria.upms.mapper.SysMenuMapper;
+import cn.poria.upms.mapper.SysRoleMapper;
 import cn.poria.upms.mapper.SysRoleMenuMapper;
 import cn.poria.upms.service.SysRoleMenuService;
 import cn.poria.upms.support.AdminRoleGuard;
@@ -15,7 +18,7 @@ import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.CacheManager;
-import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.transaction.TransactionAwareCacheDecorator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -37,15 +40,29 @@ public class SysRoleMenuServiceImpl extends ServiceImpl<SysRoleMenuMapper, SysRo
 
     private final SysMenuMapper sysMenuMapper;
 
+    private final SysRoleMapper sysRoleMapper;
+
     private final AdminRoleGuard adminRoleGuard;
 
+    private final PlatRedisOAuth2AuthorizationService authorizationService;
+
+    @Override
     @Transactional(rollbackFor = {Exception.class})
-    @CacheEvict(value = CacheConstants.MENU_DETAILS, allEntries = true)
     public Boolean saveRoleMenus(String role, Integer roleId, String menuIds) {
+        // 先锁定授权目标，再按菜单 ID 顺序读取最新配置，避免并发删角色或删菜单后重新写入失效关联。
+        if (sysRoleMapper.selectOne(Wrappers.<SysRole>lambdaQuery()
+                .select(SysRole::getRoleId).eq(SysRole::getRoleId, roleId).last("FOR UPDATE")) == null) {
+            throw new ServiceException("角色不存在或已删除");
+        }
+        List<SysMenu> menus = this.sysMenuMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
+                .select(SysMenu::getMenuId, SysMenu::getParentId, SysMenu::getPlatform,
+                        SysMenu::getType, SysMenu::getPath, SysMenu::getPermission)
+                .orderByAsc(SysMenu::getMenuId).last("FOR UPDATE"));
         Set<String> profilePermissions = Set.of("sys_user_profile", "sys_user_profile_edit");
-        List<SysMenu> personalMenus = this.sysMenuMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
-                .eq(SysMenu::getPlatform, "admin")
-                .in(SysMenu::getPermission, profilePermissions));
+        List<SysMenu> personalMenus = menus.stream()
+                .filter(menu -> "admin".equals(menu.getPlatform()) && menu.getPermission() != null
+                        && profilePermissions.contains(menu.getPermission()))
+                .toList();
         Set<String> permissions = personalMenus.stream()
                 .map(SysMenu::getPermission)
                 .collect(Collectors.toSet());
@@ -63,9 +80,6 @@ public class SysRoleMenuServiceImpl extends ServiceImpl<SysRoleMenuMapper, SysRo
                 .map(menu -> Math.toIntExact(menu.getMenuId()))
                 .forEach(ids::add);
         // 所有角色保留消息查看入口及上级目录，不自动授予新增、编辑和删除按钮。
-        List<SysMenu> menus = this.sysMenuMapper.selectList(Wrappers.<SysMenu>lambdaQuery()
-                .select(SysMenu::getMenuId, SysMenu::getParentId, SysMenu::getPlatform,
-                        SysMenu::getType, SysMenu::getPath, SysMenu::getPermission));
         List<SysMenu> pageMenus = menus.stream()
                 .filter(menu -> "admin".equals(menu.getPlatform()) && MenuTypeEnum.LEFT_MENU.getType().equals(menu.getType()))
                 .toList();
@@ -83,11 +97,21 @@ public class SysRoleMenuServiceImpl extends ServiceImpl<SysRoleMenuMapper, SysRo
                 menu = pagesById.get(menu.getParentId());
             }
         }
+        Set<Long> activeIds = menus.stream().map(SysMenu::getMenuId).collect(Collectors.toSet());
+        if (ids.stream().anyMatch(id -> !activeIds.contains(id.longValue()))) {
+            throw new ServiceException("菜单不存在或已删除，请刷新后重试");
+        }
         if (!adminRoleGuard.isAdministratorRole(roleId.longValue())) {
             Set<Long> restricted = ClientMenuPolicy.restrictedIds(menus);
             if (ids.stream().anyMatch(id -> restricted.contains(id.longValue()))) {
                 throw new ServiceException("OAuth 客户端菜单和接口权限只能授予系统管理员角色");
             }
+        }
+        Set<Integer> previous = list(Wrappers.<SysRoleMenu>lambdaQuery()
+                .select(SysRoleMenu::getMenuId).eq(SysRoleMenu::getRoleId, roleId).last("FOR UPDATE"))
+                .stream().map(SysRoleMenu::getMenuId).collect(Collectors.toSet());
+        if (previous.equals(ids)) {
+            return true;
         }
         List<SysRoleMenu> roleMenuList = ids.stream().map(menuId -> {
             SysRoleMenu roleMenu = new SysRoleMenu();
@@ -99,7 +123,8 @@ public class SysRoleMenuServiceImpl extends ServiceImpl<SysRoleMenuMapper, SysRo
         if (!this.saveBatch(roleMenuList)) {
             throw new ServiceException("角色权限保存失败");
         }
-        Objects.requireNonNull(this.cacheManager.getCache(CacheConstants.USER_DETAILS)).clear();
+        authorizationService.changeRolePermissions(List.of(roleId.longValue()));
+        new TransactionAwareCacheDecorator(Objects.requireNonNull(cacheManager.getCache(CacheConstants.USER_DETAILS))).clear();
         return Boolean.TRUE;
     }
 }
