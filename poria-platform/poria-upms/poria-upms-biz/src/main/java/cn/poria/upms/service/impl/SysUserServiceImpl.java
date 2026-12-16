@@ -15,6 +15,7 @@ import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.constant.CommonConstants;
+import cn.poria.common.core.constant.ServiceNameConstants;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.IPUtils;
 import cn.poria.common.core.util.R;
@@ -121,6 +122,9 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
 
     @Value("#{'${write.mobiles}'.split(',')}")
     private List<String> writeMobiles;
+
+    @Value(ServiceNameConstants.MESSAGE_SERVICE)
+    private String messageServiceUrl;
 
     @Transactional(rollbackFor = {Exception.class})
     public Boolean saveUser(UserDTO userDto) {
@@ -610,7 +614,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                     return R.failed(Boolean.FALSE, "验证码发送过频繁");
                 } else {
                     String code = RandomUtil.randomNumbers(Integer.parseInt("4"));
-                    String body = HttpUtil.createPost("http://poria-message:8001/inner/sms/send")
+                    String body = HttpUtil.createPost(StrUtil.removeSuffix(messageServiceUrl, "/") + "/inner/sms/send")
                             .body(JSONUtil.createObj()
                                     .set("key", "VERIFY_CODE")
                                     .set("phones", model.getMobile())

@@ -1,6 +1,7 @@
 package cn.poria.common.data.conver;
 
 import cn.hutool.core.collection.CollectionUtil;
+import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.constant.SecurityConstants;
 import cn.poria.common.core.constant.ServiceNameConstants;
 import cn.poria.common.core.util.R;
@@ -14,6 +15,7 @@ import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.expression.Expression;
 import org.springframework.expression.ExpressionParser;
@@ -42,6 +44,9 @@ public class DictAspect {
 
 	@Autowired
 	private RestTemplate restTemplate;
+
+	@Value(ServiceNameConstants.UPMS_SERVICE)
+	private String upmsServiceUrl;
 
 	private final String URL = "/dict/items/";
 
@@ -87,6 +92,7 @@ public class DictAspect {
 		String key = dict.key();
 		String value = dict.value();
 		String dictCode = dict.dictCode();
+		String serviceUrl = StrUtil.removeSuffix(upmsServiceUrl, "/");
 		Map map = null;
 		HttpHeaders requestHeaders = new HttpHeaders();
 		requestHeaders.add(SecurityConstants.FROM, SecurityConstants.FROM_IN);
@@ -94,7 +100,7 @@ public class DictAspect {
 
 		if (DictType.ITEM.equals(dict.dictType())) {
 			ResponseEntity<R<List<DictItem>>> response =
-					restTemplate.exchange(ServiceNameConstants.UPMS_SERVICE + URL + dictCode, HttpMethod.GET, requestEntity,
+					restTemplate.exchange(serviceUrl + URL + dictCode, HttpMethod.GET, requestEntity,
                             new ParameterizedTypeReference<>() {});
             if (response.getBody() != null && response.getBody().isSuccess()) {
                 R<List<DictItem>> r = response.getBody();
@@ -105,7 +111,7 @@ public class DictAspect {
 
         } else if (DictType.TREE.equals(dict.dictType())) {
 			ResponseEntity<R<List<TreeDictItemVo>>> response =
-					restTemplate.exchange(ServiceNameConstants.UPMS_SERVICE +  TREE_URL + dictCode, HttpMethod.GET, requestEntity,
+					restTemplate.exchange(serviceUrl + TREE_URL + dictCode, HttpMethod.GET, requestEntity,
                             new ParameterizedTypeReference<>() {});
             if (response.getBody() != null && response.getBody().isSuccess()) {
                 R<List<TreeDictItemVo>> r = response.getBody();

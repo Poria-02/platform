@@ -17,4 +17,12 @@ public interface ServiceNameConstants {
 
 	String LOG_SERVICE = "${PORIA_LOG:http://poria-log:8046}";
 
+	String ALIMA_SERVICE = "${PORIA_ALIMA:http://poria-alima:8034}";
+
+	String CUSTOMER_SERVICE = "${PORIA_CUSTOMER:http://poria-customer:8004}";
+
+	String WXMA_SERVICE = "${PORIA_WXMA:http://poria-wxma:8023}";
+
+	String WXMP_SERVICE = "${PORIA_WXMP:http://poria-wxmp:9994}";
+
 }

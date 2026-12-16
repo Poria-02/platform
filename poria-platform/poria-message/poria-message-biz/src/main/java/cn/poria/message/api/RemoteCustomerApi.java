@@ -1,6 +1,7 @@
 package cn.poria.message.api;
 
 import cn.poria.common.core.constant.SecurityConstants;
+import cn.poria.common.core.constant.ServiceNameConstants;
 import cn.poria.common.core.util.R;
 import cn.poria.message.integration.customer.vo.UserAccountBindVo;
 import cn.poria.message.integration.customer.vo.response.company.CusCompanyInnerVo;
@@ -12,7 +13,7 @@ import java.util.Map;
 
 /** 消息服务使用的远程接口契约，保留原有 HTTP 路径和响应格式。 */
 @Hidden
-@FeignClient(name = "remoteCustomerApi", url = "${PORIA_CUSTOMER:http://poria-customer:8004}")
+@FeignClient(name = "remoteCustomerApi", url = ServiceNameConstants.CUSTOMER_SERVICE)
 public interface RemoteCustomerApi {
     @GetMapping("/inner/company/{id}")
     R<CusCompanyInnerVo> findCompanyInfo(@PathVariable("id") String id, @RequestHeader(SecurityConstants.FROM) String from);

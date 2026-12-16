@@ -1,5 +1,5 @@
 server:
-  port: ${SERVER_PORT:8007}
+  port: ${SERVER_PORT:8001}
 
 spring:
   application:

@@ -1,9 +1,11 @@
 package cn.poria.common.data.conver;
 
 import cn.hutool.core.collection.CollectionUtil;
+import cn.hutool.core.util.StrUtil;
 import cn.hutool.json.JSONObject;
 import cn.hutool.json.JSONUtil;
 import cn.poria.common.core.constant.SecurityConstants;
+import cn.poria.common.core.constant.ServiceNameConstants;
 import cn.poria.common.core.util.R;
 import cn.poria.common.data.conver.annotation.Tag;
 import cn.poria.common.data.conver.annotation.Tags;
@@ -14,6 +16,7 @@ import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.expression.Expression;
 import org.springframework.expression.ExpressionParser;
@@ -43,7 +46,10 @@ public class TagAspect {
 	@Autowired
 	private RestTemplate restTemplate;
 
-	private final String URL = "http://poria-upms:4000/tagItem/items/";
+	@Value(ServiceNameConstants.UPMS_SERVICE)
+	private String upmsServiceUrl;
+
+	private final String URL = "/tagItem/items/";
 
 	@Around("@annotation(tags)")
 	public Object invoked(ProceedingJoinPoint point, Tags tags) throws Throwable {
@@ -90,7 +96,7 @@ public class TagAspect {
 		HttpEntity<String> requestEntity = new HttpEntity<>(null, requestHeaders);
 
 			ResponseEntity<R<List<TagItem>>> response =
-					restTemplate.exchange(URL + tagKey, HttpMethod.GET, requestEntity,
+					restTemplate.exchange(StrUtil.removeSuffix(upmsServiceUrl, "/") + URL + tagKey, HttpMethod.GET, requestEntity,
                             new ParameterizedTypeReference<>() {
                             });
         if (response.getBody() != null && response.getBody().isSuccess()) {

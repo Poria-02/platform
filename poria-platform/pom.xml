@@ -12,7 +12,7 @@
 
 
 	<properties>
-		<poria.version>2026-SNAPSHOT</poria.version>
+		<poria.version>${project.version}</poria.version>
         <spring-boot.version>3.5.9</spring-boot.version>
 		<spring-cloud.version>2025.0.2</spring-cloud.version>
 		<java.version>21</java.version>
@@ -76,7 +76,7 @@
 			<dependency>
 				<groupId>cn.poria</groupId>
 				<artifactId>poria-upms-api</artifactId>
-				<version>1.0.0</version>
+				<version>${poria.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>org.springframework.boot</groupId>

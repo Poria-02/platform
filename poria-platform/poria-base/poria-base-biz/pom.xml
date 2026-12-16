@@ -17,7 +17,7 @@
         <dependency>
             <groupId>cn.poria</groupId>
             <artifactId>poria-base-api</artifactId>
-            <version>2026-SNAPSHOT</version>
+            <version>${poria.version}</version>
         </dependency>
         <dependency>
             <groupId>cn.poria</groupId>

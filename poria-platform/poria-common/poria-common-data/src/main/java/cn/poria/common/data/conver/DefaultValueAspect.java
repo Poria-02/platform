@@ -1,6 +1,7 @@
 package cn.poria.common.data.conver;
 
 import cn.hutool.core.util.StrUtil;
+import cn.poria.common.core.constant.ServiceNameConstants;
 import cn.poria.common.core.util.R;
 import cn.poria.common.data.conver.annotation.DefaultValue;
 import com.baomidou.mybatisplus.core.metadata.IPage;
@@ -9,6 +10,7 @@ import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.expression.Expression;
 import org.springframework.expression.ExpressionParser;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
@@ -32,7 +34,10 @@ public class DefaultValueAspect {
 	@Autowired
 	private RestTemplate restTemplate;
 
-	private final String URL = "http://poria-upms:4000/param/publicValue/";
+	@Value(ServiceNameConstants.UPMS_SERVICE)
+	private String upmsServiceUrl;
+
+	private final String URL = "/param/publicValue/";
 
 	@Around("@annotation(defaultValue)")
 	public Object invoked(ProceedingJoinPoint point, DefaultValue defaultValue) throws Throwable {
@@ -54,7 +59,7 @@ public class DefaultValueAspect {
 		String key = defaultValue.key();
 
 		//根据key 查询默认类型参数值
-		ResponseEntity<R> response = restTemplate.getForEntity(URL + key,R.class);
+		ResponseEntity<R> response = restTemplate.getForEntity(StrUtil.removeSuffix(upmsServiceUrl, "/") + URL + key, R.class);
 		Object value = response.getBody().getData();
 		if(value == null){
 			return;

@@ -7,11 +7,11 @@
     <groupId>cn.poria</groupId>
     <artifactId>poria-common-bom</artifactId>
     <packaging>pom</packaging>
-    <version>${poria.version}</version>
+    <version>2026-SNAPSHOT</version>
     <description>公共版本控制</description>
 
     <properties>
-		<poria.version>2026-SNAPSHOT</poria.version>
+		<poria.version>${project.version}</poria.version>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
 		<fastjson.version>1.2.83</fastjson.version>
 		<knife4j.version>3.0.5</knife4j.version>
