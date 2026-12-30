@@ -7,12 +7,12 @@ import org.apache.fesod.sheet.metadata.data.ReadCellData;
 import org.apache.fesod.sheet.metadata.data.WriteCellData;
 import org.apache.fesod.sheet.metadata.property.ExcelContentProperty;
 
-import java.text.ParseException;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 
+import static cn.poria.common.excel.converters.LocalDateTimeStringConverter.formatter;
+
 /**
- * LocalDate and string converter
  * 默认使用 ISO 本地日期格式，列上配置的日期格式可覆盖默认值。
  *
  * @author L.cm
@@ -25,7 +25,7 @@ public enum LocalDateStringConverter implements Converter<LocalDate> {
 	INSTANCE;
 
 	@Override
-	public Class supportJavaTypeKey() {
+	public Class<?> supportJavaTypeKey() {
 		return LocalDate.class;
 	}
 
@@ -35,29 +35,15 @@ public enum LocalDateStringConverter implements Converter<LocalDate> {
 	}
 
 	@Override
-	public LocalDate convertToJavaData(ReadCellData cellData, ExcelContentProperty contentProperty,
-			GlobalConfiguration globalConfiguration) throws ParseException {
-		if (contentProperty == null || contentProperty.getDateTimeFormatProperty() == null) {
-			return LocalDate.parse(cellData.getStringValue());
-		}
-		else {
-			DateTimeFormatter formatter = DateTimeFormatter
-				.ofPattern(contentProperty.getDateTimeFormatProperty().getFormat());
-			return LocalDate.parse(cellData.getStringValue(), formatter);
-		}
+	public LocalDate convertToJavaData(ReadCellData<?> cellData, ExcelContentProperty contentProperty,
+			GlobalConfiguration globalConfiguration) {
+		return LocalDate.parse(cellData.getStringValue().trim(), formatter(contentProperty, DateTimeFormatter.ISO_LOCAL_DATE));
 	}
 
 	@Override
 	public WriteCellData<String> convertToExcelData(LocalDate value, ExcelContentProperty contentProperty,
 			GlobalConfiguration globalConfiguration) {
-		DateTimeFormatter formatter;
-		if (contentProperty == null || contentProperty.getDateTimeFormatProperty() == null) {
-			formatter = DateTimeFormatter.ISO_LOCAL_DATE;
-		}
-		else {
-			formatter = DateTimeFormatter.ofPattern(contentProperty.getDateTimeFormatProperty().getFormat());
-		}
-		return new WriteCellData<>(value.format(formatter));
+		return new WriteCellData<>(value.format(formatter(contentProperty, DateTimeFormatter.ISO_LOCAL_DATE)));
 	}
 
 }

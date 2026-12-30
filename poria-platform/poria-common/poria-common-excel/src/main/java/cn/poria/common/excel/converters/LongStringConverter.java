@@ -7,10 +7,7 @@ import org.apache.fesod.sheet.metadata.data.ReadCellData;
 import org.apache.fesod.sheet.metadata.data.WriteCellData;
 import org.apache.fesod.sheet.metadata.property.ExcelContentProperty;
 
-import java.text.ParseException;
-
 /**
- * Long and string converter
  * 导出时使用文本单元格保存长整数，使标识等长数字保留完整精度。
  *
  * @author L.cm
@@ -23,7 +20,7 @@ public enum LongStringConverter implements Converter<Long> {
 	INSTANCE;
 
 	@Override
-	public Class supportJavaTypeKey() {
+	public Class<?> supportJavaTypeKey() {
 		return Long.class;
 	}
 
@@ -33,9 +30,9 @@ public enum LongStringConverter implements Converter<Long> {
 	}
 
 	@Override
-	public Long convertToJavaData(ReadCellData cellData, ExcelContentProperty contentProperty,
-			GlobalConfiguration globalConfiguration) throws ParseException {
-		return Long.parseLong(cellData.getStringValue());
+	public Long convertToJavaData(ReadCellData<?> cellData, ExcelContentProperty contentProperty,
+			GlobalConfiguration globalConfiguration) {
+		return Long.valueOf(cellData.getStringValue().trim());
 	}
 
 	@Override

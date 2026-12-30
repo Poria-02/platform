@@ -32,9 +32,7 @@ public class ErrorMessage {
 	}
 
 	public ErrorMessage(String error) {
-		HashSet<String> objects = new HashSet<>();
-		objects.add(error);
-		this.errors = objects;
+		errors.add(error);
 	}
 
 }

@@ -7,12 +7,8 @@ import org.apache.fesod.sheet.metadata.data.ReadCellData;
 import org.apache.fesod.sheet.metadata.data.WriteCellData;
 import org.apache.fesod.sheet.metadata.property.ExcelContentProperty;
 
-import java.text.ParseException;
-import java.util.Arrays;
-import java.util.stream.Collectors;
-
 /**
- * 在 Excel 文本和字符串数组之间转换。读入时按逗号拆分，写出时直接拼接各元素。
+ * 在 Excel 文本和字符串数组之间转换。导入和导出统一使用英文逗号分隔，保留末尾空元素。
  *
  * @author L.cm
  */
@@ -24,7 +20,7 @@ public enum StringArrayConverter implements Converter<String[]> {
 	INSTANCE;
 
 	@Override
-	public Class supportJavaTypeKey() {
+	public Class<?> supportJavaTypeKey() {
 		return String[].class;
 	}
 
@@ -34,15 +30,15 @@ public enum StringArrayConverter implements Converter<String[]> {
 	}
 
 	@Override
-	public String[] convertToJavaData(ReadCellData cellData, ExcelContentProperty contentProperty,
-			GlobalConfiguration globalConfiguration) throws ParseException {
-		return cellData.getStringValue().split(",");
+	public String[] convertToJavaData(ReadCellData<?> cellData, ExcelContentProperty contentProperty,
+			GlobalConfiguration globalConfiguration) {
+		return cellData.getStringValue().split(",", -1);
 	}
 
 	@Override
 	public WriteCellData<String> convertToExcelData(String[] value, ExcelContentProperty contentProperty,
 			GlobalConfiguration globalConfiguration) {
-		return new WriteCellData<>(Arrays.stream(value).collect(Collectors.joining()));
+		return new WriteCellData<>(String.join(",", value));
 	}
 
 }

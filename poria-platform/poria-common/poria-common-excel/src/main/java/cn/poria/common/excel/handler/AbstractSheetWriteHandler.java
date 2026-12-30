@@ -1,17 +1,22 @@
 package cn.poria.common.excel.handler;
 
+import cn.poria.common.excel.ExcelHandlerConfiguration;
 import cn.poria.common.excel.annotation.ResponseExcel;
 import cn.poria.common.excel.annotation.Sheet;
 import cn.poria.common.excel.aop.DynamicNameAspect;
 import cn.poria.common.excel.config.ExcelConfigProperties;
-import cn.poria.common.excel.converters.*;
 import cn.poria.common.excel.enhance.WriterBuilderEnhancer;
 import cn.poria.common.excel.head.HeadGenerator;
 import cn.poria.common.excel.head.HeadMeta;
 import cn.poria.common.excel.head.I18nHeaderCellWriteHandler;
 import cn.poria.common.excel.kit.ExcelException;
-import org.apache.fesod.sheet.FesodSheet;
+import jakarta.servlet.http.HttpServletResponse;
+import lombok.Getter;
+import lombok.RequiredArgsConstructor;
+import lombok.Setter;
+import lombok.SneakyThrows;
 import org.apache.fesod.sheet.ExcelWriter;
+import org.apache.fesod.sheet.FesodSheet;
 import org.apache.fesod.sheet.converters.Converter;
 import org.apache.fesod.sheet.converters.ConverterKeyBuild;
 import org.apache.fesod.sheet.write.builder.ExcelWriterBuilder;
@@ -19,11 +24,6 @@ import org.apache.fesod.sheet.write.builder.ExcelWriterSheetBuilder;
 import org.apache.fesod.sheet.write.handler.WriteHandler;
 import org.apache.fesod.sheet.write.metadata.WriteSheet;
 import org.apache.fesod.sheet.write.metadata.holder.WriteWorkbookHolder;
-import jakarta.servlet.http.HttpServletResponse;
-import lombok.Getter;
-import lombok.RequiredArgsConstructor;
-import lombok.Setter;
-import lombok.SneakyThrows;
 import org.springframework.beans.BeanUtils;
 import org.springframework.beans.BeansException;
 import org.springframework.beans.factory.ObjectProvider;
@@ -34,23 +34,17 @@ import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.MediaTypeFactory;
-import org.springframework.util.Assert;
-import org.springframework.util.CollectionUtils;
 import org.springframework.util.StringUtils;
 import org.springframework.web.context.request.RequestAttributes;
 import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.util.UriUtils;
 
-import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.UnsupportedEncodingException;
-import java.lang.reflect.Modifier;
-import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeFormatter;
 import java.util.Arrays;
 import java.util.List;
-import java.util.Objects;
-import java.util.UUID;
 
 /**
  * 处理单表和多表共用的下载响应、模板加载、转换器注册和表头构建。
@@ -60,6 +54,8 @@ import java.util.UUID;
  */
 @RequiredArgsConstructor
 public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, ApplicationContextAware {
+
+    private static final DateTimeFormatter FILE_NAME_FORMAT = DateTimeFormatter.ofPattern("yyyyMMdd_HHmmss");
 
     private final ExcelConfigProperties configProperties;
 
@@ -75,43 +71,66 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
     private I18nHeaderCellWriteHandler i18nHeaderCellWriteHandler;
 
     @Override
-    public void check(ResponseExcel responseExcel) {
-        if (responseExcel.sheets().length == 0) {
-            throw new ExcelException("@ResponseExcel sheet 配置不合法");
+    public void check(ResponseExcel excel) {
+        if (excel.sheets().length == 0) {
+            throw new ExcelException("@ResponseExcel 至少需要配置一个工作表");
         }
+        if (excel.fill() && !StringUtils.hasText(excel.template())) {
+            throw new ExcelException("填充模式需要指定 Excel 模板");
+        }
+        if (StringUtils.hasText(excel.template()) && !templateResource(excel.template()).exists()) {
+            throw new ExcelException("找不到 Excel 模板：" + excel.template());
+        }
+    }
+
+    private ClassPathResource templateResource(String template) {
+        return new ClassPathResource(configProperties.getTemplatePath() + "/" + template);
+    }
+
+    protected boolean validRows(List<?> rows) {
+        return rows.stream().allMatch(row -> row != null && !(row instanceof List<?>));
     }
 
     @Override
-    @SneakyThrows(ExcelException.class)
-    public void export(Object o, HttpServletResponse response, ResponseExcel responseExcel) {
-        prepareResponse(response, responseExcel);
-        write(o, response, responseExcel);
+    public void export(Object data, HttpServletResponse response, ResponseExcel excel) {
+        prepareResponse(response, excel);
+        write(data, response, excel);
     }
 
-    protected void prepareResponse(HttpServletResponse response, ResponseExcel responseExcel) {
-        check(responseExcel);
-        RequestAttributes requestAttributes = RequestContextHolder.getRequestAttributes();
-        String name = (String) Objects.requireNonNull(requestAttributes)
-                .getAttribute(DynamicNameAspect.EXCEL_NAME_KEY, RequestAttributes.SCOPE_REQUEST);
-        if (name == null) {
-            name = UUID.randomUUID().toString();
+    protected void prepareResponse(HttpServletResponse response, ResponseExcel excel) {
+        check(excel);
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        String name = attributes == null ? null
+                : (String) attributes.getAttribute(DynamicNameAspect.EXCEL_NAME_KEY, RequestAttributes.SCOPE_REQUEST);
+        if (!StringUtils.hasText(name) && !excel.name().contains("#")) {
+            name = excel.name();
         }
-        String fileName = String.format("%s%s", URLEncoder.encode(name, StandardCharsets.UTF_8), responseExcel.suffix().getValue());
-        // 根据实际的文件类型找到对应的 contentType
+        if (!StringUtils.hasText(name)) {
+            name = LocalDateTime.now().format(FILE_NAME_FORMAT);
+        }
+        String fileName = name + excel.suffix().getValue();
         String contentType = MediaTypeFactory.getMediaType(fileName)
                 .map(MediaType::toString)
                 .orElse("application/vnd.ms-excel");
         response.setContentType(contentType);
-        response.setCharacterEncoding("utf-8");
-        response.setHeader(HttpHeaders.CONTENT_DISPOSITION, "attachment;filename*=utf-8''" + fileName);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        response.setHeader(HttpHeaders.CONTENT_DISPOSITION,
+                "attachment;filename*=utf-8''" + UriUtils.encode(fileName, StandardCharsets.UTF_8));
     }
 
     protected void writeSheet(ExcelWriter excelWriter, Sheet sheetConfig, List<?> rows, Class<?> emptyRowType,
                               ResponseExcel responseExcel) {
-        Class<?> dataClass = CollectionUtils.isEmpty(rows) ? emptyRowType : rows.getFirst().getClass();
-        WriteSheet writeSheet = dataClass == null
-                ? FesodSheet.writerSheet(sheetConfig.sheetName()).build()
-                : sheet(sheetConfig, dataClass, responseExcel.template(), responseExcel.headGenerator());
+        writeSheet(excelWriter, sheetConfig, rows, emptyRowType, responseExcel, 0);
+    }
+
+    protected void writeSheet(ExcelWriter excelWriter, Sheet sheetConfig, List<?> rows, Class<?> emptyRowType,
+                              ResponseExcel responseExcel, int sheetIndex) {
+        Class<?> dataClass = rows.isEmpty() ? emptyRowType : rows.getFirst().getClass();
+        WriteSheet writeSheet = sheet(sheetConfig, dataClass, responseExcel.template(), responseExcel.headGenerator());
+        // 模板按位置定位，未指定编号时使用注解中的声明顺序。
+        if (StringUtils.hasText(responseExcel.template()) && writeSheet.getSheetNo() == null) {
+            writeSheet.setSheetNo(sheetIndex);
+        }
         if (responseExcel.fill()) {
             excelWriter.fill(rows, writeSheet);
         } else {
@@ -119,24 +138,14 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
         }
     }
 
-    /**
-     * 通用的获取ExcelWriter方法
-     *
-     * @param response      HttpServletResponse
-     * @param responseExcel ResponseExcel注解
-     * @return ExcelWriter
-     */
+    /** 注册内置转换器，再应用容器、注解和业务扩展提供的写入配置。 */
     @SneakyThrows(IOException.class)
     public ExcelWriter getExcelWriter(HttpServletResponse response, ResponseExcel responseExcel) {
         ExcelWriterBuilder writerBuilder = FesodSheet.write(response.getOutputStream())
-                .registerConverter(LocalTimeStringConverter.INSTANCE)
-                .registerConverter(LocalDateStringConverter.INSTANCE)
-                .registerConverter(LocalDateTimeStringConverter.INSTANCE)
-                .registerConverter(LongStringConverter.INSTANCE)
-                .registerConverter(StringArrayConverter.INSTANCE)
                 .autoCloseStream(true)
                 .excelType(responseExcel.suffix())
                 .inMemory(responseExcel.inMemory());
+        ExcelHandlerConfiguration.DEFAULT_CONVERTERS.forEach(writerBuilder::registerConverter);
 
         if (StringUtils.hasText(responseExcel.password())) {
             writerBuilder.password(responseExcel.password());
@@ -168,10 +177,7 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
 
         String templatePath = configProperties.getTemplatePath();
         if (StringUtils.hasText(responseExcel.template())) {
-            ClassPathResource classPathResource = new ClassPathResource(
-                    templatePath + File.separator + responseExcel.template());
-            InputStream inputStream = classPathResource.getInputStream();
-            writerBuilder.withTemplate(inputStream);
+            writerBuilder.withTemplate(templateResource(responseExcel.template()).getInputStream());
         }
 
         writerBuilder = excelWriterBuilderEnhance.enhanceExcel(writerBuilder, response, responseExcel, templatePath);
@@ -189,79 +195,39 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
         return excelWriter;
     }
 
-    /**
-     * 自定义注入转换器 如果有需要，子类自己重写
-     *
-     * @param builder ExcelWriterBuilder
-     */
+    /** 注册容器中的自定义转换器。 */
     public void registerCustomConverter(ExcelWriterBuilder builder) {
         converterProvider.ifAvailable(converters -> converters.forEach(builder::registerConverter));
     }
 
-    /**
-     * 获取 WriteSheet 对象
-     *
-     * @param sheet                 sheet annotation info
-     * @param dataClass             数据类型
-     * @param template              模板
-     * @param bookHeadEnhancerClass 自定义头处理器
-     * @return WriteSheet
-     */
+    /** 优先使用当前工作表的表头生成器，未指定时沿用工作簿配置。 */
     public WriteSheet sheet(Sheet sheet, Class<?> dataClass, String template,
-                            Class<? extends HeadGenerator> bookHeadEnhancerClass) {
-
-        // Sheet 编号和名称
+                            Class<? extends HeadGenerator> bookHeadGenerator) {
         Integer sheetNo = sheet.sheetNo() >= 0 ? sheet.sheetNo() : null;
         String sheetName = sheet.sheetName();
-
-        // 是否模板写入
-        ExcelWriterSheetBuilder writerSheetBuilder = StringUtils.hasText(template) ? FesodSheet.writerSheet(sheetNo)
+        ExcelWriterSheetBuilder builder = StringUtils.hasText(template)
+                ? FesodSheet.writerSheet(sheetNo)
                 : FesodSheet.writerSheet(sheetNo, sheetName);
 
-        // 头信息增强 1. 优先使用 sheet 指定的头信息增强 2. 其次使用 @ResponseExcel 中定义的全局头信息增强
-        Class<? extends HeadGenerator> headGenerateClass = null;
-        if (isNotInterface(sheet.headGenerateClass())) {
-            headGenerateClass = sheet.headGenerateClass();
-        } else if (isNotInterface(bookHeadEnhancerClass)) {
-            headGenerateClass = bookHeadEnhancerClass;
+        Class<? extends HeadGenerator> generator = sheet.headGenerateClass() == HeadGenerator.class
+                ? bookHeadGenerator : sheet.headGenerateClass();
+        if (generator == HeadGenerator.class) {
+            generator = null;
         }
-        // 定义头信息增强则使用其生成头信息，否则使用 dataClass 来自动获取
-        if (headGenerateClass != null) {
-            fillCustomHeadInfo(dataClass, bookHeadEnhancerClass, writerSheetBuilder);
+        if (generator != null) {
+            HeadMeta head = applicationContext.getBean(generator).head(dataClass);
+            builder.head(head.getHead());
+            builder.excludeColumnFieldNames(head.getIgnoreHeadFields());
         } else if (dataClass != null) {
-            writerSheetBuilder.head(dataClass);
+            builder.head(dataClass);
             if (sheet.excludes().length > 0) {
-                writerSheetBuilder.excludeColumnFieldNames(Arrays.asList(sheet.excludes()));
+                builder.excludeColumnFieldNames(Arrays.asList(sheet.excludes()));
             }
             if (sheet.includes().length > 0) {
-                writerSheetBuilder.includeColumnFieldNames(Arrays.asList(sheet.includes()));
+                builder.includeColumnFieldNames(Arrays.asList(sheet.includes()));
             }
         }
-
-        // sheetBuilder 增强
-        writerSheetBuilder = excelWriterBuilderEnhance.enhanceSheet(writerSheetBuilder, sheetNo, sheetName, dataClass,
-                template, headGenerateClass);
-
-        return writerSheetBuilder.build();
-    }
-
-    private void fillCustomHeadInfo(Class<?> dataClass, Class<? extends HeadGenerator> headEnhancerClass,
-                                    ExcelWriterSheetBuilder writerSheetBuilder) {
-        HeadGenerator headGenerator = this.applicationContext.getBean(headEnhancerClass);
-        Assert.notNull(headGenerator, "The header generated bean does not exist.");
-        HeadMeta head = headGenerator.head(dataClass);
-        writerSheetBuilder.head(head.getHead());
-        writerSheetBuilder.excludeColumnFieldNames(head.getIgnoreHeadFields());
-    }
-
-    /**
-     * 是否为Null Head Generator
-     *
-     * @param headGeneratorClass 头生成器类型
-     * @return true 已指定 false 未指定(默认值)
-     */
-    private boolean isNotInterface(Class<? extends HeadGenerator> headGeneratorClass) {
-        return !Modifier.isInterface(headGeneratorClass.getModifiers());
+        return excelWriterBuilderEnhance.enhanceSheet(builder, sheetNo, sheetName, dataClass, template, generator).build();
     }
 
     @Override

@@ -8,31 +8,24 @@ import jakarta.servlet.http.HttpServletResponse;
  * 约定写出处理器支持的数据结构，以及生成下载响应和写入工作表的入口。
  *
  * @date 2020/3/29
- * <p>
- * sheet 写出处理器
  */
 public interface SheetWriteHandler {
 
-	/**
-	 * 是否支持
-	 * @param obj
-	 * @return
-	 */
-	boolean support(Object obj);
+	/** 是否支持当前导出数据结构。 */
+	boolean support(Object data);
 
-	/**
-	 * 校验
-	 * @param responseExcel 注解
-	 */
+	/** 校验工作表配置。 */
 	void check(ResponseExcel responseExcel);
 
+	/** 校验配置、设置下载响应并写入数据。 */
+	void export(Object data, HttpServletResponse response, ResponseExcel responseExcel);
+
 	/**
-	 * 返回的对象
-	 * @param o obj
-	 * @param response 输出对象
-	 * @param responseExcel 注解
+	 * 多工作表存在空列表时，使用方法声明的行类型生成表头。已有自定义处理器可沿用原导出方法。
 	 */
-	void export(Object o, HttpServletResponse response, ResponseExcel responseExcel);
+	default void export(Object data, Class<?> rowType, HttpServletResponse response, ResponseExcel responseExcel) {
+		export(data, response, responseExcel);
+	}
 
 	/**
 	 * 处理有明确行类型的空列表导出。
@@ -45,12 +38,7 @@ public interface SheetWriteHandler {
 		return false;
 	}
 
-	/**
-	 * 写成对象
-	 * @param o obj
-	 * @param response 输出对象
-	 * @param responseExcel 注解
-	 */
-	void write(Object o, HttpServletResponse response, ResponseExcel responseExcel);
+	/** 向已设置好的响应写入工作表。 */
+	void write(Object data, HttpServletResponse response, ResponseExcel responseExcel);
 
 }

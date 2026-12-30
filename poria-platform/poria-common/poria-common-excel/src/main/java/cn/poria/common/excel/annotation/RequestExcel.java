@@ -6,7 +6,6 @@ import cn.poria.common.excel.handler.ListAnalysisEventListener;
 import java.lang.annotation.*;
 
 /**
- * 导入excel
  * 标在 Controller 的行数据列表参数上，可配置上传字段、表头行数和读取监听器。
  *
  * @author L.cm
@@ -18,25 +17,22 @@ import java.lang.annotation.*;
 public @interface RequestExcel {
 
 	/**
-	 * 前端上传字段名称 file
+	 * 上传文件的表单字段名。
 	 */
 	String fileName() default "file";
 
 	/**
-	 * 读取的监听器类
-	 * @return readListener
+	 * 每次导入使用的读取监听器。
 	 */
 	Class<? extends ListAnalysisEventListener<?>> readListener() default DefaultAnalysisEventListener.class;
 
 	/**
-	 * 是否跳过空行
-	 * @return 默认跳过
+	 * 是否跳过空行，默认保留。
 	 */
 	boolean ignoreEmptyRow() default false;
 
 	/**
-	 * 指定读取的标题行
-	 * @return
+	 * 表头占用的行数，设为 0 时从第一行开始读取数据。
 	 */
 	int headRowNumber() default 1;
 

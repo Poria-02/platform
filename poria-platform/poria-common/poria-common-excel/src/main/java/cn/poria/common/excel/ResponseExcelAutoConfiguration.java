@@ -6,17 +6,23 @@ import cn.poria.common.excel.aop.ResponseExcelReturnValueHandler;
 import cn.poria.common.excel.config.ExcelConfigProperties;
 import cn.poria.common.excel.processor.NameProcessor;
 import cn.poria.common.excel.processor.NameSpelExpressionProcessor;
+import jakarta.annotation.PostConstruct;
 import lombok.RequiredArgsConstructor;
+import org.apache.fesod.sheet.FesodSheet;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.boot.autoconfigure.web.servlet.WebMvcAutoConfiguration;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.util.Assert;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.method.support.HandlerMethodReturnValueHandler;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
 
-import jakarta.annotation.PostConstruct;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,34 +30,28 @@ import java.util.List;
  * 注册 Excel 导入参数解析器和导出返回值处理器，并将它们接入 Spring MVC。
  *
  * @date 2020/3/29
- * <p>
- * 配置初始化
  */
-@AutoConfiguration
+@AutoConfiguration(after = WebMvcAutoConfiguration.class)
+@ConditionalOnClass({ RequestMappingHandlerAdapter.class, FesodSheet.class })
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+@ConditionalOnBean(RequestMappingHandlerAdapter.class)
 @RequiredArgsConstructor
 @Import(ExcelHandlerConfiguration.class)
 @EnableConfigurationProperties(ExcelConfigProperties.class)
 public class ResponseExcelAutoConfiguration {
 
-	private final RequestMappingHandlerAdapter requestMappingHandlerAdapter;
+	private final RequestMappingHandlerAdapter adapter;
+
+	private final RequestExcelArgumentResolver requestExcelArgumentResolver;
 
 	private final ResponseExcelReturnValueHandler responseExcelReturnValueHandler;
 
-	/**
-	 * SPEL 解析处理器
-	 * @return NameProcessor excel名称解析器
-	 */
 	@Bean
 	@ConditionalOnMissingBean
 	public NameProcessor nameProcessor() {
 		return new NameSpelExpressionProcessor();
 	}
 
-	/**
-	 * Excel名称解析处理切面
-	 * @param nameProcessor SPEL 解析处理器
-	 * @return DynamicNameAspect
-	 */
 	@Bean
 	@ConditionalOnMissingBean
 	public DynamicNameAspect dynamicNameAspect(NameProcessor nameProcessor) {
@@ -59,30 +59,21 @@ public class ResponseExcelAutoConfiguration {
 	}
 
 	/**
-	 * 追加 Excel返回值处理器 到 springmvc 中
+	 * Excel 注解优先于 MVC 默认的参数绑定和 JSON 响应处理器。
 	 */
 	@PostConstruct
-	public void setReturnValueHandlers() {
-		List<HandlerMethodReturnValueHandler> returnValueHandlers = requestMappingHandlerAdapter
-			.getReturnValueHandlers();
+	void registerExcelHandlers() {
+		List<HandlerMethodArgumentResolver> resolvers = adapter.getArgumentResolvers();
+		List<HandlerMethodReturnValueHandler> handlers = adapter.getReturnValueHandlers();
+		Assert.state(resolvers != null && handlers != null, "Spring MVC 处理器尚未初始化");
 
-		List<HandlerMethodReturnValueHandler> newHandlers = new ArrayList<>();
-		newHandlers.add(responseExcelReturnValueHandler);
-		assert returnValueHandlers != null;
-		newHandlers.addAll(returnValueHandlers);
-		requestMappingHandlerAdapter.setReturnValueHandlers(newHandlers);
-	}
+		List<HandlerMethodArgumentResolver> argumentResolvers = new ArrayList<>(resolvers);
+		argumentResolvers.addFirst(requestExcelArgumentResolver);
+		adapter.setArgumentResolvers(argumentResolvers);
 
-	/**
-	 * 追加 Excel 请求处理器 到 springmvc 中
-	 */
-	@PostConstruct
-	public void setRequestExcelArgumentResolver() {
-		List<HandlerMethodArgumentResolver> argumentResolvers = requestMappingHandlerAdapter.getArgumentResolvers();
-		List<HandlerMethodArgumentResolver> resolverList = new ArrayList<>();
-		resolverList.add(new RequestExcelArgumentResolver());
-		resolverList.addAll(argumentResolvers);
-		requestMappingHandlerAdapter.setArgumentResolvers(resolverList);
+		List<HandlerMethodReturnValueHandler> returnValueHandlers = new ArrayList<>(handlers);
+		returnValueHandlers.addFirst(responseExcelReturnValueHandler);
+		adapter.setReturnValueHandlers(returnValueHandlers);
 	}
 
 }

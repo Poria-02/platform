@@ -18,10 +18,11 @@ import java.lang.annotation.*;
 @Documented
 public @interface Sheet {
 
+	/** 工作表编号从 0 开始，模板未指定编号时按声明顺序填充。 */
 	int sheetNo() default -1;
 
 	/**
-	 * sheet name
+	 * 工作表名称，使用模板时沿用模板中的名称。
 	 */
 	String sheetName();
 

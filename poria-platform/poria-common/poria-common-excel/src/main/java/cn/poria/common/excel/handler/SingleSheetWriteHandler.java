@@ -1,14 +1,14 @@
 package cn.poria.common.excel.handler;
 
-import org.apache.fesod.sheet.ExcelWriter;
-import org.apache.fesod.sheet.converters.Converter;
 import cn.poria.common.excel.annotation.ResponseExcel;
 import cn.poria.common.excel.config.ExcelConfigProperties;
 import cn.poria.common.excel.enhance.WriterBuilderEnhancer;
 import cn.poria.common.excel.kit.ExcelException;
+import jakarta.servlet.http.HttpServletResponse;
+import org.apache.fesod.sheet.ExcelWriter;
+import org.apache.fesod.sheet.converters.Converter;
 import org.springframework.beans.factory.ObjectProvider;
 
-import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 
 /**
@@ -16,8 +16,6 @@ import java.util.List;
  *
  * @author L.cm
  * @date 2020/3/29
- * <p>
- * 处理单sheet 页面
  */
 public class SingleSheetWriteHandler extends AbstractSheetWriteHandler {
 
@@ -26,25 +24,22 @@ public class SingleSheetWriteHandler extends AbstractSheetWriteHandler {
 		super(configProperties, converterProvider, excelWriterBuilderEnhance);
 	}
 
-	/**
-	 * obj 是List 且list不为空同时list中的元素不是是List 才返回true
-	 * @param obj 返回对象
-	 * @return boolean
-	 */
 	@Override
-	public boolean support(Object obj) {
-		if (obj instanceof List) {
-			List<?> objList = (List<?>) obj;
-			return !objList.isEmpty() && !(objList.getFirst() instanceof List);
-		}
-		else {
-			throw new ExcelException("@ResponseExcel 返回值必须为List类型");
+	public boolean support(Object data) {
+		return data instanceof List<?> rows && !rows.isEmpty() && validRows(rows);
+	}
+
+	@Override
+	public void check(ResponseExcel excel) {
+		super.check(excel);
+		if (excel.sheets().length != 1) {
+			throw new ExcelException("单层列表只能导出一个工作表，多工作表请返回分组列表");
 		}
 	}
 
 	@Override
-	public void write(Object obj, HttpServletResponse response, ResponseExcel responseExcel) {
-		writeRows((List<?>) obj, null, response, responseExcel);
+	public void write(Object data, HttpServletResponse response, ResponseExcel excel) {
+		writeRows((List<?>) data, null, response, excel);
 	}
 
 	@Override
@@ -57,7 +52,8 @@ public class SingleSheetWriteHandler extends AbstractSheetWriteHandler {
 		return true;
 	}
 
-	private void writeRows(List<?> rows, Class<?> emptyRowType, HttpServletResponse response, ResponseExcel responseExcel) {
+	private void writeRows(List<?> rows, Class<?> emptyRowType, HttpServletResponse response,
+			ResponseExcel responseExcel) {
 		try (ExcelWriter excelWriter = getExcelWriter(response, responseExcel)) {
 			writeSheet(excelWriter, responseExcel.sheets()[0], rows, emptyRowType, responseExcel);
 		}
