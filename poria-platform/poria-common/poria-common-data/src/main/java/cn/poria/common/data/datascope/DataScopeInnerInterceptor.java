@@ -21,6 +21,7 @@ import org.apache.ibatis.session.ResultHandler;
 import org.apache.ibatis.session.RowBounds;
 
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -37,51 +38,47 @@ public class DataScopeInnerInterceptor implements DataScopeInterceptor {
 	@Override
 	public void beforeQuery(Executor executor, MappedStatement ms, Object parameter, RowBounds rowBounds,
 			ResultHandler resultHandler, BoundSql boundSql) {
-		PluginUtils.MPBoundSql mpBs = PluginUtils.mpBoundSql(boundSql);
-
-		String originalSql = boundSql.getSql();
-		Object parameterObject = boundSql.getParameterObject();
-
-		// 查找参数中包含DataScope类型的参数
-		DataScope dataScope = findDataScopeObject(parameterObject);
-		if (dataScope == null) {
+		DataScope scope = findDataScopeObject(boundSql.getParameterObject());
+		if (scope == null) {
 			return;
 		}
 
-		// 返回true 不拦截直接返回原始 SQL
-		boolean unrestricted = dataScopeHandle.calcScope(dataScope);
-		boolean count = dataScope.getFunc() == DataScopeFuncEnum.COUNT
-				|| ms.getId().endsWith(".selectCountByScope");
+		boolean unrestricted = dataScopeHandle.calcScope(scope);
+		boolean count = scope.getFunc() == DataScopeFuncEnum.COUNT || ms.getId().endsWith(".selectCountByScope");
 		if (unrestricted && !count) {
 			return;
 		}
-		OrderedSql ordered = moveOrderBy(originalSql);
 
-		List<Long> deptIds = dataScope.getResolvedDeptList();
+		List<Long> deptIds = scope.getResolvedDeptList();
 		String condition = "1 = 2";
-		if (dataScope.isAllDepartments() || (deptIds != null && !deptIds.isEmpty())) {
-			condition = dataScope.isAllDepartments() ? "1 = 1"
-					: "temp_data_scope." + column(dataScope.getScopeDeptName())
+		if (scope.isAllDepartments()) {
+			condition = "1 = 1";
+		} else if (CollectionUtil.isNotEmpty(deptIds)) {
+			condition = "temp_data_scope." + column(scope.getScopeDeptName())
 					+ " IN (" + CollectionUtil.join(deptIds, ",") + ")";
-			if (StrUtil.isNotBlank(dataScope.getUsername())) {
-				condition += " AND temp_data_scope." + column(dataScope.getScopeUserName()) + " = ?";
-				List<ParameterMapping> mappings = new ArrayList<>(boundSql.getParameterMappings());
-				String key = "__data_scope_username";
-				mappings.add(mappings.size() - ordered.orderParameters(),
-						new ParameterMapping.Builder(ms.getConfiguration(), key, String.class).build());
-				mpBs.parameterMappings(mappings);
-				boundSql.setAdditionalParameter(key, dataScope.getUsername());
-			}
-		}
-		originalSql = String.format("SELECT %s FROM (%s) temp_data_scope WHERE %s%s",
-				count ? "COUNT(1)" : "*", ordered.sql(), condition, count ? "" : ordered.orderBy());
-		if (count && ordered.orderParameters() > 0) {
-			List<ParameterMapping> mappings = new ArrayList<>(boundSql.getParameterMappings());
-			mappings.subList(mappings.size() - ordered.orderParameters(), mappings.size()).clear();
-			mpBs.parameterMappings(mappings);
 		}
 
-		mpBs.sql(originalSql);
+		OrderedSql ordered = moveOrderBy(boundSql.getSql());
+		PluginUtils.MPBoundSql mpBoundSql = PluginUtils.mpBoundSql(boundSql);
+		boolean filterUser = StrUtil.isNotBlank(scope.getUsername())
+				&& (scope.isAllDepartments() || CollectionUtil.isNotEmpty(deptIds));
+		if (filterUser || (count && ordered.orderParameters() > 0)) {
+			// 用户名占位符在原查询参数之后、排序参数之前。计数时同时移除排序及其参数。
+			List<ParameterMapping> mappings = new ArrayList<>(boundSql.getParameterMappings());
+			int orderStart = mappings.size() - ordered.orderParameters();
+			if (count) {
+				mappings.subList(orderStart, mappings.size()).clear();
+			}
+			if (filterUser) {
+				condition += " AND temp_data_scope." + column(scope.getScopeUserName()) + " = ?";
+				String key = "__data_scope_username";
+				mappings.add(orderStart, new ParameterMapping.Builder(ms.getConfiguration(), key, String.class).build());
+				boundSql.setAdditionalParameter(key, scope.getUsername());
+			}
+			mpBoundSql.parameterMappings(mappings);
+		}
+		mpBoundSql.sql(String.format("SELECT %s FROM (%s) temp_data_scope WHERE %s%s",
+				count ? "COUNT(1)" : "*", ordered.sql(), condition, count ? "" : ordered.orderBy()));
 	}
 
 	private String column(String name) {
@@ -103,7 +100,7 @@ public class DataScopeInnerInterceptor implements DataScopeInterceptor {
 			if (select.getLimit() != null || select.getOffset() != null || select.getFetch() != null) {
 				throw new IllegalArgumentException("数据权限查询请通过 MyBatis 分页参数设置分页，不能预先限制行数");
 			}
-			Map<String, String> names = new java.util.HashMap<>();
+			Map<String, String> names = new HashMap<>();
 			if (select instanceof PlainSelect plain) {
 				for (SelectItem<?> item : plain.getSelectItems()) {
 					String alias = item.getAlias() == null ? null : item.getAlias().getName();
@@ -154,19 +151,15 @@ public class DataScopeInnerInterceptor implements DataScopeInterceptor {
 	 */
 	private record OrderedSql(String sql, String orderBy, int orderParameters) { }
 
-	/**
-	 * 查找参数是否包括DataScope对象
-	 * @param parameterObj 参数列表
-	 * @return DataScope
-	 */
-	private DataScope findDataScopeObject(Object parameterObj) {
-		if (parameterObj instanceof DataScope) {
-			return (DataScope) parameterObj;
+	/** Mapper 可直接传 DataScope，也可以通过 @Param 将它放入参数表。 */
+	private DataScope findDataScopeObject(Object parameter) {
+		if (parameter instanceof DataScope scope) {
+			return scope;
 		}
-		else if (parameterObj instanceof Map) {
-			for (Object val : ((Map<?, ?>) parameterObj).values()) {
-				if (val instanceof DataScope) {
-					return (DataScope) val;
+		if (parameter instanceof Map<?, ?> parameters) {
+			for (Object value : parameters.values()) {
+				if (value instanceof DataScope scope) {
+					return scope;
 				}
 			}
 		}

@@ -3,6 +3,7 @@ package cn.poria.auth.support.plat;
 import cn.poria.auth.service.PlatRemoteRegisteredClientRepository;
 import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.common.security.service.PlatUser;
+import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.OAuthClientPolicy;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -11,8 +12,6 @@ import jakarta.servlet.http.HttpServletResponse;
 import jakarta.servlet.http.HttpServletResponseWrapper;
 import jakarta.servlet.http.HttpSession;
 import lombok.RequiredArgsConstructor;
-import org.springframework.security.core.Authentication;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
@@ -54,9 +53,10 @@ public class BrowserAuthorizationFilter extends OncePerRequestFilter {
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain chain)
             throws IOException, ServletException {
         HttpSession session = request.getSession(false);
-        Authentication identity = SecurityContextHolder.getContext().getAuthentication();
-        PlatUser user = identity != null && identity.isAuthenticated() && identity.getPrincipal() instanceof PlatUser current
-                && sessions.isSessionActive(current) ? current : null;
+        PlatUser user = SecurityUtils.getUser();
+        if (user != null && !sessions.isSessionActive(user)) {
+            user = null;
+        }
         String clientId = request.getParameter("client_id");
         String state = request.getParameter("state");
         RegisteredClient client = clients.findByClientId(clientId);

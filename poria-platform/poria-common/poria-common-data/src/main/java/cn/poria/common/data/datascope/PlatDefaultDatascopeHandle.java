@@ -12,7 +12,13 @@ import cn.poria.upms.api.feign.RemoteDeptService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.function.Function;
 
 /**
@@ -44,20 +50,19 @@ public class PlatDefaultDatascopeHandle implements DataScopeHandle {
 
     @Override
     public Boolean calcScope(DataScope dataScope) {
-
         dataScope.setResolvedDeptList(new ArrayList<>());
         dataScope.setAllDepartments(false);
         PlatUser user = SecurityUtils.getUser();
-        Set<String> roleIdList = user == null ? Collections.emptySet() : user.getRoles();
-        if (CollectionUtil.isEmpty(roleIdList)) {
+        if (user == null || CollectionUtil.isEmpty(user.getRoles())) {
             return false;
         }
-        List<DepartmentScope.Role> roles = roleLoader.apply(user);
+
+        // 角色取并集，只认可当前登录身份仍拥有的角色。相同部门的下级只查一次。
         DepartmentScope granted = new DepartmentScope();
-        Long ownDepartment = null;
         Map<Long, List<Long>> children = new HashMap<>();
-        for (DepartmentScope.Role role : roles) {
-            if (role.roleId() == null || !roleIdList.contains(role.roleId().toString())) {
+        Long ownDepartment = null;
+        for (DepartmentScope.Role role : roleLoader.apply(user)) {
+            if (role.roleId() == null || !user.getRoles().contains(role.roleId().toString())) {
                 continue;
             }
             ownDepartment = role.userDeptId();
@@ -67,31 +72,15 @@ public class PlatDefaultDatascopeHandle implements DataScopeHandle {
                 break;
             }
         }
-        boolean allDepartments = granted.isAllDepartments();
-        Set<Long> allowedDepartments = new LinkedHashSet<>(granted.getDepartmentIds());
-        // 查询部门是筛选条件，只能与账号允许的范围取交集。
+
         if (CollectionUtil.isNotEmpty(dataScope.getDeptList())) {
-            Set<Long> requestedDepartments = new LinkedHashSet<>();
-            dataScope.getDeptList().stream().filter(id -> id != null && id > 0).forEach(requestedDepartments::add);
-            if (allDepartments) {
-                allowedDepartments.addAll(requestedDepartments);
-                allDepartments = false;
-            } else {
-                allowedDepartments.retainAll(requestedDepartments);
-            }
+            granted.restrictTo(new LinkedHashSet<>(dataScope.getDeptList()));
         }
         if (Boolean.TRUE.equals(dataScope.getIsOnly())) {
-            if (allDepartments) {
-                if (ownDepartment != null && ownDepartment > 0) {
-                    allowedDepartments.add(ownDepartment);
-                }
-                allDepartments = false;
-            } else {
-                allowedDepartments.retainAll(Collections.singleton(ownDepartment));
-            }
+            granted.restrictTo(Collections.singleton(ownDepartment));
         }
-        dataScope.setResolvedDeptList(new ArrayList<>(allowedDepartments));
-        dataScope.setAllDepartments(allDepartments);
-        return allDepartments && StrUtil.isBlank(dataScope.getUsername());
+        dataScope.setResolvedDeptList(new ArrayList<>(granted.getDepartmentIds()));
+        dataScope.setAllDepartments(granted.isAllDepartments());
+        return granted.isAllDepartments() && StrUtil.isBlank(dataScope.getUsername());
     }
 }

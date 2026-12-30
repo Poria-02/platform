@@ -21,7 +21,8 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import reactor.core.publisher.Mono;
 
-import java.util.Objects;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
 
 /**
  * @author lengleng
@@ -31,15 +32,13 @@ import java.util.Objects;
 public class RateLimiterConfiguration {
 
 	/**
-	 * Remote addr key resolver key resolver.
-	 *
-	 * @link {https://docs.spring.io/spring-cloud-gateway/docs/current/reference/html/#the-requestratelimiter-gatewayfilter-factory}
+	 * 按连接来源 IP 限流，地址缺失或未解析时交给网关的空键策略处理。
 	 */
 	@Bean
 	public KeyResolver remoteAddrKeyResolver() {
-		return exchange -> Mono
-				.just(Objects.requireNonNull(Objects.requireNonNull(exchange.getRequest().getRemoteAddress()))
-						.getAddress().getHostAddress());
+		return exchange -> Mono.justOrEmpty(exchange.getRequest().getRemoteAddress())
+				.mapNotNull(InetSocketAddress::getAddress)
+				.map(InetAddress::getHostAddress);
 	}
 
 }

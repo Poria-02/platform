@@ -1,5 +1,6 @@
 package cn.poria.common.data.handler;
 
+import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.util.SecurityUtils;
 import com.baomidou.mybatisplus.core.handlers.MetaObjectHandler;
 import lombok.extern.slf4j.Slf4j;
@@ -43,17 +44,14 @@ public class PlatMetaObjectHandler implements MetaObjectHandler {
 		strictUpdateFill(metaObject,"updateTime",Date.class,new Date());
     }
 
-
-    private String getCreateBy(){
-    	try{
-			if(SecurityUtils.getUser() != null){
-				return SecurityUtils.getSId();
-			}
-		}catch (Exception e){
-			log.error("获取当前登陆用户失败");
-		}
-
-		return "";
-	}
+    private String getCreateBy() {
+        try {
+            PlatUser user = SecurityUtils.getUser();
+            return user == null ? "" : user.getId();
+        } catch (RuntimeException ex) {
+            log.error("获取当前登录用户失败");
+            return "";
+        }
+    }
 
 }

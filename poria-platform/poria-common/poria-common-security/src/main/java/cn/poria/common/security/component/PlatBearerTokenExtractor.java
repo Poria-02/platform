@@ -16,107 +16,66 @@
 
 package cn.poria.common.security.component;
 
-import cn.hutool.core.util.StrUtil;
 import jakarta.servlet.http.HttpServletRequest;
+import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
-import org.springframework.security.oauth2.server.resource.BearerTokenError;
+import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
 import org.springframework.security.oauth2.server.resource.BearerTokenErrors;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
-import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
-import org.springframework.security.web.util.matcher.RequestMatcher;
+import org.springframework.util.StringUtils;
 
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ConcurrentMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
+ * 公开路径跳过令牌解析。其余请求从认证头或 GET 参数读取令牌，拒绝重复提交。
+ *
  * @author caiqy
  * @date 2020.05.15
  */
+@RequiredArgsConstructor
 public class PlatBearerTokenExtractor implements BearerTokenResolver {
 
-	private static final Pattern authorizationPattern = Pattern.compile("^Bearer (?<token>[a-zA-Z0-9-:._~+/]+=*)$",
+	private static final Pattern BEARER = Pattern.compile("^Bearer (?<token>[a-zA-Z0-9-:._~+/]+=*)$",
 			Pattern.CASE_INSENSITIVE);
-
-	private final boolean allowFormEncodedBodyParameter = false;
-
-	private final boolean allowUriQueryParameter = true;
-
-	private final String bearerTokenHeaderName = HttpHeaders.AUTHORIZATION;
-
-	private final ConcurrentMap<String, RequestMatcher> requestMatchers = new ConcurrentHashMap<>();
 
 	private final PermitAllUrlProperties urlProperties;
 
-	public PlatBearerTokenExtractor(PermitAllUrlProperties urlProperties) {
-		this.urlProperties = urlProperties;
-	}
-
 	@Override
 	public String resolve(HttpServletRequest request) {
-		boolean match = urlProperties.getUrls().stream()
-				.anyMatch(url -> requestMatchers.computeIfAbsent(url,
-						path -> PathPatternRequestMatcher.withDefaults().matcher(path)).matches(request));
-
-		if (match) {
+		if (urlProperties.getRequestMatcher().matches(request)) {
 			return null;
 		}
 
-		final String authorizationHeaderToken = resolveFromAuthorizationHeader(request);
-		final String parameterToken = isParameterTokenSupportedForRequest(request)
-				? resolveFromRequestParameters(request) : null;
-		if (authorizationHeaderToken != null) {
-			if (parameterToken != null) {
-				final BearerTokenError error = BearerTokenErrors
-						.invalidRequest("Found multiple bearer tokens in the request");
-				throw new OAuth2AuthenticationException(error);
+		String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+		String token = null;
+		if (StringUtils.startsWithIgnoreCase(header, "bearer")) {
+			Matcher matcher = BEARER.matcher(header);
+			if (!matcher.matches()) {
+				throw new OAuth2AuthenticationException(BearerTokenErrors.invalidToken("Bearer token is malformed"));
 			}
-			return authorizationHeaderToken;
+			token = matcher.group("token");
 		}
-		if (parameterToken != null && isParameterTokenEnabledForRequest(request)) {
-			return parameterToken;
-		}
-		return null;
-	}
 
-	private String resolveFromAuthorizationHeader(HttpServletRequest request) {
-		String authorization = request.getHeader(this.bearerTokenHeaderName);
-		if (!StrUtil.startWithIgnoreCase(authorization, "bearer")) {
-			return null;
+		// POST 表单只检查重复来源，不接受表单参数作为登录凭证。
+		boolean query = HttpMethod.GET.matches(request.getMethod());
+		boolean form = HttpMethod.POST.matches(request.getMethod())
+				&& MediaType.APPLICATION_FORM_URLENCODED_VALUE.equals(request.getContentType());
+		if (!query && !form) {
+			return token;
 		}
-		Matcher matcher = authorizationPattern.matcher(authorization);
-		if (!matcher.matches()) {
-			BearerTokenError error = BearerTokenErrors.invalidToken("Bearer token is malformed");
-			throw new OAuth2AuthenticationException(error);
-		}
-		return matcher.group("token");
-	}
-
-	private static String resolveFromRequestParameters(HttpServletRequest request) {
-		String[] values = request.getParameterValues("access_token");
+		String[] values = request.getParameterValues(OAuth2ParameterNames.ACCESS_TOKEN);
 		if (values == null || values.length == 0) {
-			return null;
+			return token;
 		}
-		if (values.length == 1) {
-			return values[0];
+		if (token != null || values.length > 1) {
+			throw new OAuth2AuthenticationException(
+					BearerTokenErrors.invalidRequest("Found multiple bearer tokens in the request"));
 		}
-		BearerTokenError error = BearerTokenErrors.invalidRequest("Found multiple bearer tokens in the request");
-		throw new OAuth2AuthenticationException(error);
-	}
-
-	private boolean isParameterTokenSupportedForRequest(final HttpServletRequest request) {
-		return (("POST".equals(request.getMethod())
-				&& MediaType.APPLICATION_FORM_URLENCODED_VALUE.equals(request.getContentType()))
-				|| "GET".equals(request.getMethod()));
-	}
-
-	private boolean isParameterTokenEnabledForRequest(final HttpServletRequest request) {
-		return ((this.allowFormEncodedBodyParameter && "POST".equals(request.getMethod())
-				&& MediaType.APPLICATION_FORM_URLENCODED_VALUE.equals(request.getContentType()))
-				|| (this.allowUriQueryParameter && "GET".equals(request.getMethod())));
+		return query ? values[0] : null;
 	}
 
 }

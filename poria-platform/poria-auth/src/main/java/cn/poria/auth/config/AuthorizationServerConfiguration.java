@@ -25,6 +25,7 @@ import cn.poria.common.security.component.AuthConfigProperties;
 import cn.poria.common.security.component.PlatCustomOpaqueTokenIntrospector;
 import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.common.security.service.PlatUser;
+import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.feign.RemoteClientDetailsService;
 import com.nimbusds.jose.jwk.JWKSet;
 import com.nimbusds.jose.jwk.RSAKey;
@@ -42,7 +43,6 @@ import org.springframework.security.oauth2.server.resource.authentication.Opaque
 import org.springframework.security.authorization.AuthorizationDecision;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.oidc.OidcUserInfo;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.jwt.NimbusJwtEncoder;
@@ -59,7 +59,6 @@ import org.springframework.security.web.context.SecurityContextRepository;
 
 import java.security.KeyFactory;
 import java.security.KeyPairGenerator;
-import java.security.Principal;
 import java.security.interfaces.RSAPrivateCrtKey;
 import java.security.interfaces.RSAPublicKey;
 import java.security.spec.PKCS8EncodedKeySpec;
@@ -166,9 +165,8 @@ public class AuthorizationServerConfiguration {
 
     private OidcUserInfo userInfo(OAuth2Authorization grant) {
         OidcUserInfo.Builder info = OidcUserInfo.builder().subject(grant.getPrincipalName());
-        if (grant.getAccessToken().getToken().getScopes().contains("profile")
-                && grant.getAttribute(Principal.class.getName()) instanceof Authentication identity
-                && identity.getPrincipal() instanceof PlatUser user) {
+        PlatUser user = SecurityUtils.getLoginUser(grant);
+        if (user != null && grant.getAccessToken().getToken().getScopes().contains("profile")) {
             info.preferredUsername(user.getName());
             if (user.getAvatar() != null) {
                 info.picture(user.getAvatar());

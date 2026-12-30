@@ -16,16 +16,18 @@
 
 package cn.poria.common.security.util;
 
-import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.constant.SecurityConstants;
 import cn.poria.common.security.service.PlatUser;
 import lombok.experimental.UtilityClass;
+import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
 
+import java.security.Principal;
 import java.util.ArrayList;
-import java.util.Collection;
 import java.util.List;
 
 /**
@@ -36,54 +38,60 @@ import java.util.List;
 @UtilityClass
 public class SecurityUtils {
 
-	/**
-	 * 获取Authentication
-	 */
 	public Authentication getAuthentication() {
 		return SecurityContextHolder.getContext().getAuthentication();
 	}
 
-	/**
-	 * 获取用户
-	 */
+	/** 匿名请求、未完成认证的请求和服务凭证都没有平台用户。 */
 	public PlatUser getUser(Authentication authentication) {
-		Object principal = authentication.getPrincipal();
-		if (principal instanceof PlatUser) {
-			return (PlatUser) principal;
-		}
-		return null;
-	}
-
-	public String getSId(){
-		PlatUser platUser =  getUser();
-		return platUser.getId();
-	}
-
-	/**
-	 * 获取用户
-	 */
-	public PlatUser getUser() {
-		Authentication authentication = getAuthentication();
-		if (authentication == null) {
+		if (authentication == null || !authentication.isAuthenticated()) {
 			return null;
 		}
-		return getUser(authentication);
+		return authentication.getPrincipal() instanceof PlatUser user ? user : null;
 	}
 
-	/**
-	 * 获取用户角色信息
-	 * @return 角色集合
-	 */
+	public PlatUser getUser() {
+		return getUser(getAuthentication());
+	}
+
+	/** 只从授权码对应的登录身份取用户，不回退到发起本次请求的操作人。 */
+	public PlatUser getLoginUser(OAuth2Authorization authorization) {
+		if (authorization == null
+				|| !AuthorizationGrantType.AUTHORIZATION_CODE.equals(authorization.getAuthorizationGrantType())) {
+			return null;
+		}
+		Object principal = authorization.getAttribute(Principal.class.getName());
+		return principal instanceof Authentication identity ? getUser(identity) : null;
+	}
+
+	/** 需要用户 ID 的操作必须有登录身份。 */
+	public String getSId() {
+		PlatUser user = getUser();
+		if (user == null) {
+			throw new AccessDeniedException("请先使用平台账号登录");
+		}
+		return user.getId();
+	}
+
+	/** 仅提取平台的数字角色 ID，忽略 Spring 的匿名角色和其他命名角色。 */
 	public List<Long> getRoles() {
 		Authentication authentication = getAuthentication();
-		Collection<? extends GrantedAuthority> authorities = authentication.getAuthorities();
+		if (authentication == null || !authentication.isAuthenticated()) {
+			return List.of();
+		}
 
 		List<Long> roleIds = new ArrayList<>();
-		authorities.stream().filter(granted -> StrUtil.startWith(granted.getAuthority(), SecurityConstants.ROLE))
-				.forEach(granted -> {
-					String id = StrUtil.removePrefix(granted.getAuthority(), SecurityConstants.ROLE);
-					roleIds.add(Long.parseLong(id));
-				});
+		for (GrantedAuthority granted : authentication.getAuthorities()) {
+			String authority = granted.getAuthority();
+			if (authority == null || !authority.startsWith(SecurityConstants.ROLE)) {
+				continue;
+			}
+			try {
+				roleIds.add(Long.parseLong(authority.substring(SecurityConstants.ROLE.length())));
+			} catch (NumberFormatException ignored) {
+				// 例如 ROLE_ANONYMOUS，没有对应的平台角色 ID。
+			}
+		}
 		return roleIds;
 	}
 

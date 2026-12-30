@@ -23,10 +23,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
-import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.util.FastByteArrayOutputStream;
-
 import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.server.HandlerFunction;
 import org.springframework.web.reactive.function.server.ServerRequest;
@@ -35,7 +33,6 @@ import reactor.core.publisher.Mono;
 import reactor.core.scheduler.Schedulers;
 
 import java.time.Duration;
-import java.util.Optional;
 
 /**
  * @author lengleng
@@ -45,9 +42,9 @@ import java.util.Optional;
 @RequiredArgsConstructor
 public class ImageCodeHandler implements HandlerFunction<ServerResponse> {
 
-	private static final Integer DEFAULT_IMAGE_WIDTH = 100;
+	private static final int DEFAULT_IMAGE_WIDTH = 100;
 
-	private static final Integer DEFAULT_IMAGE_HEIGHT = 40;
+	private static final int DEFAULT_IMAGE_HEIGHT = 40;
 
 	private final ReactiveStringRedisTemplate redisTemplate;
 
@@ -57,18 +54,15 @@ public class ImageCodeHandler implements HandlerFunction<ServerResponse> {
 			ArithmeticCaptcha captcha = new ArithmeticCaptcha(DEFAULT_IMAGE_WIDTH, DEFAULT_IMAGE_HEIGHT);
 			String result = captcha.text();
 
-			// 保存验证码信息
-			Optional<String> randomStr = serverRequest.queryParam("randomStr");
-			Mono<Boolean> saveCode = randomStr.map(s -> redisTemplate.opsForValue().set(
-					CacheConstants.DEFAULT_CODE_KEY + s, result, Duration.ofSeconds(SecurityConstants.CODE_TIME)))
-					.orElseGet(() -> Mono.just(Boolean.TRUE));
+			FastByteArrayOutputStream image = new FastByteArrayOutputStream();
+			captcha.out(image);
 
-			// 转换流信息写出
-			FastByteArrayOutputStream os = new FastByteArrayOutputStream();
-			captcha.out(os);
-
-			return saveCode.then(ServerResponse.status(HttpStatus.OK).contentType(MediaType.IMAGE_PNG)
-					.body(BodyInserters.fromResource(new ByteArrayResource(os.toByteArray()))));
+			// 仅携带 randomStr 时保存验证码，写入完成后再返回图片。
+			return Mono.justOrEmpty(serverRequest.queryParam("randomStr"))
+					.flatMap(randomStr -> redisTemplate.opsForValue().set(CacheConstants.DEFAULT_CODE_KEY + randomStr,
+							result, Duration.ofSeconds(SecurityConstants.CODE_TIME)))
+					.then(ServerResponse.ok().contentType(MediaType.IMAGE_PNG)
+							.body(BodyInserters.fromResource(new ByteArrayResource(image.toByteArray()))));
 		}).subscribeOn(Schedulers.boundedElastic());
 	}
 

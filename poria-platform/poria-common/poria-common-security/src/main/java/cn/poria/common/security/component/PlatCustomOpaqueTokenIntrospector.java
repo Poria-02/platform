@@ -1,9 +1,10 @@
 package cn.poria.common.security.component;
 
 import cn.poria.common.security.service.PlatUser;
-import org.springframework.security.core.Authentication;
+import cn.poria.common.security.util.SecurityUtils;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
+import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.DefaultOAuth2AuthenticatedPrincipal;
 import org.springframework.security.oauth2.core.OAuth2AuthenticatedPrincipal;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -17,7 +18,6 @@ import org.springframework.security.oauth2.server.resource.BearerTokenErrors;
 import org.springframework.security.oauth2.server.resource.InvalidBearerTokenException;
 import org.springframework.security.oauth2.server.resource.introspection.OpaqueTokenIntrospector;
 
-import java.security.Principal;
 import java.util.Map;
 import java.util.Set;
 
@@ -47,12 +47,12 @@ public class PlatCustomOpaqueTokenIntrospector implements OpaqueTokenIntrospecto
     @Override
     public OAuth2AuthenticatedPrincipal introspect(String token) {
         OAuth2Authorization authorization = authorizationService.findByToken(token, OAuth2TokenType.ACCESS_TOKEN);
-        if (authorization == null || authorization.getAccessToken() == null || !authorization.getAccessToken().isActive()
-                || !token.equals(authorization.getAccessToken().getToken().getTokenValue())) {
+        OAuth2Authorization.Token<OAuth2AccessToken> accessToken = authorization == null ? null : authorization.getAccessToken();
+        if (accessToken == null || !accessToken.isActive() || !accessToken.getToken().getTokenValue().equals(token)) {
             throw new InvalidBearerTokenException("令牌无效或已过期");
         }
 
-        Set<String> granted = authorization.getAccessToken().getToken().getScopes();
+        Set<String> granted = accessToken.getToken().getScopes();
         if (!userInfo && AuthorizationGrantType.CLIENT_CREDENTIALS.equals(authorization.getAuthorizationGrantType())) {
             String[] scopes = granted.stream().map(scope -> "SCOPE_" + scope).toArray(String[]::new);
             return new PlatClientCredentialsOAuth2AuthenticatedPrincipal(
@@ -60,22 +60,20 @@ public class PlatCustomOpaqueTokenIntrospector implements OpaqueTokenIntrospecto
                     AuthorityUtils.createAuthorityList(scopes), authorization.getPrincipalName());
         }
 
-        Object principal = authorization.getAttribute(Principal.class.getName());
-        if (AuthorizationGrantType.AUTHORIZATION_CODE.equals(authorization.getAuthorizationGrantType())
-                && principal instanceof Authentication authentication && authentication.isAuthenticated()
-                && authentication.getPrincipal() instanceof PlatUser user) {
-            String required = userInfo ? OidcScopes.OPENID : "server";
-            if (!granted.contains(required)) {
-                throw new OAuth2AuthenticationException(BearerTokenErrors.insufficientScope(
-                        "Missing required scope: " + required, required));
-            }
-            if (userInfo) {
-                return new DefaultOAuth2AuthenticatedPrincipal(authorization.getPrincipalName(),
-                        Map.of(StandardClaimNames.SUB, authorization.getPrincipalName()), AuthorityUtils.NO_AUTHORITIES);
-            }
-            return user;
+        PlatUser user = SecurityUtils.getLoginUser(authorization);
+        if (user == null) {
+            throw new InvalidBearerTokenException("令牌缺少登录身份");
         }
-        throw new InvalidBearerTokenException("令牌缺少登录身份");
+        String required = userInfo ? OidcScopes.OPENID : "server";
+        if (!granted.contains(required)) {
+            throw new OAuth2AuthenticationException(BearerTokenErrors.insufficientScope(
+                    "Missing required scope: " + required, required));
+        }
+        if (userInfo) {
+            return new DefaultOAuth2AuthenticatedPrincipal(authorization.getPrincipalName(),
+                    Map.of(StandardClaimNames.SUB, authorization.getPrincipalName()), AuthorityUtils.NO_AUTHORITIES);
+        }
+        return user;
     }
 
 }

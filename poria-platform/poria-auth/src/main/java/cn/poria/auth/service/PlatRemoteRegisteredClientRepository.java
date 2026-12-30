@@ -1,6 +1,5 @@
 package cn.poria.auth.service;
 
-import cn.poria.common.core.constant.CommonConstants;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.R;
 import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
@@ -50,7 +49,7 @@ public class PlatRemoteRegisteredClientRepository implements RegisteredClientRep
             return null;
         }
         R<SysOauthClientDetails> result = clients.getClientDetailsById(clientId);
-        if (result == null || result.getCode() != CommonConstants.SUCCESS || result.getData() == null
+        if (result == null || !result.isSuccess() || result.getData() == null
                 || !clientId.equals(result.getData().getClientId()) || !StringUtils.hasText(result.getData().getClientVersion())) {
             return null;
         }

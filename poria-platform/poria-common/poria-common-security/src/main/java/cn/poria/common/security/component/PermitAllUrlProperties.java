@@ -16,58 +16,64 @@
 
 package cn.poria.common.security.component;
 
-import cn.hutool.core.util.ReUtil;
-import cn.hutool.extra.spring.SpringUtil;
 import cn.poria.common.security.annotation.Inner;
+import jakarta.annotation.Resource;
 import lombok.Getter;
-import lombok.Setter;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.core.annotation.AnnotationUtils;
-import org.springframework.web.method.HandlerMethod;
-import org.springframework.web.servlet.mvc.method.RequestMappingInfo;
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
+import org.springframework.security.web.util.matcher.OrRequestMatcher;
+import org.springframework.security.web.util.matcher.RequestMatcher;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerMapping;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 import java.util.regex.Pattern;
 
 /**
+ * 合并配置、默认路径和 @Inner 接口。资源服务和令牌解析共用同一组匹配规则。
+ *
  * @date 2020-03-11
- * <p>
- * 资源服务器对外直接暴露URL,如果设置contex-path 要特殊处理
  */
-@Slf4j
 @ConfigurationProperties(prefix = "security.oauth2.ignore")
 public class PermitAllUrlProperties implements InitializingBean {
 
-	private static final Pattern PATTERN = Pattern.compile("\\{(.*?)}");
+	private static final Pattern PATH_VARIABLE = Pattern.compile("\\{(.*?)}");
+	private static final List<String> DEFAULT_URLS = List.of(
+			"/actuator/**", "/error", "/swagger-ui/**", "/v3/api-docs", "/plat/login");
 
-	private static final String[] DEFAULT_IGNORE_URLS = new String[] { "/actuator/**", "/error","/swagger-ui/**", "/v3/api-docs" ,"/plat/login" };
+	@Resource(name = "requestMappingHandlerMapping")
+	private RequestMappingHandlerMapping handlerMapping;
 
 	@Getter
-	@Setter
 	private List<String> urls = new ArrayList<>();
+
+	@Getter
+	private RequestMatcher requestMatcher = request -> false;
+
+	public void setUrls(List<String> urls) {
+		this.urls = urls;
+		PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
+		List<RequestMatcher> matchers = urls.stream().<RequestMatcher>map(paths::matcher).toList();
+		this.requestMatcher = matchers.isEmpty() ? request -> false : new OrRequestMatcher(matchers);
+	}
 
 	@Override
 	public void afterPropertiesSet() {
-		urls.addAll(Arrays.asList(DEFAULT_IGNORE_URLS));
-		RequestMappingHandlerMapping mapping = SpringUtil.getBean("requestMappingHandlerMapping");
-		Map<RequestMappingInfo, HandlerMethod> map = mapping.getHandlerMethods();
-
-		map.keySet().forEach(info -> {
-			HandlerMethod handlerMethod = map.get(info);
-
-			// 获取方法上边的注解 替代path variable 为 *
-			Inner method = AnnotationUtils.findAnnotation(handlerMethod.getMethod(), Inner.class);
-			Optional.ofNullable(method).ifPresent(inner -> Objects.requireNonNull(info.getPathPatternsCondition())
-					.getPatternValues().forEach(url -> urls.add(ReUtil.replaceAll(url, PATTERN, "*"))));
-
-			// 获取类上边的注解, 替代path variable 为 *
-			Inner controller = AnnotationUtils.findAnnotation(handlerMethod.getBeanType(), Inner.class);
-			Optional.ofNullable(controller).ifPresent(inner -> Objects.requireNonNull(info.getPathPatternsCondition())
-					.getPatternValues().forEach(url -> urls.add(ReUtil.replaceAll(url, PATTERN, "*"))));
+		Set<String> paths = new LinkedHashSet<>(urls);
+		paths.addAll(DEFAULT_URLS);
+		handlerMapping.getHandlerMethods().forEach((mapping, handler) -> {
+			if (AnnotationUtils.findAnnotation(handler.getMethod(), Inner.class) != null
+					|| AnnotationUtils.findAnnotation(handler.getBeanType(), Inner.class) != null) {
+				for (String path : mapping.getPatternValues()) {
+					paths.add(PATH_VARIABLE.matcher(path).replaceAll("*"));
+				}
+			}
 		});
+		setUrls(new ArrayList<>(paths));
 	}
 
 }

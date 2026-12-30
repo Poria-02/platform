@@ -8,6 +8,7 @@ import cn.poria.common.core.util.R;
 import cn.poria.common.security.service.PlatLoginModel;
 import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
 import cn.poria.common.security.service.PlatUser;
+import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.OAuthClientPolicy;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.servlet.http.HttpServletRequest;
@@ -31,7 +32,6 @@ import org.springframework.security.web.context.SecurityContextRepository;
 import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.web.bind.annotation.*;
 
-import java.security.Principal;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
@@ -137,8 +137,9 @@ public class BrowserSessionEndpoint {
     public R<Boolean> activity(@RequestHeader(value = "Authorization", required = false) String bearer,
                                Authentication identity) {
         PlatUser owner = owner(bearer);
-        if (owner == null || identity == null || !(identity.getPrincipal() instanceof PlatUser current)
-                || current.getSessionId() == null || !current.getSessionId().equals(owner.getSessionId())) {
+        PlatUser current = SecurityUtils.getUser(identity);
+        if (owner == null || current == null || current.getSessionId() == null
+                || !current.getSessionId().equals(owner.getSessionId())) {
             return R.restResult(false, 401, EXPIRED);
         }
         sessions.touchSession(owner);
@@ -152,10 +153,11 @@ public class BrowserSessionEndpoint {
                              @CookieValue(name = LOGOUT_COOKIE, required = false) String logoutCookie,
                              Authentication identity, HttpSession session) {
         PlatUser owner = owner(bearer);
-        PlatUser current = identity != null && identity.getPrincipal() instanceof PlatUser user ? user : null;
+        PlatUser current = SecurityUtils.getUser(identity);
         String target = expected;
         if (target == null) {
-            target = owner != null ? owner.getSessionId() : current == null ? null : current.getSessionId();
+            PlatUser user = owner != null ? owner : current;
+            target = user == null ? null : user.getSessionId();
         }
         if (target != null) {
             if (owner != null && target.equals(owner.getSessionId())) {
@@ -175,15 +177,17 @@ public class BrowserSessionEndpoint {
     }
 
     private PlatUser owner(String bearer) {
-        if (bearer == null || !bearer.startsWith("Bearer ") || bearer.length() <= 7) {
+        if (bearer == null || !bearer.startsWith("Bearer ")) {
             return null;
         }
-        OAuth2Authorization grant = sessions.findByToken(bearer.substring(7), OAuth2TokenType.ACCESS_TOKEN);
-        if (grant != null && grant.getAccessToken() != null && grant.getAccessToken().isActive()
-                && grant.getAttribute(Principal.class.getName()) instanceof Authentication identity
-                && identity.getPrincipal() instanceof PlatUser user) {
-            return user;
+        String token = bearer.substring("Bearer ".length());
+        if (token.isBlank()) {
+            return null;
         }
-        return null;
+        OAuth2Authorization grant = sessions.findByToken(token, OAuth2TokenType.ACCESS_TOKEN);
+        if (grant == null || grant.getAccessToken() == null || !grant.getAccessToken().isActive()) {
+            return null;
+        }
+        return SecurityUtils.getLoginUser(grant);
     }
 }

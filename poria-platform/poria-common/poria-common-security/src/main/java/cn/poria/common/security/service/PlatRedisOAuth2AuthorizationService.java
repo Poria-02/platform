@@ -4,13 +4,13 @@ import cn.hutool.crypto.digest.DigestUtil;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.security.constant.PlatLoginType;
 import cn.poria.common.security.util.AdminPasswordPolicy;
+import cn.poria.common.security.util.SecurityUtils;
 import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.lang.Nullable;
-import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
 import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
@@ -30,19 +30,20 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
 
-import java.security.Principal;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.LinkedHashSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.function.UnaryOperator;
 
@@ -295,7 +296,8 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
     /** 每个角色只存一个版本，修改授权时无需扫描全部用户和令牌。 */
     public Map<String, String> getRolePermissionVersions(Collection<Long> roleIds) {
         List<String> ids = roleIds.stream().map(String::valueOf).distinct().toList();
-        Map<String, String> versions = readVersions(ids.stream().map(id -> buildKey(ROLE_PERMISSION_VERSION, id)).toList());
+        List<String> keys = ids.stream().map(id -> buildKey(ROLE_PERMISSION_VERSION, id)).toList();
+        Map<String, String> versions = readValues(stringRedisTemplate, keys);
         Map<String, String> snapshot = new HashMap<>();
         for (String id : ids) {
             String key = buildKey(ROLE_PERMISSION_VERSION, id);
@@ -425,7 +427,7 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
             OAuth2Authorization current = readById(id);
             String revision = authorization.getAttribute(REVISION);
             if (!Objects.equals(revision, current == null ? null : current.getAttribute(REVISION))
-                    || isRevoked(authorization)) {
+                    || !isActive(authorization)) {
                 throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
             }
             OAuth2Authorization.Token<OAuth2AuthorizationCode> code = authorization.getToken(OAuth2AuthorizationCode.class);
@@ -517,7 +519,7 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
     public OAuth2Authorization findById(String id) {
         Assert.hasText(id, "id cannot be empty");
         OAuth2Authorization authorization = readById(id);
-        return authorization == null || isRevoked(authorization) ? null : authorization;
+        return authorization != null && isActive(authorization) ? authorization : null;
     }
 
     private OAuth2Authorization readById(String id) {
@@ -543,7 +545,7 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
         for (int i = 0; i < values.size(); i++) {
             if (values.get(i) instanceof String id) {
                 OAuth2Authorization authorization = readById(id);
-                if (authorization != null && matches(authorization, types.get(i), token) && !isRevoked(authorization)) {
+                if (authorization != null && matches(authorization, types.get(i), token) && isActive(authorization)) {
                     return authorization;
                 }
             }
@@ -559,26 +561,32 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
         return entry != null && entry.isActive() && token.equals(entry.getToken().getTokenValue());
     }
 
-    private boolean isRevoked(OAuth2Authorization authorization) {
+    private boolean isActive(OAuth2Authorization authorization) {
+        Set<String> keys = new LinkedHashSet<>();
+        keys.add(clientKey(authorization.getRegisteredClientId()));
+        collectVersionKeys(SecurityUtils.getLoginUser(authorization), keys);
+        Map<String, String> versions = readValues(stringRedisTemplate, keys);
+        return isActive(authorization, versions, redisTemplate.opsForValue()::get);
+    }
+
+    /** 单条校验按需读取设备会话，分页直接使用该批次已读取的会话。 */
+    private boolean isActive(OAuth2Authorization authorization, Map<String, String> versions,
+                             Function<String, Object> loadSession) {
         String registration = authorization.getRegisteredClientId();
-        String clientKey = clientKey(registration);
-        if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(authorization.getAuthorizationGrantType())) {
-            return !currentClient(registration, stringRedisTemplate.opsForValue().get(clientKey));
+        if (!currentClient(registration, versions.get(clientKey(registration)))) {
+            return false;
         }
-        PlatUser user = loginUser(authorization);
-        if (user == null || user.getSessionId() == null) {
+        if (AuthorizationGrantType.CLIENT_CREDENTIALS.equals(authorization.getAuthorizationGrantType())) {
             return true;
         }
-        Set<String> keys = new LinkedHashSet<>();
-        keys.add(clientKey);
-        boolean admin = PlatLoginType.ADMIN_PASSWORD.equals(user.getLoginType());
-        if (admin) {
-            collectVersionKeys(user, keys);
+        PlatUser user = SecurityUtils.getLoginUser(authorization);
+        if (user == null || user.getSessionId() == null) {
+            return false;
         }
-        Map<String, String> versions = readVersions(keys);
-        return !currentClient(registration, versions.get(clientKey))
-                || admin && !matchesVersions(user, versions)
-                || !sessions.active(user, registration);
+        if (PlatLoginType.ADMIN_PASSWORD.equals(user.getLoginType()) && !matchesVersions(user, versions)) {
+            return false;
+        }
+        return sessions.active(user, registration, loadSession.apply(sessions.key(user)));
     }
 
     private boolean isCurrentUser(PlatUser user) {
@@ -587,20 +595,13 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
         }
         Set<String> keys = new LinkedHashSet<>();
         collectVersionKeys(user, keys);
-        return matchesVersions(user, readVersions(keys));
-    }
-
-    private PlatUser loginUser(OAuth2Authorization authorization) {
-        Object principal = authorization.getAttribute(Principal.class.getName());
-        if (AuthorizationGrantType.AUTHORIZATION_CODE.equals(authorization.getAuthorizationGrantType())
-                && principal instanceof Authentication authentication && authentication.isAuthenticated()
-                && authentication.getPrincipal() instanceof PlatUser user) {
-            return user;
-        }
-        return null;
+        return matchesVersions(user, readValues(stringRedisTemplate, keys));
     }
 
     private void collectVersionKeys(PlatUser user, Set<String> keys) {
+        if (user == null || !PlatLoginType.ADMIN_PASSWORD.equals(user.getLoginType())) {
+            return;
+        }
         keys.add(PASSWORD_POLICY);
         keys.add(buildKey(ADMIN_PASSWORD_VERSION, user.getId()));
         keys.add(buildKey(ADMIN_FREEZE_VERSION, user.getId()));
@@ -610,21 +611,22 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
         }
     }
 
-    private Map<String, String> readVersions(Collection<String> keys) {
+    /** multiGet 按输入顺序返回，缺失的键只跳过自身，不能让后续账号的值错位。 */
+    private <T> Map<String, T> readValues(RedisTemplate<String, T> template, Collection<String> keys) {
         if (keys.isEmpty()) {
             return Map.of();
         }
-        List<String> values = stringRedisTemplate.opsForValue().multiGet(keys);
-        Assert.state(values != null && values.size() == keys.size(), "读取账号版本失败");
-        Map<String, String> versions = new HashMap<>();
+        List<T> values = template.opsForValue().multiGet(keys);
+        Assert.state(values != null && values.size() == keys.size(), "读取授权数据失败");
+        Map<String, T> result = new LinkedHashMap<>();
         int index = 0;
         for (String key : keys) {
-            String version = values.get(index++);
-            if (version != null) {
-                versions.put(key, version);
+            T value = values.get(index++);
+            if (value != null) {
+                result.put(key, value);
             }
         }
-        return versions;
+        return result;
     }
 
     /** 普通请求、授权码兑换、刷新、静默续期和在线列表复用同一判定。旧版本会话缺少快照，需要重新登录。 */
@@ -660,67 +662,41 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
         // 老版本键名含有原始令牌且值可能引用已移除的授权类，读取前即排除。
         String prefix = buildKey(OAuth2ParameterNames.ACCESS_TOKEN, "sha256:");
         List<String> activeKeys = accessKeys.stream().filter(key -> key.startsWith(prefix)).toList();
-        if (activeKeys.isEmpty()) {
-            return List.of();
-        }
-        List<Object> values = redisTemplate.opsForValue().multiGet(activeKeys);
-        List<String> idKeys = new ArrayList<>();
-        List<String> indexes = new ArrayList<>();
-        for (int i = 0; i < values.size(); i++) {
-            if (values.get(i) instanceof String id) {
-                idKeys.add(buildKey(ID, id));
-                indexes.add(activeKeys.get(i));
+        Map<String, Object> indexes = readValues(redisTemplate, activeKeys);
+        Map<String, String> idByIndex = new LinkedHashMap<>();
+        indexes.forEach((index, value) -> {
+            if (value instanceof String id) {
+                idByIndex.put(index, buildKey(ID, id));
             }
-        }
-        if (idKeys.isEmpty()) {
-            return List.of();
-        }
-        List<Object> records = redisTemplate.opsForValue().multiGet(idKeys);
-        List<OAuth2Authorization> authorizations = new ArrayList<>();
-        for (int i = 0; i < records.size(); i++) {
-            if (records.get(i) instanceof OAuth2Authorization authorization && authorization.getAccessToken() != null
-                    && authorization.getAccessToken().isActive()) {
-                String token = authorization.getAccessToken().getToken().getTokenValue();
-                if (indexKey(OAuth2ParameterNames.ACCESS_TOKEN, token).equals(indexes.get(i))) {
-                    authorizations.add(authorization);
-                }
-            }
-        }
+        });
 
+        Map<String, Object> records = readValues(redisTemplate, new LinkedHashSet<>(idByIndex.values()));
+        List<OAuth2Authorization> authorizations = new ArrayList<>();
         Set<String> versionKeys = new LinkedHashSet<>();
-        Map<String, Integer> sessionOffsets = new HashMap<>();
-        List<String> sessionKeys = new ArrayList<>();
-        for (OAuth2Authorization authorization : authorizations) {
-            versionKeys.add(clientKey(authorization.getRegisteredClientId()));
-            PlatUser user = loginUser(authorization);
-            if (user == null) {
+        Set<String> sessionKeys = new LinkedHashSet<>();
+        for (Map.Entry<String, String> entry : idByIndex.entrySet()) {
+            if (!(records.get(entry.getValue()) instanceof OAuth2Authorization authorization)) {
                 continue;
             }
-            if (PlatLoginType.ADMIN_PASSWORD.equals(user.getLoginType())) {
-                collectVersionKeys(user, versionKeys);
+            OAuth2Authorization.Token<OAuth2AccessToken> access = authorization.getAccessToken();
+            if (access == null || !access.isActive()
+                    || !entry.getKey().equals(indexKey(OAuth2ParameterNames.ACCESS_TOKEN, access.getToken().getTokenValue()))) {
+                continue;
             }
-            if (user.getSessionId() != null && !sessionOffsets.containsKey(sessions.key(user))) {
-                sessionOffsets.put(sessions.key(user), sessionKeys.size());
+            authorizations.add(authorization);
+            versionKeys.add(clientKey(authorization.getRegisteredClientId()));
+            PlatUser user = SecurityUtils.getLoginUser(authorization);
+            collectVersionKeys(user, versionKeys);
+            if (user != null && user.getSessionId() != null) {
                 sessionKeys.add(sessions.key(user));
             }
         }
-        Map<String, String> versions = readVersions(versionKeys);
-        List<Object> devices = sessionKeys.isEmpty() ? List.of() : redisTemplate.opsForValue().multiGet(sessionKeys);
-        return authorizations.stream().filter(authorization -> {
-            String registration = authorization.getRegisteredClientId();
-            if (!currentClient(registration, versions.get(clientKey(registration)))) {
-                return false;
-            }
-            PlatUser user = loginUser(authorization);
-            if (user == null || user.getSessionId() == null) {
-                return AuthorizationGrantType.CLIENT_CREDENTIALS.equals(authorization.getAuthorizationGrantType());
-            }
-            if (PlatLoginType.ADMIN_PASSWORD.equals(user.getLoginType()) && !matchesVersions(user, versions)) {
-                return false;
-            }
-            return sessions.active(user, authorization.getRegisteredClientId(),
-                    devices.get(sessionOffsets.get(sessions.key(user))));
-        }).toList();
+
+        Map<String, String> versions = readValues(stringRedisTemplate, versionKeys);
+        Map<String, Object> devices = readValues(redisTemplate, sessionKeys);
+        return authorizations.stream()
+                .filter(authorization -> isActive(authorization, versions, devices::get))
+                .toList();
     }
 
     private String indexKey(String type, String value) {

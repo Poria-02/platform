@@ -28,14 +28,9 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.GatewayFilter;
 import org.springframework.cloud.gateway.filter.factory.AbstractGatewayFilterFactory;
-import org.springframework.cloud.gateway.filter.factory.rewrite.CachedBodyOutputMessage;
-import org.springframework.cloud.gateway.support.BodyInserterContext;
-import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.codec.HttpMessageReader;
 import org.springframework.http.server.reactive.ServerHttpRequest;
-import org.springframework.web.reactive.function.BodyInserter;
-import org.springframework.web.reactive.function.BodyInserters;
 import org.springframework.web.reactive.function.server.HandlerStrategies;
 import org.springframework.web.reactive.function.server.ServerRequest;
 import reactor.core.publisher.Mono;
@@ -45,7 +40,6 @@ import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.Charset;
 import java.util.List;
 import java.util.Map;
-import java.util.function.Function;
 
 /**
  * @author lengleng
@@ -53,9 +47,9 @@ import java.util.function.Function;
  */
 @Slf4j
 @RequiredArgsConstructor
-public class PasswordDecoderFilter extends AbstractGatewayFilterFactory {
+public class PasswordDecoderFilter extends AbstractGatewayFilterFactory<Object> {
 
-	private static final List<HttpMessageReader<?>> messageReaders = HandlerStrategies.withDefaults().messageReaders();
+	private static final List<HttpMessageReader<?>> MESSAGE_READERS = HandlerStrategies.withDefaults().messageReaders();
 
 	private static final String PASSWORD = "password";
 
@@ -67,62 +61,31 @@ public class PasswordDecoderFilter extends AbstractGatewayFilterFactory {
 	public GatewayFilter apply(Object config) {
 		return (exchange, chain) -> {
 			ServerHttpRequest request = exchange.getRequest();
-			// 1. 不是登录请求，直接向下执行
-			if (!StrUtil.containsAnyIgnoreCase(request.getURI().getPath(), SecurityConstants.OAUTH_TOKEN_URL)) {
+			// 仅处理登录表单，刷新令牌时无需解密密码。
+			if (!StrUtil.containsAnyIgnoreCase(request.getURI().getPath(), SecurityConstants.OAUTH_TOKEN_URL)
+					|| StrUtil.equals(SecurityConstants.REFRESH_TOKEN, request.getQueryParams().getFirst("grant_type"))) {
 				return chain.filter(exchange);
 			}
 
-			// 2. 刷新token类型，直接向下执行
-			String grantType = request.getQueryParams().getFirst("grant_type");
-			if (StrUtil.equals(SecurityConstants.REFRESH_TOKEN, grantType)) {
-				return chain.filter(exchange);
-			}
-
-			// 3. 前端加密密文解密逻辑
-			Class inClass = String.class;
-			Class outClass = String.class;
-			ServerRequest serverRequest = ServerRequest.create(exchange, messageReaders);
-
-			// 4. 解密生成新的报文
-			Mono<?> modifiedBody = serverRequest.bodyToMono(inClass).flatMap(decryptAES());
-
-			BodyInserter bodyInserter = BodyInserters.fromPublisher(modifiedBody, outClass);
-			HttpHeaders headers = new HttpHeaders();
-			headers.putAll(exchange.getRequest().getHeaders());
-			headers.remove(HttpHeaders.CONTENT_LENGTH);
-
-			headers.set(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_FORM_URLENCODED_VALUE);
-			CachedBodyOutputMessage outputMessage = new CachedBodyOutputMessage(exchange, headers);
-			return bodyInserter.insert(outputMessage, new BodyInserterContext()).then(Mono.defer(() -> {
-				ServerHttpRequest decorator = new RewrittenBodyRequest(request, outputMessage);
-				return chain.filter(exchange.mutate().request(decorator).build());
-			}));
+			Mono<String> body = ServerRequest.create(exchange, MESSAGE_READERS)
+					.bodyToMono(String.class)
+					.filter(StrUtil::isNotEmpty)
+					.map(this::decryptPassword);
+			return RewrittenBodyRequest.forward(exchange, chain, body, MediaType.APPLICATION_FORM_URLENCODED);
 		};
 	}
 
-	/**
-	 * 原文解密
-	 * @return
-	 */
-	private Function decryptAES() {
-		return s -> {
-			// 构建前端对应解密AES 因子
+	private String decryptPassword(String body) {
+		Map<String, String> params = HttpUtil.decodeParamMap(body, CharsetUtil.CHARSET_UTF_8);
+		if (params.containsKey(PASSWORD)) {
+			byte[] key = gatewayConfig.getEncodeKey().getBytes();
 			AES aes = new AES(Mode.CFB, Padding.NoPadding,
-					new SecretKeySpec(gatewayConfig.getEncodeKey().getBytes(), KEY_ALGORITHM),
-					new IvParameterSpec(gatewayConfig.getEncodeKey().getBytes()));
-
-			// 获取请求密码并解密
-			Map<String, String> inParamsMap = HttpUtil.decodeParamMap((String) s, CharsetUtil.CHARSET_UTF_8);
-			if (inParamsMap.containsKey(PASSWORD)) {
-				String password = aes.decryptStr(inParamsMap.get(PASSWORD));
-				// 返回修改后报文字符
-				inParamsMap.put(PASSWORD, password);
-			}
-			else {
-				log.error("非法请求数据:{}", s);
-			}
-			return Mono.just(HttpUtil.toParams(inParamsMap, Charset.defaultCharset(), true));
-		};
+					new SecretKeySpec(key, KEY_ALGORITHM), new IvParameterSpec(key));
+			params.put(PASSWORD, aes.decryptStr(params.get(PASSWORD)));
+		} else {
+			log.error("非法请求数据:{}", body);
+		}
+		return HttpUtil.toParams(params, Charset.defaultCharset(), true);
 	}
 
 }

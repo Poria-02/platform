@@ -21,7 +21,7 @@ import io.swagger.v3.oas.annotations.Hidden;
 import java.lang.annotation.*;
 
 /**
- * 服务调用不鉴权注解
+ * 标记无需用户令牌的接口。默认要求内部来源标识，方法配置优先于类配置。
  * 标记的类或方法不展示在 Swagger / OpenAPI 文档中，与 value 的取值无关。
  *
  * @date 2020-06-14
@@ -32,10 +32,7 @@ import java.lang.annotation.*;
 @Hidden
 public @interface Inner {
 
-	/**
-	 * 是否AOP统一处理
-	 * @return false, true
-	 */
+	/** 为 true 时校验内部来源，为 false 时允许公开访问。 */
 	boolean value() default true;
 
 	/**

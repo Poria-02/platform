@@ -2,7 +2,6 @@ package cn.poria.upms.controller.api;
 
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
-import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.DeptTree;
 import cn.poria.upms.api.entity.SysDept;
 import cn.poria.upms.api.entity.SysDeptRelation;
@@ -35,7 +34,6 @@ public class SysDeptController {
     @PreAuthorize("@pms.hasPermission('sys_dept_tree')")
     @Operation(summary = "返回树形菜单集合", description = "返回树形菜单集合 (sys_dept_tree)")
     public R getTree() {
-        SecurityUtils.getUser();
         return R.ok(this.sysDeptService.selectTree());
     }
 

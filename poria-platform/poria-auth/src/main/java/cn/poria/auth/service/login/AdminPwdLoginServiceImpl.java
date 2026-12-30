@@ -57,7 +57,7 @@ public class AdminPwdLoginServiceImpl implements PlatUserLoginService {
         String username = decode(model.getUsername());
         String password = decode(model.getPassword());
         R<UserInfo> result = remoteUserService.info(username, SecurityConstants.FROM_IN);
-        if (result == null || result.getCode() != CommonConstants.SUCCESS || result.getData() == null
+        if (result == null || !result.isSuccess() || result.getData() == null
                 || result.getData().getSysUser() == null) {
             throw new BadCredentialsException("用户名或密码错误");
         }
@@ -82,12 +82,12 @@ public class AdminPwdLoginServiceImpl implements PlatUserLoginService {
         Set<String> permissions = new HashSet<>();
         Set<String> roles = new HashSet<>();
         if (ArrayUtil.isNotEmpty(info.getRoles())) {
-            Arrays.stream(info.getRoles()).forEach(roleId -> {
+            for (Long roleId : info.getRoles()) {
                 permissions.add(SecurityConstants.ROLE + roleId);
                 roles.add(String.valueOf(roleId));
-            });
+            }
             if (info.getPermissions() != null) {
-                permissions.addAll(Arrays.asList(info.getPermissions()));
+                Collections.addAll(permissions, info.getPermissions());
             }
         }
         Collection<? extends GrantedAuthority> authorities = AuthorityUtils.createAuthorityList(permissions.toArray(String[]::new));

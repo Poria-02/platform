@@ -16,7 +16,7 @@
 
 package cn.poria.common.security.component;
 
-import cn.poria.common.security.service.PlatUser;
+import cn.poria.common.security.util.SecurityUtils;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.ObjectProvider;
@@ -32,7 +32,6 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.oauth2.server.resource.introspection.OpaqueTokenIntrospector;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
-import org.springframework.security.web.util.matcher.RequestMatcher;
 
 /**
  * 公开接口由白名单管理，业务接口要求已登录用户。服务身份只允许访问显式配置 scope 的接口。
@@ -51,7 +50,7 @@ public class PlatResourceServerConfiguration {
 	private final OpaqueTokenIntrospector customOpaqueTokenIntrospector;
 
 	public static boolean isLoginUser(Authentication authentication) {
-		return authentication != null && authentication.isAuthenticated() && authentication.getPrincipal() instanceof PlatUser;
+		return SecurityUtils.getUser(authentication) != null;
 	}
 
 	@Bean
@@ -59,13 +58,8 @@ public class PlatResourceServerConfiguration {
 	SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<PlatServiceEndpoint> endpoints) throws Exception {
 
 		PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
-		RequestMatcher[] requestMatchers = permitAllUrl.getUrls()
-				.stream()
-				.map(paths::matcher)
-				.toArray(RequestMatcher[]::new);
-
 		http.authorizeHttpRequests(requests -> {
-					requests.requestMatchers(requestMatchers).permitAll();
+					requests.requestMatchers(permitAllUrl.getRequestMatcher()).permitAll();
 					endpoints.orderedStream().forEach(endpoint -> requests
 							.requestMatchers(paths.matcher(endpoint.method(), endpoint.path()))
 							.access((authentication, context) -> new AuthorizationDecision(endpoint.allows(authentication.get()))));

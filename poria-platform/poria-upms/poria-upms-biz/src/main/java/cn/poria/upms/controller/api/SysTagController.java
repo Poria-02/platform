@@ -3,7 +3,6 @@ package cn.poria.upms.controller.api;
 import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
-import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.entity.SysTag;
 import cn.poria.upms.service.SysTagService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
@@ -44,7 +43,6 @@ public class SysTagController {
     @GetMapping({"/{id}"})
     @PreAuthorize("@pms.hasPermission('admin_tag_get')")
     public R<SysTag> selectOne(@PathVariable String id) {
-        SecurityUtils.getUser();
         return R.ok(this.sysTagService.getById(id));
     }
 

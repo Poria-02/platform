@@ -9,21 +9,22 @@ import org.springframework.boot.web.reactive.error.ErrorWebExceptionHandler;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.io.buffer.DataBufferFactory;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.server.reactive.ServerHttpResponse;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.server.ServerWebExchange;
-import org.springframework.web.server.handler.ResponseStatusExceptionHandler;
 import reactor.core.publisher.Mono;
 
 /**
  * @date 2020/5/23
  * <p>
- * 网关异常通用处理器，只作用在webflux 环境下 , 优先级低于 {@link ResponseStatusExceptionHandler} 执行
+ * 统一处理 WebFlux 网关异常，保留明确的 HTTP 状态码，其余异常返回 500。
  */
 @Slf4j
-@Order(-1)
-@Configuration
+@Order(-2)
+@Configuration(proxyBeanMethods = false)
 @RequiredArgsConstructor
 public class GlobalExceptionConfiguration implements ErrorWebExceptionHandler {
 
@@ -37,20 +38,19 @@ public class GlobalExceptionConfiguration implements ErrorWebExceptionHandler {
             return Mono.error(ex);
         }
 
-        // header set
+        // 错误响应会替换原始正文，原来的长度不再适用。
+        response.getHeaders().remove(HttpHeaders.CONTENT_LENGTH);
         response.getHeaders().setContentType(MediaType.APPLICATION_JSON);
-        if (ex instanceof ResponseStatusException) {
-            response.setStatusCode(((ResponseStatusException) ex).getStatusCode());
-        }
+        response.setStatusCode(ex instanceof ResponseStatusException statusException
+                ? statusException.getStatusCode() : HttpStatus.INTERNAL_SERVER_ERROR);
 
         return response.writeWith(Mono.fromSupplier(() -> {
             DataBufferFactory bufferFactory = response.bufferFactory();
             try {
-                log.error("Error rquest :{} Error Spring Cloud Gateway : {}", exchange.getRequest().getPath(),
-                        ex.getMessage());
+                log.error("网关请求异常，路径={}，原因={}", exchange.getRequest().getPath(), ex.getMessage(), ex);
                 return bufferFactory.wrap(objectMapper.writeValueAsBytes(R.failed(ex.getMessage())));
             } catch (JsonProcessingException e) {
-                log.warn("Error writing response", ex);
+                log.warn("Error writing response", e);
                 return bufferFactory.wrap(new byte[0]);
             }
         }));

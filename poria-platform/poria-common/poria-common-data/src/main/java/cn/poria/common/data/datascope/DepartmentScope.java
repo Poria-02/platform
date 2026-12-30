@@ -40,16 +40,28 @@ public final class DepartmentScope {
                 departmentIds.clear();
             }
             case CUSTOM -> addCustomDepartments(dsScope);
-            case OWN_LEVEL, DEPT_LEVEL -> {
+            case OWN_LEVEL -> {
                 if (ownDepartment != null && ownDepartment > 0) {
-                    if (type == DataScopeTypeEnum.OWN_LEVEL) {
-                        departmentIds.add(ownDepartment);
-                    } else {
-                        departmentsWithChildren.apply(ownDepartment).stream()
-                                .filter(id -> id != null && id > 0).forEach(departmentIds::add);
-                    }
+                    departmentIds.add(ownDepartment);
                 }
             }
+            case DEPT_LEVEL -> {
+                if (ownDepartment != null && ownDepartment > 0) {
+                    departmentsWithChildren.apply(ownDepartment).stream()
+                            .filter(id -> id != null && id > 0)
+                            .forEach(departmentIds::add);
+                }
+            }
+        }
+    }
+
+    /** 筛选条件只取交集。即使角色可见全部部门，指定了无效部门也不能放开查询。 */
+    void restrictTo(Set<Long> requested) {
+        if (allDepartments) {
+            allDepartments = false;
+            requested.stream().filter(id -> id != null && id > 0).forEach(departmentIds::add);
+        } else {
+            departmentIds.retainAll(requested);
         }
     }
 

@@ -18,6 +18,7 @@ package cn.poria.auth.support.plat;
 
 import cn.poria.auth.service.PlatRemoteRegisteredClientRepository;
 import cn.poria.common.security.service.PlatUser;
+import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.OAuthClientPolicy;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
@@ -36,7 +37,6 @@ import org.springframework.security.web.authentication.AuthenticationSuccessHand
 import org.springframework.stereotype.Component;
 
 import java.io.IOException;
-import java.security.Principal;
 import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
@@ -68,8 +68,8 @@ public class PlatAuthenticationSuccessHandler implements AuthenticationSuccessHa
         OAuthClientPolicy policy = PlatRemoteRegisteredClientRepository.policy(result.getRegisteredClient());
         if (policy.returnUserInfo() && token.getScopes().contains("server")) {
             OAuth2Authorization grant = authorizations.findByToken(token.getTokenValue(), OAuth2TokenType.ACCESS_TOKEN);
-            if (grant != null && grant.getAttribute(Principal.class.getName()) instanceof Authentication identity
-                    && identity.getPrincipal() instanceof PlatUser user) {
+            PlatUser user = SecurityUtils.getLoginUser(grant);
+            if (user != null) {
                 List<String> permissions = user.getAuthorities().stream().map(GrantedAuthority::getAuthority).toList();
                 extra.put("user_info", new UserSummary(user.getId(), user.getOrgId(), user.getName(), user.getName(),
                         user.getAvatar(), user.getRoles(), permissions, user.getLoginType(), user.getSessionId(),

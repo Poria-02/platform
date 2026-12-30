@@ -2,9 +2,7 @@ package cn.poria.gateway.config;
 
 import cn.poria.gateway.filter.PasswordDecoderFilter;
 import cn.poria.gateway.filter.PlatRequestGlobalFilter;
-import cn.poria.gateway.handler.GlobalExceptionHandler;
 import cn.poria.gateway.handler.ImageCodeHandler;
-import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -27,11 +25,6 @@ public class GatewayConfiguration {
 	@Bean
 	public PlatRequestGlobalFilter pigRequestGlobalFilter() {
 		return new PlatRequestGlobalFilter();
-	}
-
-	@Bean
-	public GlobalExceptionHandler globalExceptionHandler(ObjectMapper objectMapper) {
-		return new GlobalExceptionHandler(objectMapper);
 	}
 
 	@Bean
