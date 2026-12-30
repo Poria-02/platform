@@ -1,15 +1,10 @@
-
 package cn.poria.common.swagger.support;
 
 import lombok.Data;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Map;
-
 /**
- * SwaggerProperties
+ * 业务服务的接口文档配置。
  *
  * @date 2018/7/25 14:00
  */
@@ -17,54 +12,10 @@ import java.util.Map;
 @ConfigurationProperties("swagger")
 public class SwaggerProperties {
 
-	/**
-	 * 是否加载本模块的 Swagger 配置，默认为 true
-	 */
-	private Boolean enabled = true;
+	/** 文档标题。 */
+	private String title = "接口文档";
 
-	/**
-	 * swagger会解析的包路径
-	 **/
-	private String basePackage = "";
-
-	/**
-	 * swagger会解析的url规则
-	 **/
-	private List<String> basePath = new ArrayList<>();
-
-	/**
-	 * 在basePath基础上需要排除的url规则
-	 **/
-	private List<String> excludePath = new ArrayList<>();
-
-	/**
-	 * 需要排除的服务
-	 */
-	private List<String> ignoreProviders = new ArrayList<>();
-
-	/**
-	 * 标题
-	 **/
-	private String title = "";
-
-	/**
-	 * 网关
-	 */
-	private String gateway;
-
-	/**
-	 * 获取token
-	 */
-	private String tokenUrl;
-
-	/**
-	 * 作用域
-	 */
-	private String scope;
-
-	/**
-	 * 服务转发配置
-	 */
-	private Map<String, String> services;
+	/** 接口版本。 */
+	private String version = "1.0.0";
 
 }

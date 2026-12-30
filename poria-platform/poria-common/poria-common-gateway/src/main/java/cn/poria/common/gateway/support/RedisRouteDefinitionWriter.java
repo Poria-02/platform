@@ -7,12 +7,9 @@ import cn.poria.common.core.util.SpringContextHolder;
 import cn.poria.common.gateway.vo.RouteDefinitionVo;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springdoc.core.properties.AbstractSwaggerUiConfigProperties;
-import org.springdoc.core.properties.SwaggerUiConfigProperties;
 import org.springframework.cloud.gateway.event.RefreshRoutesEvent;
 import org.springframework.cloud.gateway.route.RouteDefinition;
 import org.springframework.cloud.gateway.route.RouteDefinitionRepository;
-import org.springframework.cloud.gateway.support.NameUtils;
 import org.springframework.data.redis.core.ReactiveRedisTemplate;
 import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 import org.springframework.stereotype.Component;
@@ -22,7 +19,6 @@ import reactor.core.publisher.Mono;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.stream.Collectors;
 
 /**
  * @date 2018/10/31
@@ -38,7 +34,7 @@ public class RedisRouteDefinitionWriter implements RouteDefinitionRepository {
 
 	private final ReactiveStringRedisTemplate redisTemplate;
 
-	private final RouteCacheHolder routeCache = new RouteCacheHolder();
+	private final RouteCacheHolder routeCache;
 
 	private final AtomicLong refreshSequence = new AtomicLong();
 
@@ -124,34 +120,12 @@ public class RedisRouteDefinitionWriter implements RouteDefinitionRepository {
 		publishedSequence = sequence;
 		if (log.isInfoEnabled()) {
 			log.info("Redis 路由定义条数：{}，{}", values.size(), JSONUtil.toJsonStr(values));
-		}
-
-		try {
-			SwaggerUiConfigProperties swaggerUiConfigProperties = SpringContextHolder.getBean(SwaggerUiConfigProperties.class);
-			swaggerUiConfigProperties.setUrls(routes.stream().flatMap(routeDefinition -> routeDefinition.getPredicates().stream()
-					.filter(predicateDefinition -> "Path".equalsIgnoreCase(predicateDefinition.getName()))
-					.map(predicateDefinition ->
-							swaggerUrl(routeDefinition.getId() + "-" + routeDefinition.getRouteName(),
-									predicateDefinition.getArgs().get(NameUtils.GENERATED_NAME_PREFIX + "0").replace("/**", "")
-							)
-					)).collect(Collectors.toSet()));
-		} catch (Exception e) {
-			log.error("加载swagger路由失败:{}",e.getMessage());
-		}
-		if (log.isInfoEnabled()) {
 			log.info("刷新路由:{}", JSONUtil.toJsonStr(routes));
 		}
 		if (notifyGateway) {
 			SpringContextHolder.publishEvent(new RefreshRoutesEvent(this));
 		}
 		return routes;
-	}
-
-	private AbstractSwaggerUiConfigProperties.SwaggerUrl swaggerUrl(String name , String path){
-		AbstractSwaggerUiConfigProperties.SwaggerUrl swaggerUrl = new AbstractSwaggerUiConfigProperties.SwaggerUrl();
-		swaggerUrl.setName(name);
-		swaggerUrl.setUrl(String.format( "%s/v3/api-docs", path));
-		return swaggerUrl;
 	}
 
 }

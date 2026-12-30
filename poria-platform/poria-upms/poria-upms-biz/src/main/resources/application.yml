@@ -38,6 +38,10 @@ logging:
 write:
   mobiles: ${LOGIN_MOBILES:}
 
+swagger:
+  title: 用户权限服务
+  version: 1.0.0
+
 springdoc:
   api-docs:
     enabled: ${SWAGGER_ENABLE:true}

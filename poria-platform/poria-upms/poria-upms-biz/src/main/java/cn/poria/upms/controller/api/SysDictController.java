@@ -36,12 +36,14 @@ public class SysDictController {
 
     private final SysDictItemService sysDictItemService;
 
+    @Operation(summary = "通过 ID 查询字典")
     @GetMapping({"/{id}"})
     @PreAuthorize("@pms.hasPermission('sys_dict_get')")
     public R getById(@PathVariable String id) {
         return R.ok(this.sysDictService.getById(id));
     }
 
+    @Operation(summary = "分页查询字典")
     @GetMapping({"/page"})
     @PreAuthorize("@pms.hasPermission('sys_dict_page')")
     public R<IPage> getDictPage(Page page, SysDict sysDict) {
@@ -72,6 +74,7 @@ public class SysDictController {
         return this.sysDictService.updateDict(sysDict);
     }
 
+    @Operation(summary = "分页查询字典项")
     @GetMapping({"/item/page"})
     @PreAuthorize("@pms.hasPermission('sys_dict_item_page')")
     public R getSysDictItemPage(Page page, SysDictItem sysDictItem) {
@@ -89,6 +92,7 @@ public class SysDictController {
         return R.ok(this.sysDictItemService.findDictItem(dictCode, value));
     }
 
+    @Operation(summary = "通过 ID 查询字典项")
     @GetMapping({"/item/{id}"})
     @PreAuthorize("@pms.hasPermission('sys_dict_item_get')")
     public R getDictItemById(@PathVariable("id") String id) {
@@ -96,6 +100,7 @@ public class SysDictController {
     }
 
     @SysLog("新增字典项")
+    @Operation(summary = "新增字典项")
     @PostMapping({"/item"})
     @CacheEvict(value = CacheConstants.DICT_DETAILS, allEntries = true)
     @PreAuthorize("@pms.hasPermission('sys_dict_item_add')")
@@ -104,6 +109,7 @@ public class SysDictController {
     }
 
     @SysLog("修改字典项")
+    @Operation(summary = "修改字典项")
     @PutMapping({"/item"})
     @PreAuthorize("@pms.hasPermission('sys_dict_item_edit')")
     public R updateById(@RequestBody @Valid SysDictItem sysDictItem) {
@@ -111,6 +117,7 @@ public class SysDictController {
     }
 
     @SysLog("删除字典项")
+    @Operation(summary = "删除字典项")
     @DeleteMapping({"/item/{id}"})
     @PreAuthorize("@pms.hasPermission('sys_dict_item_del')")
     public R removeDictItemById(@PathVariable String id) {

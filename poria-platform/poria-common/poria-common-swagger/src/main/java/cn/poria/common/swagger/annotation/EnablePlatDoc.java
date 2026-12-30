@@ -8,7 +8,7 @@ import org.springframework.context.annotation.Import;
 import java.lang.annotation.*;
 
 /**
- * 注册 Swagger 配置属性并导入本模块的配置类。
+ * 启用当前服务的 OpenAPI 文档配置。
  *
  * @date 2022-03-26
  */
@@ -17,7 +17,7 @@ import java.lang.annotation.*;
 @Documented
 @Inherited
 @EnableConfigurationProperties(SwaggerProperties.class)
-@Import({ SwaggerAutoConfiguration.class })
-public @interface EnablePaltDoc {
+@Import(SwaggerAutoConfiguration.class)
+public @interface EnablePlatDoc {
 
 }

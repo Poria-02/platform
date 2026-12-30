@@ -20,7 +20,6 @@
 			<groupId>cn.poria</groupId>
 			<artifactId>poria-common-core</artifactId>
 		</dependency>
-		<!--网关 swagger 聚合依赖-->
 		<dependency>
 			<groupId>org.springframework.cloud</groupId>
 			<artifactId>spring-cloud-gateway-server</artifactId>

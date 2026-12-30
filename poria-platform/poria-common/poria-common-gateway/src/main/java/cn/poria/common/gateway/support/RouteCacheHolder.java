@@ -7,6 +7,7 @@ import cn.poria.common.gateway.vo.RouteDefinitionVo;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.cloud.gateway.filter.FilterDefinition;
 import org.springframework.cloud.gateway.handler.predicate.PredicateDefinition;
+import org.springframework.stereotype.Component;
 
 import java.net.URI;
 import java.util.ArrayList;
@@ -20,6 +21,7 @@ import java.util.Set;
  * 保存最近一次校验通过的完整路由快照。
  */
 @Slf4j
+@Component
 public class RouteCacheHolder {
 
 	// null 表示尚未加载，空列表表示已发布的路由表为空。

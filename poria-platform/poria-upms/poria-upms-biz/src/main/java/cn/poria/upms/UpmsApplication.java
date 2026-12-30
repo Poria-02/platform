@@ -3,6 +3,7 @@ package cn.poria.upms;
 import cn.poria.common.feign.annotation.EnablePlatFeignClients;
 import cn.poria.common.security.annotation.EnablePlatResourceServer;
 import cn.poria.common.security.component.AuthConfigProperties;
+import cn.poria.common.swagger.annotation.EnablePlatDoc;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
@@ -15,6 +16,7 @@ import java.net.UnknownHostException;
 @EnablePlatResourceServer
 @EnableConfigurationProperties(AuthConfigProperties.class)
 @EnablePlatFeignClients
+@EnablePlatDoc
 @SpringBootApplication
 @Slf4j
 public class UpmsApplication {

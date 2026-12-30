@@ -1,48 +1,32 @@
 package cn.poria.common.swagger.config;
 
 import cn.poria.common.swagger.support.SwaggerProperties;
-import io.swagger.v3.oas.models.security.OAuthFlow;
-import io.swagger.v3.oas.models.security.OAuthFlows;
-import io.swagger.v3.oas.models.security.Scopes;
+import io.swagger.v3.oas.models.OpenAPI;
+import io.swagger.v3.oas.models.info.Info;
+import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
-import lombok.RequiredArgsConstructor;
+import io.swagger.v3.oas.models.servers.Server;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
 
 /**
- * 由 {@code @EnablePaltDoc} 导入的 Swagger 配置。
- *
- * <p>{@code swagger.enabled} 默认开启，设为 {@code false} 时跳过此配置类。
- * 业务服务通过 {@code springdoc.api-docs.enabled} 控制接口文档端点。</p>
+ * 为使用 {@code @EnablePlatDoc} 的服务配置文档信息和 Bearer 认证。
  */
-@RequiredArgsConstructor
-@ConditionalOnProperty(name = "swagger.enabled", matchIfMissing = true)
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(name = "springdoc.api-docs.enabled", havingValue = "true")
 public class SwaggerAutoConfiguration {
 
-	private final SwaggerProperties swaggerProperties;
-
-//	@Bean
-//	public OpenAPI springOpenAPI() {
-//		OpenAPI openAPI = new OpenAPI().info(new Info().title(swaggerProperties.getTitle()));
-//		// oauth2.0 password
-//		openAPI.schemaRequirement(HttpHeaders.AUTHORIZATION, this.securityScheme());
-//		// servers
-//		List<Server> serverList = new ArrayList<>();
-////		String path = swaggerProperties.getServices().get(serviceInstance.getServiceId());
-////		serverList.add(new Server().url(swaggerProperties.getGateway() + "/" + path));
-//		openAPI.servers(serverList);
-//		return openAPI;
-//	}
-
-	private SecurityScheme securityScheme() {
-		OAuthFlow clientCredential = new OAuthFlow();
-		clientCredential.setTokenUrl(swaggerProperties.getTokenUrl());
-		clientCredential.setScopes(new Scopes().addString(swaggerProperties.getScope(), swaggerProperties.getScope()));
-		OAuthFlows oauthFlows = new OAuthFlows();
-		oauthFlows.password(clientCredential);
-		SecurityScheme securityScheme = new SecurityScheme();
-		securityScheme.setType(SecurityScheme.Type.OAUTH2);
-		securityScheme.setFlows(oauthFlows);
-		return securityScheme;
+	@Bean
+	@ConditionalOnMissingBean
+	public OpenAPI springOpenAPI(SwaggerProperties properties) {
+		// 相对 /v3/api-docs 回退一级，网关访问时保留服务前缀，直连时使用根路径。
+		return new OpenAPI()
+				.info(new Info().title(properties.getTitle()).version(properties.getVersion()))
+				.addServersItem(new Server().url("../"))
+				.schemaRequirement("Bearer", new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer"))
+				.addSecurityItem(new SecurityRequirement().addList("Bearer"));
 	}
 
 }

@@ -46,6 +46,10 @@
 		</dependency>
 		<dependency>
 			<groupId>cn.poria</groupId>
+			<artifactId>poria-common-swagger</artifactId>
+		</dependency>
+		<dependency>
+			<groupId>cn.poria</groupId>
 			<artifactId>poria-common-data</artifactId>
 		</dependency>
 		<dependency>

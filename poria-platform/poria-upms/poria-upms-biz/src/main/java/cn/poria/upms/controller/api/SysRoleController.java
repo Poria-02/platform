@@ -46,8 +46,8 @@ public class SysRoleController {
                 .toList());
     }
 
-    /** 仅返回已认证用户自己的角色范围；不接受客户端指定角色 ID。 */
     @GetMapping("/data-scope")
+    @Operation(summary = "查询当前用户的角色数据范围", description = "根据当前登录用户的角色查询，不接受客户端指定角色 ID")
     public R<List<cn.poria.common.data.datascope.SysRole>> dataScope() {
         PlatUser user = SecurityUtils.getUser();
         if (user == null) {
