@@ -13,6 +13,10 @@ public interface SysMenuService extends IService<SysMenu> {
 
    List<MenuVO> findMenuByRoleId(Long roleId, String platform);
 
+   List<MenuVO> findMenusByRoleIds(List<Long> roleIds, String platform);
+
+   List<MenuTree> getUserMenu(String type, Long parentId, String platform);
+
    R removeMenuById(Long id);
 
    Boolean updateMenuById(SysMenu sysMenu);

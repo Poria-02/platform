@@ -6,6 +6,18 @@
 		SELECT * FROM sys_dept WHERE del_flag = '0'
 	</select>
 
+	<!-- 本级不依赖自关联记录，只有本级有效时才返回下级。UNION 同时去除重复关系。 -->
+	<select id="listDeptIdsWithChildren" resultType="long">
+		SELECT dept_id FROM sys_dept WHERE dept_id = #{deptId} AND del_flag = '0'
+		UNION
+		SELECT d.dept_id
+		FROM sys_dept p
+		JOIN sys_dept_relation r ON r.ancestor = p.dept_id
+		JOIN sys_dept d ON d.dept_id = r.descendant
+		WHERE p.dept_id = #{deptId} AND p.del_flag = '0'
+		  AND d.dept_id > 0 AND d.del_flag = '0'
+	</select>
+
 	<select id="lockDeptForWrite" resultType="cn.poria.upms.api.entity.SysDept" useCache="false" flushCache="true">
 		SELECT dept_id, parent_id FROM sys_dept WHERE dept_id = #{deptId} AND del_flag = '0' FOR UPDATE
 	</select>

@@ -83,17 +83,17 @@ public class KafkaAutoConfiguration implements SmartInitializingSingleton, Dispo
             return;
         }
         List<String> candidates = Arrays.asList(factory.getBeanNamesForType(type, true, false));
-        if (!candidates.contains(defaultName)) {
-            if (candidates.size() > 1) {
-                candidates = candidates.stream().filter(factory::containsBeanDefinition)
-                        .filter(name -> factory.getMergedBeanDefinition(name).isPrimary()).toList();
-            }
-            if (candidates.size() != 1) {
-                return;
-            }
-            defaultName = candidates.get(0);
+        if (candidates.contains(defaultName)) {
+            factory.registerAlias(defaultName, alias);
+            return;
         }
-        factory.registerAlias(defaultName, alias);
+        if (candidates.size() > 1) {
+            candidates = candidates.stream().filter(factory::containsBeanDefinition)
+                    .filter(name -> factory.getMergedBeanDefinition(name).isPrimary()).toList();
+        }
+        if (candidates.size() == 1) {
+            factory.registerAlias(candidates.getFirst(), alias);
+        }
     }
 
     @Bean
@@ -218,7 +218,7 @@ public class KafkaAutoConfiguration implements SmartInitializingSingleton, Dispo
             return template;
         }
         ApplicationContext context = SpringContextHolder.getApplicationContext();
-        if (context == null) {
+        if (context == null || !context.containsBean(TEMPLATE_BEAN_NAME)) {
             throw new IllegalStateException("默认 Kafka 模板尚未装配，请先启用 kafka 配置");
         }
         return context.getBean(TEMPLATE_BEAN_NAME, KafkaTemplate.class);

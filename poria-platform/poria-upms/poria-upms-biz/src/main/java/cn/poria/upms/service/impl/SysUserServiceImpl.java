@@ -1,9 +1,7 @@
 package cn.poria.upms.service.impl;
 
 import cn.hutool.core.collection.CollectionUtil;
-import cn.hutool.core.map.MapUtil;
 import cn.hutool.core.util.ArrayUtil;
-import cn.hutool.core.util.ObjectUtil;
 import cn.hutool.core.util.RandomUtil;
 import cn.hutool.core.util.StrUtil;
 import cn.hutool.crypto.Mode;
@@ -48,6 +46,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
+import jakarta.annotation.Resource;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -66,14 +65,15 @@ import org.springframework.transaction.annotation.Transactional;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -81,16 +81,9 @@ import java.util.stream.Collectors;
 @Slf4j
 public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> implements SysUserService {
 
-    private final AuthConfigProperties authConfigProperties;
-    private final VerifyCodeService verifyCodeService;
-    private final PwdLockUtil pwdLockUtil;
-    private final SysPublicParamService sysPublicParamService;
-    private final PermissionService permissionService;
-    private final AdminRoleGuard adminRoleGuard;
-
     private static final PasswordEncoder ENCODER = new BCryptPasswordEncoder();
     private static final String DUMMY_PASSWORD_HASH = ENCODER.encode(RandomUtil.randomString(32));
-    private static final String PASSWORD_CHANGE_DENIED = "账号或原密码错误，或当前无法修改密码";
+    private static final Duration SMS_CODE_TTL = Duration.ofMinutes(5);
     private static final int PASSWORD_MIN_LENGTH = 8;
     private static final int PASSWORD_MAX_LENGTH = 20;
     // 与浏览器一致，长度按 UTF-16 计算，空白字符包括 Unicode 分隔符和 BOM。
@@ -104,21 +97,47 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     private static final String USER_QUERY = "sys_user_query";
     private static final String USER_PARENT = "sys_user_parent";
 
-    private final SysMenuService sysMenuService;
+    @Resource
+    private AuthConfigProperties authConfigProperties;
 
-    private final SysRoleService sysRoleService;
+    @Resource
+    private VerifyCodeService verifyCodeService;
 
-    private final SysDeptService sysDeptService;
+    @Resource
+    private PwdLockUtil pwdLockUtil;
 
-    private final SysUserRoleService sysUserRoleService;
+    @Resource
+    private SysPublicParamService sysPublicParamService;
 
-    private final SysDeptRelationService sysDeptRelationService;
+    @Resource(name = "pms")
+    private PermissionService permissionService;
 
-    private final StringRedisTemplate redisTemplate;
+    @Resource
+    private AdminRoleGuard adminRoleGuard;
 
-    private final PlatRedisOAuth2AuthorizationService authorizationService;
+    @Resource
+    private SysMenuService sysMenuService;
 
-    private final CacheManager cacheManager;
+    @Resource
+    private SysRoleService sysRoleService;
+
+    @Resource
+    private SysDeptService sysDeptService;
+
+    @Resource
+    private SysUserRoleService sysUserRoleService;
+
+    @Resource
+    private SysDeptRelationService sysDeptRelationService;
+
+    @Resource(name = "stringRedisTemplate")
+    private StringRedisTemplate redisTemplate;
+
+    @Resource
+    private PlatRedisOAuth2AuthorizationService authorizationService;
+
+    @Resource
+    private CacheManager cacheManager;
 
     @Value("#{'${write.mobiles}'.split(',')}")
     private List<String> writeMobiles;
@@ -210,22 +229,19 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             return null;
         }
         userInfo.setRoles(ArrayUtil.toArray(roleIds, Long.class));
-        Set<String> permissions = new HashSet<>();
-        roleIds.forEach((roleId) -> {
-            List<String> permissionList = this.sysMenuService.findMenuByRoleId(roleId, userType).stream()
-                    .map(MenuVO::getPermission)
-                    .filter(StrUtil::isNotEmpty)
-                    .toList();
-            permissions.addAll(permissionList);
-        });
+        List<MenuVO> menus = this.sysMenuService.findMenusByRoleIds(roleIds, userType);
+        Set<String> permissions = menus.stream()
+                .map(MenuVO::getPermission)
+                .filter(StrUtil::isNotEmpty)
+                .collect(Collectors.toSet());
         userInfo.setPermissions(ArrayUtil.toArray(permissions, String.class));
         return userInfo;
     }
 
-    /** 复核登录后是否已撤权。接口和按钮权限不参与部门范围计算。 */
+    /** 接口由 Controller 的 @PreAuthorize 鉴权。这里复核撤权，按钮权限取登录态与当前授权的交集。 */
     private Set<String> checkUserPermission(String required, String... buttons) {
         PlatUser user = SecurityUtils.getUser();
-        if (user == null || CollectionUtil.isEmpty(user.getRoles()) || !this.permissionService.hasPermission(required)) {
+        if (user == null || CollectionUtil.isEmpty(user.getRoles())) {
             throw new AccessDeniedException("无权执行该操作");
         }
         List<String> permissions = new ArrayList<>();
@@ -246,10 +262,18 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
     public IPage<UserVO> getUsersWithRolePage(Page page, UserDTO userDTO) {
         Set<String> permissions = checkUserPermission(USER_PAGE, USER_GET, USER_EDIT, USER_DELETE);
         IPage<UserVO> users = this.baseMapper.getUserVosPage(page, userDTO, new DataScope());
+        if (users.getRecords().isEmpty()) {
+            return users;
+        }
+        // 仅加载当前页可见用户的角色，避免多角色关联影响分页总数。
+        List<Long> userIds = users.getRecords().stream().map(UserVO::getUserId).toList();
+        Map<Long, UserVO> rolesByUser = this.baseMapper.listRolesByUserIds(userIds);
         boolean canEdit = permissions.contains(USER_GET) && permissions.contains(USER_EDIT);
         boolean canDelete = permissions.contains(USER_DELETE);
         AdminRoleGuard.Access access = this.adminRoleGuard.load(false);
         for (UserVO user : users.getRecords()) {
+            UserVO roles = rolesByUser.get(user.getUserId());
+            user.setRoleList(roles == null ? new ArrayList<>() : roles.getRoleList());
             boolean manageable = access.canEdit(user.getUserId());
             user.setLastAdministrator(access.isLast(user.getUserId()));
             user.setCanEdit(canEdit && manageable);
@@ -407,6 +431,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             return R.failed("验证码错误或已失效");
         }
 
+        String errorMsg = "账号或原密码错误，或当前无法修改密码";
         String username = userDto.getUsername();
         String password = userDto.getPassword();
         String newPassword = userDto.getNewpassword1();
@@ -418,11 +443,11 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 password = aes.decryptStr(password);
                 newPassword = aes.decryptStr(newPassword);
             } catch (RuntimeException ex) {
-                return R.failed(PASSWORD_CHANGE_DENIED);
+                return R.failed(errorMsg);
             }
         }
         if (StrUtil.isBlank(username) || StrUtil.isBlank(password) || StrUtil.isBlank(newPassword)) {
-            return R.failed(PASSWORD_CHANGE_DENIED);
+            return R.failed(errorMsg);
         }
 
         SysUser current = this.getOne(Wrappers.<SysUser>lambdaQuery()
@@ -432,7 +457,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         if (current == null || StrUtil.isBlank(current.getPassword())) {
             // 账号不存在、已删除或被冻结时仍执行一次 BCrypt，减少按响应时长识别账号的差异。
             ENCODER.matches(password, DUMMY_PASSWORD_HASH);
-            return R.failed(PASSWORD_CHANGE_DENIED);
+            return R.failed(errorMsg);
         }
 
         String lockKey = AuthConstant.ADMIN_PWD_LIMIT_KEY + current.getUserId();
@@ -440,12 +465,12 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
             this.pwdLockUtil.preProcessing(lockKey);
             this.pwdLockUtil.postProcessing(password, current.getPassword(), lockKey);
         } catch (BadCredentialsException ex) {
-            return R.failed(PASSWORD_CHANGE_DENIED);
+            return R.failed(errorMsg);
         }
         int validDays = this.sysPublicParamService.getPasswordValidDays();
         Date lastUpdate = current.getLastPwdUpdateTime();
         if (!AdminPasswordExpiry.isExpired(lastUpdate, validDays)) {
-            return R.failed(PASSWORD_CHANGE_DENIED);
+            return R.failed(errorMsg);
         }
         if (ENCODER.matches(newPassword, current.getPassword())) {
             return R.failed("新密码不能与原密码相同");
@@ -467,7 +492,7 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
                 .set(SysUser::getPassword, encodedPassword)
                 .set(SysUser::getLastPwdUpdateTime, new Date()));
         if (!updated) {
-            return R.failed(PASSWORD_CHANGE_DENIED);
+            return R.failed(errorMsg);
         }
         this.authorizationService.revokeAdminSessions(current.getUserId().toString());
         userDto.setUsername(current.getUsername());
@@ -589,98 +614,48 @@ public class SysUserServiceImpl extends ServiceImpl<SysUserMapper, SysUser> impl
         return null;
     }
 
+    @Override
     public R sendSmsCode(AdminSendCodeDTO model, HttpServletRequest request) {
-        if (this.checkCode(model)) {
-            String ip = IPUtils.getIpAddr(request);
-            String userAgent = request.getHeader("user-agent");
-            log.info("ip:{},agent:{}", ip, userAgent);
-            String limitKey = CacheConstants.SMS_LIMIT_KEY + MD5.create().digestHex16(ip + userAgent);
-            if (!this.writeMobiles.contains(model.getMobile())) {
-                Object blackLimit = this.redisTemplate.opsForValue().get(limitKey);
-                if (blackLimit != null) {
-                    log.info("同ip发送短信访问限制");
-                    return R.ok(Boolean.TRUE);
-                }
-            }
+        this.verifyCodeService.checkImageCodeForSms(model.getRandomStr(), model.getVerifyCode());
 
-            SysUser user = this.getOne(Wrappers.<SysUser>lambdaQuery().eq(SysUser::getPhone, model.getMobile()));
-            if (null == user) {
-                log.info("手机号未注册:{}", model.getMobile());
-                return R.failed(Boolean.FALSE, "请联系管理员");
-            } else {
-                String redisKey = CacheConstants.smsCodeKey(model.getType(), model.getMobile());
-                Object codeObj = this.redisTemplate.opsForValue().get(redisKey);
-                if (codeObj != null) {
-                    return R.failed(Boolean.FALSE, "验证码发送过频繁");
-                } else {
-                    String code = RandomUtil.randomNumbers(Integer.parseInt("4"));
-                    String body = HttpUtil.createPost(StrUtil.removeSuffix(messageServiceUrl, "/") + "/inner/sms/send")
-                            .body(JSONUtil.createObj()
-                                    .set("key", "VERIFY_CODE")
-                                    .set("phones", model.getMobile())
-                                    .set("param", MapUtil.builder("code", code).build())
-                                    .toString())
-                            .header("from", "Y")
-                            .execute()
-                            .body();
-                    JSONObject bodyJson = JSONUtil.parseObj(body);
-                    if (bodyJson.getInt("code") != 0) {
-                        return R.failed("验证码发送失败！");
-                    } else {
-                        this.redisTemplate.opsForValue().set(redisKey, code, 300L, TimeUnit.SECONDS);
-                        this.redisTemplate.opsForValue().set(limitKey, code, 300L, TimeUnit.SECONDS);
-                        return R.ok(Boolean.TRUE);
-                    }
-                }
-            }
-        } else {
+        String mobile = model.getMobile();
+        String ip = IPUtils.getIpAddr(request);
+        String userAgent = request.getHeader("user-agent");
+        log.info("ip:{},agent:{}", ip, userAgent);
+        String limitKey = CacheConstants.SMS_LIMIT_KEY + MD5.create().digestHex16(ip + userAgent);
+        if (!this.writeMobiles.contains(mobile) && Boolean.TRUE.equals(this.redisTemplate.hasKey(limitKey))) {
+            log.info("同ip发送短信访问限制");
+            return R.ok(Boolean.TRUE);
+        }
+
+        SysUser user = this.getOne(Wrappers.<SysUser>lambdaQuery().eq(SysUser::getPhone, mobile));
+        if (user == null) {
+            log.info("手机号未注册:{}", mobile);
+            return R.failed(Boolean.FALSE, "请联系管理员");
+        }
+
+        String redisKey = CacheConstants.smsCodeKey(model.getType(), mobile);
+        if (Boolean.TRUE.equals(this.redisTemplate.hasKey(redisKey))) {
+            return R.failed(Boolean.FALSE, "验证码发送过频繁");
+        }
+
+        String code = RandomUtil.randomNumbers(4);
+        String body = HttpUtil.createPost(StrUtil.removeSuffix(messageServiceUrl, "/") + "/inner/sms/send")
+                .body(JSONUtil.createObj()
+                        .set("key", "VERIFY_CODE")
+                        .set("phones", mobile)
+                        .set("param", Map.of("code", code))
+                        .toString())
+                .header("from", "Y")
+                .execute()
+                .body();
+        JSONObject bodyJson = JSONUtil.parseObj(body);
+        if (bodyJson.getInt("code") != 0) {
             return R.failed("验证码发送失败！");
         }
-    }
 
-    private Boolean checkCode(AdminSendCodeDTO model) {
-        String key = CacheConstants.DEFAULT_CODE_KEY + model.getRandomStr();
-        Object codeObj = this.redisTemplate.opsForValue().get(key);
-        if (ObjectUtil.isEmpty(codeObj)) {
-            throw new ServiceException("验证码已发送，五分钟之内不能重复发送！");
-        } else if (!model.getVerifyCode().equals(codeObj)) {
-            throw new ServiceException("验证码不合法");
-        } else {
-            this.redisTemplate.delete(key);
-            return true;
-        }
-    }
-
-    public SysUserServiceImpl(
-            final AuthConfigProperties authConfigProperties,
-            final VerifyCodeService verifyCodeService,
-            final PwdLockUtil pwdLockUtil,
-            final SysPublicParamService sysPublicParamService,
-            final PermissionService permissionService,
-            final AdminRoleGuard adminRoleGuard,
-            final SysMenuService sysMenuService,
-            final SysRoleService sysRoleService,
-            final SysDeptService sysDeptService,
-            final SysUserRoleService sysUserRoleService,
-            final SysDeptRelationService sysDeptRelationService,
-            final StringRedisTemplate redisTemplate,
-            final PlatRedisOAuth2AuthorizationService authorizationService,
-            final CacheManager cacheManager,
-            final List<String> writeMobiles) {
-        this.authConfigProperties = authConfigProperties;
-        this.verifyCodeService = verifyCodeService;
-        this.pwdLockUtil = pwdLockUtil;
-        this.sysPublicParamService = sysPublicParamService;
-        this.permissionService = permissionService;
-        this.adminRoleGuard = adminRoleGuard;
-        this.sysMenuService = sysMenuService;
-        this.sysRoleService = sysRoleService;
-        this.sysDeptService = sysDeptService;
-        this.sysUserRoleService = sysUserRoleService;
-        this.sysDeptRelationService = sysDeptRelationService;
-        this.redisTemplate = redisTemplate;
-        this.authorizationService = authorizationService;
-        this.cacheManager = cacheManager;
-        this.writeMobiles = writeMobiles;
+        this.redisTemplate.opsForValue().set(redisKey, code, SMS_CODE_TTL);
+        this.redisTemplate.opsForValue().set(limitKey, code, SMS_CODE_TTL);
+        return R.ok(Boolean.TRUE);
     }
 }

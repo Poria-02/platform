@@ -5,23 +5,21 @@ import org.springframework.data.redis.core.RedisTemplate;
 import java.util.Collection;
 
 /**
- * 封装 Redis Hash 字段的写入、删除及全部值的读取。
+ * 使用项目的 RedisTemplate 读写 Hash，键和字段名使用字符串序列化。
  */
 public class RedisUtil {
 
-    public static RedisTemplate redisTemplate = SpringContextHolder.getBean(RedisTemplate.class);
+    public static RedisTemplate<String, Object> redisTemplate = SpringContextHolder.getBean("redisTemplate");
 
-    public static void pushHash(String key, String field, Object value){
-        redisTemplate.opsForHash().put(key,field,value);
-
+    public static void pushHash(String key, String field, Object value) {
+        redisTemplate.opsForHash().put(key, field, value);
     }
 
-    public static void removeHash(String key, String field){
-        redisTemplate.opsForHash().delete(key,field);
+    public static void removeHash(String key, String field) {
+        redisTemplate.opsForHash().delete(key, field);
     }
 
-    public static Collection hashSet(String key){
-        return redisTemplate.opsForHash().entries(key).values();
+    public static Collection<Object> hashSet(String key) {
+        return redisTemplate.opsForHash().values(key);
     }
-
 }

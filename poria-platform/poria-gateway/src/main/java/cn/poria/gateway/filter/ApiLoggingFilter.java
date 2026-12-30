@@ -5,54 +5,39 @@ import org.springframework.cloud.gateway.filter.GatewayFilterChain;
 import org.springframework.cloud.gateway.filter.GlobalFilter;
 import org.springframework.core.Ordered;
 import org.springframework.stereotype.Component;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
-import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 /**
+ * 记录网关请求完成、异常或取消时的处理耗时。
+ *
  * @author zhangran
  * @date 2021/7/13
- * <p>
- * 全局拦截器，作用所有的微服务
- * <p>
- * 1. 对请求的API调用过滤，记录接口的请求时间，方便日志审计、告警、分析等运维操作 2. 后期可以扩展对接其他日志系统
- * <p>
  */
 @Slf4j
 @Component
 public class ApiLoggingFilter implements GlobalFilter, Ordered {
 
-	private static final String START_TIME = "startTime";
-
-	private static final String X_REAL_IP = "X-Real-IP";// nginx需要配置
-
 	@Override
 	public Mono<Void> filter(ServerWebExchange exchange, GatewayFilterChain chain) {
-		if (log.isDebugEnabled()) {
-			// 授权请求可能带有 state、PKCE 挑战和临时 flow，仅记录请求路径。
-			log.debug("Method:{} Host:{} Path:{}", exchange.getRequest().getMethod(),
-					exchange.getRequest().getURI().getHost(), exchange.getRequest().getURI().getPath());
+		if (!log.isDebugEnabled()) {
+			return chain.filter(exchange);
 		}
-		exchange.getAttributes().put(START_TIME, System.currentTimeMillis());
-		return chain.filter(exchange).then(Mono.fromRunnable(() -> {
-			Long startTime = exchange.getAttribute(START_TIME);
-			if (startTime != null) {
-				Long executeTime = (System.currentTimeMillis() - startTime);
-				List<String> ips = exchange.getRequest().getHeaders().get(X_REAL_IP);
-				String ip = ips != null ? ips.get(0) : null;
-				String api = exchange.getRequest().getURI().getRawPath();
 
-				int code = 500;
-				if (exchange.getResponse().getStatusCode() != null) {
-					code = exchange.getResponse().getStatusCode().value();
-				}
-				// 当前仅记录日志，后续可以添加日志队列，来过滤请求慢的接口
-				if (log.isDebugEnabled()) {
-					log.debug("来自IP地址：{}的请求接口：{}，响应状态码：{}，请求耗时：{}ms", ip, api, code, executeTime);
-				}
-			}
-		}));
+		long start = System.nanoTime();
+		return chain.filter(exchange).doFinally(signal -> {
+			long elapsed = TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start);
+			ServerHttpRequest request = exchange.getRequest();
+			HttpStatusCode status = exchange.getResponse().getStatusCode();
+			// 授权请求的查询参数可能包含临时凭据，只记录路径。
+			log.debug("方法={}，主机={}，路径={}，来源IP={}，状态码={}，结束信号={}，耗时={}ms",
+					request.getMethod(), request.getURI().getHost(), request.getURI().getRawPath(),
+					request.getHeaders().getFirst("X-Real-IP"), status == null ? "-" : status.value(), signal, elapsed);
+		});
 	}
 
 	@Override

@@ -20,7 +20,7 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class AdminRoleGuard {
 
-    private static final String ROLE_CODE = "ROLE_ADMIN";
+    public static final String ROLE_CODE = "ROLE_ADMIN";
 
     private final SysRoleMapper roleMapper;
 

@@ -7,6 +7,7 @@ import cn.poria.common.core.constant.enums.MenuTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.R;
 import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
+import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.MenuTree;
 import cn.poria.upms.api.entity.SysMenu;
 import cn.poria.upms.api.entity.SysRoleMenu;
@@ -14,6 +15,7 @@ import cn.poria.upms.api.entity.SysRoleMenu;
 import cn.poria.upms.api.util.TreeUtil;
 import cn.poria.upms.api.vo.response.menu.MenuVO;
 import cn.poria.upms.mapper.SysMenuMapper;
+import cn.poria.upms.mapper.SysRoleMapper;
 import cn.poria.upms.mapper.SysRoleMenuMapper;
 import cn.poria.upms.service.SysMenuService;
 import cn.poria.upms.support.AdminRoleGuard;
@@ -23,6 +25,7 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
@@ -40,19 +43,46 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
 
     private final SysRoleMenuMapper sysRoleMenuMapper;
 
+    private final SysRoleMapper sysRoleMapper;
+
     private final AdminRoleGuard adminRoleGuard;
 
     private final PlatRedisOAuth2AuthorizationService authorizationService;
 
-    /** 登录和动态菜单直接读取当前授权，避免并发旧查询在权限变更后回填缓存。 */
     @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<MenuVO> findMenuByRoleId(Long roleId, String platform) {
-        List<MenuVO> menus = this.baseMapper.listMenusByRoleId(roleId, platform);
-        if (!menus.isEmpty() && !adminRoleGuard.isAdministratorRole(roleId)) {
-            Set<Long> restricted = clientMenuIds();
-            menus.removeIf(menu -> restricted.contains(menu.getMenuId()));
+        return roleId == null ? List.of() : findMenusByRoleIds(List.of(roleId), platform);
+    }
+
+    /** 登录时读取当前角色授权，受限菜单与授权关联使用同一数据库快照。 */
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<MenuVO> findMenusByRoleIds(List<Long> roleIds, String platform) {
+        if (roleIds.isEmpty()) {
+            return List.of();
         }
-        return menus;
+        List<Long> adminRoleIds = sysRoleMapper.listAdminRoleIds(AdminRoleGuard.ROLE_CODE, false);
+        return findMenusByRoleIds(roleIds, platform, adminRoleIds);
+    }
+
+    @Override
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public List<MenuTree> getUserMenu(String type, Long parentId, String platform) {
+        AdminRoleGuard.Access access = adminRoleGuard.load(false);
+        List<Long> roleIds = SecurityUtils.getRoles().stream()
+                .filter(roleId -> access.administrator() || !access.roleIds().contains(roleId))
+                .toList();
+        if (roleIds.isEmpty()) {
+            return List.of();
+        }
+        List<MenuVO> menus = findMenusByRoleIds(roleIds, platform, access.roleIds());
+        return filterMenu(new HashSet<>(menus), type, parentId);
+    }
+
+    private List<MenuVO> findMenusByRoleIds(List<Long> roleIds, String platform, List<Long> adminRoleIds) {
+        Set<Long> restrictedIds = adminRoleIds.containsAll(roleIds) ? Set.of() : clientMenuIds();
+        return this.baseMapper.listMenusByRoleIds(roleIds, platform, adminRoleIds, restrictedIds);
     }
 
     @Override

@@ -19,22 +19,6 @@
 	</properties>
 
 	<dependencies>
-<!--		<dependency>-->
-<!--			<groupId>cn.poria</groupId>-->
-<!--			<artifactId>poria-customer-api</artifactId>-->
-<!--		</dependency>-->
-<!--		<dependency>-->
-<!--			<groupId>cn.poria</groupId>-->
-<!--			<artifactId>poria-staff-api</artifactId>-->
-<!--		</dependency>-->
-<!--		<dependency>-->
-<!--			<groupId>cn.poria</groupId>-->
-<!--			<artifactId>poria-message-api</artifactId>-->
-<!--		</dependency>-->
-<!--		<dependency>-->
-<!--			<groupId>cn.poria</groupId>-->
-<!--			<artifactId>poria-visual-api</artifactId>-->
-<!--		</dependency>-->
 		<dependency>
 			<groupId>cn.poria</groupId>
 			<artifactId>poria-common-core</artifactId>
@@ -82,14 +66,10 @@
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-starter-security</artifactId>
 		</dependency>
-<!--		<dependency>-->
-<!--			<groupId>cn.poria</groupId>-->
-<!--			<artifactId>poria-visual-api</artifactId>-->
-<!--		</dependency>-->
-<!--		<dependency>-->
-<!--			<groupId>cn.poria</groupId>-->
-<!--			<artifactId>poria-common-kafka</artifactId>-->
-<!--		</dependency>-->
+		<dependency>
+			<groupId>org.springframework.boot</groupId>
+			<artifactId>spring-boot-starter-actuator</artifactId>
+		</dependency>
 	</dependencies>
 
 	<build>

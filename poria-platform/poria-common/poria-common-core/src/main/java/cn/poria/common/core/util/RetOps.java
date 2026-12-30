@@ -11,22 +11,12 @@ import java.util.function.Function;
 import java.util.function.Predicate;
 
 /**
- * 为 {@code R<T>} 提供链式校验、取值和转换操作。<pre>
- * R<Integer> result = R.ok(0);
- * // 使用场景1: 链式操作: 断言然后消费
+ * 对统一响应 {@code R<T>} 进行校验、取值和转换。
+ * <pre>
  * RetOps.of(result)
- * 		.assertCode(-1,r -> new RuntimeException("error "+r.getCode()))
- * 		.assertDataNotEmpty(r -> new IllegalStateException("oops!"))
- * 		.useData(System.out::println);
- *
- * // 使用场景2: 读取原始值(data),这里返回的是Optional
- * RetOps.of(result).getData().orElse(null);
- *
- * // 使用场景3: 类型转换
- * R<String> s = RetOps.of(result)
- *        .assertDataNotNull(r -> new IllegalStateException("nani??"))
- *        .map(i -> Integer.toHexString(i))
- *        .peek();
+ *       .assertSuccess(r -> new IllegalStateException(r.getMsg()))
+ *       .assertDataNotEmpty(r -> new IllegalStateException("响应数据为空"))
+ *       .useData(System.out::println);
  * </pre>
  *
  * @author CJ (power4j@outlook.com)
@@ -36,21 +26,18 @@ import java.util.function.Predicate;
 public class RetOps<T> {
 
 	/** 状态码为成功 */
-	public static final Predicate<R<?>> CODE_SUCCESS = r -> CommonConstants.SUCCESS == r.getCode();
+	public static final Predicate<R<?>> CODE_SUCCESS = R::isSuccess;
 
 	/** 数据有值 */
 	public static final Predicate<R<?>> HAS_DATA = r -> ObjectUtil.isNotEmpty(r.getData());
 
 	/** 数据有值,并且包含元素 */
-	public static final Predicate<R<?>> HAS_ELEMENT = r -> ObjectUtil.isNotEmpty(r.getData());
+	public static final Predicate<R<?>> HAS_ELEMENT = HAS_DATA;
 
 	/** 状态码为成功并且有值 */
 	public static final Predicate<R<?>> DATA_AVAILABLE = CODE_SUCCESS.and(HAS_DATA);
 
 	private final R<T> original;
-
-	// ~ 初始化
-	// ===================================================================================================
 
 	RetOps(R<T> original) {
 		this.original = original;
@@ -59,9 +46,6 @@ public class RetOps<T> {
 	public static <T> RetOps<T> of(R<T> original) {
 		return new RetOps<>(Objects.requireNonNull(original));
 	}
-
-	// ~ 杂项方法
-	// ===================================================================================================
 
 	/**
 	 * 观察原始值
@@ -101,13 +85,13 @@ public class RetOps<T> {
 	 * @return 返回Optional包装的 msg
 	 */
 	public Optional<String> getMsg() {
-		return Optional.of(original.getMsg());
+		return Optional.ofNullable(original.getMsg());
 	}
 
 	/**
 	 * 对{@code code}的值进行相等性测试
 	 * @param value 基准值
-	 * @return 返回ture表示相等
+	 * @return 返回true表示相等
 	 */
 	public boolean codeEquals(int value) {
 		return original.getCode() == value;
@@ -116,7 +100,7 @@ public class RetOps<T> {
 	/**
 	 * 对{@code code}的值进行相等性测试
 	 * @param value 基准值
-	 * @return 返回ture表示不相等
+	 * @return 返回true表示不相等
 	 */
 	public boolean codeNotEquals(int value) {
 		return !codeEquals(value);
@@ -124,23 +108,20 @@ public class RetOps<T> {
 
 	/**
 	 * 是否成功
-	 * @return 返回ture表示成功
+	 * @return 返回true表示成功
 	 * @see CommonConstants#SUCCESS
 	 */
 	public boolean isSuccess() {
-		return codeEquals(CommonConstants.SUCCESS);
+		return original.isSuccess();
 	}
 
 	/**
 	 * 是否失败
-	 * @return 返回ture表示失败
+	 * @return 返回true表示失败
 	 */
 	public boolean notSuccess() {
 		return !isSuccess();
 	}
-
-	// ~ 链式操作
-	// ===================================================================================================
 
 	/**
 	 * 断言{@code code}的值
@@ -177,7 +158,7 @@ public class RetOps<T> {
 	 * @throws Ex 断言失败时抛出
 	 */
 	public <Ex extends Exception> RetOps<T> assertDataNotNull(Function<? super R<T>, ? extends Ex> func) throws Ex {
-		if (Objects.isNull(original.getData())) {
+		if (original.getData() == null) {
 			throw func.apply(original);
 		}
 		return this;
@@ -191,7 +172,7 @@ public class RetOps<T> {
 	 * @throws Ex 断言失败时抛出
 	 */
 	public <Ex extends Exception> RetOps<T> assertDataNotEmpty(Function<? super R<T>, ? extends Ex> func) throws Ex {
-		if (ObjectUtil.isNotEmpty(original.getData())) {
+		if (!HAS_DATA.test(original)) {
 			throw func.apply(original);
 		}
 		return this;
@@ -209,8 +190,8 @@ public class RetOps<T> {
 	}
 
 	/**
-	 * 对业务数据(data)转换
-	 * @param predicate 断言函数
+	 * 条件成立时转换业务数据。条件不成立时保留响应码和消息，数据为空。
+	 * @param predicate 转换条件
 	 * @param mapper 业务数据转换函数
 	 * @param <U> 数据类型
 	 * @return 返回新实例，以便于继续进行链式操作
@@ -220,15 +201,14 @@ public class RetOps<T> {
 	 * @see RetOps#DATA_AVAILABLE
 	 */
 	public <U> RetOps<U> mapIf(Predicate<? super R<T>> predicate, Function<? super T, ? extends U> mapper) {
-		R<U> result = R.restResult(mapper.apply(original.getData()), original.getCode(), original.getMsg());
-		return of(result);
+		if (predicate.test(original)) {
+			return map(mapper);
+		}
+		return of(R.restResult(null, original.getCode(), original.getMsg()));
 	}
 
-	// ~ 数据消费
-	// ===================================================================================================
-
 	/**
-	 * 消费数据,注意此方法保证数据可用
+	 * 直接消费数据，由调用方保证数据可用
 	 * @param consumer 消费函数
 	 */
 	public void useData(Consumer<? super T> consumer) {
@@ -241,7 +221,9 @@ public class RetOps<T> {
 	 * @param codes 错误代码集合,匹配任意一个则调用消费函数
 	 */
 	public void useDataOnCode(Consumer<? super T> consumer, int... codes) {
-		useDataIf(o -> Arrays.stream(codes).filter(c -> original.getCode() == c).findFirst().isPresent(), consumer);
+		if (Arrays.stream(codes).anyMatch(this::codeEquals)) {
+			consumer.accept(original.getData());
+		}
 	}
 
 	/**

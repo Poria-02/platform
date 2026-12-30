@@ -10,22 +10,14 @@
 	<name>${project.artifactId}</name>
 	<packaging>pom</packaging>
 
-
 	<properties>
 		<poria.version>${project.version}</poria.version>
-        <spring-boot.version>3.5.9</spring-boot.version>
+		<spring-boot.version>3.5.9</spring-boot.version>
 		<spring-cloud.version>2025.0.2</spring-cloud.version>
 		<java.version>21</java.version>
-        <maven.compiler.version>3.14.0</maven.compiler.version>
-		<maven.compiler.source>21</maven.compiler.source>
-		<maven.compiler.target>21</maven.compiler.target>
 		<project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
-		<swagger.fox.version>3.0.0</swagger.fox.version>
-		<knife4j.ui.version>3.0.5</knife4j.ui.version>
-		<spring.checkstyle.plugin>0.0.39</spring.checkstyle.plugin>
-		<spring-boot-admin.version>3.5.5</spring-boot-admin.version>
-        <ttl.version>2.12.6</ttl.version>
-        <skywalking.version>9.4.0</skywalking.version>
+		<maven.compiler.version>3.14.0</maven.compiler.version>
+		<maven.surefire.version>3.5.3</maven.surefire.version>
 	</properties>
 
 	<modules>
@@ -36,18 +28,13 @@
 		<module>poria-job</module>
 		<module>poria-base</module>
 		<module>poria-message</module>
-    </modules>
+	</modules>
 
 	<dependencies>
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
 			<artifactId>spring-boot-configuration-processor</artifactId>
 			<optional>true</optional>
-		</dependency>
-		<!--监控-->
-		<dependency>
-			<groupId>org.springframework.boot</groupId>
-			<artifactId>spring-boot-starter-actuator</artifactId>
 		</dependency>
 		<dependency>
 			<groupId>org.projectlombok</groupId>
@@ -56,27 +43,32 @@
 		</dependency>
 	</dependencies>
 
-
-
 	<dependencyManagement>
 		<dependencies>
+			<!-- 业务 API -->
+			<dependency>
+				<groupId>cn.poria</groupId>
+				<artifactId>poria-upms-api</artifactId>
+				<version>${poria.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>cn.poria</groupId>
+				<artifactId>poria-base-api</artifactId>
+				<version>${poria.version}</version>
+			</dependency>
 			<dependency>
 				<groupId>cn.poria</groupId>
 				<artifactId>poria-message-api</artifactId>
 				<version>${poria.version}</version>
 			</dependency>
-			<!--poria 公共版本定义-->
+
+			<!-- 公共组件版本优先于 Spring Boot 和 Spring Cloud 的默认版本 -->
 			<dependency>
 				<groupId>cn.poria</groupId>
 				<artifactId>poria-common-bom</artifactId>
 				<version>${poria.version}</version>
 				<type>pom</type>
 				<scope>import</scope>
-			</dependency>
-			<dependency>
-				<groupId>cn.poria</groupId>
-				<artifactId>poria-upms-api</artifactId>
-				<version>${poria.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>org.springframework.boot</groupId>
@@ -109,7 +101,6 @@
 		</dependencies>
 	</dependencyManagement>
 
-
 	<build>
 		<finalName>${project.name}</finalName>
 		<resources>
@@ -135,29 +126,20 @@
 			</plugins>
 		</pluginManagement>
 		<plugins>
-            <plugin>
-                <groupId>org.apache.maven.plugins</groupId>
-                <artifactId>maven-compiler-plugin</artifactId>
-                <version>${maven.compiler.version}</version>
-                <configuration>
-                    <target>${maven.compiler.target}</target>
-                    <source>${maven.compiler.source}</source>
-                    <release>${maven.compiler.source}</release>
-                    <encoding>UTF-8</encoding>
-                    <parameters>true</parameters>
-                </configuration>
-            </plugin>
+			<plugin>
+				<groupId>org.apache.maven.plugins</groupId>
+				<artifactId>maven-compiler-plugin</artifactId>
+				<version>${maven.compiler.version}</version>
+				<configuration>
+					<release>${java.version}</release>
+					<encoding>${project.build.sourceEncoding}</encoding>
+					<parameters>true</parameters>
+				</configuration>
+			</plugin>
 		</plugins>
 	</build>
 
-
-	<!-- 设置插件仓库 -->
-	<pluginRepositories>
-
-	</pluginRepositories>
-
 	<repositories>
-
 		<repository>
 			<id>aliyun</id>
 			<name>aliyun</name>

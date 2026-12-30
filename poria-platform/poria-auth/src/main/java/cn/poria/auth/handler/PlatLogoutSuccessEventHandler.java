@@ -27,7 +27,7 @@ import org.springframework.stereotype.Component;
  * @author zhangran
  * @date 2022-06-02
  *
- * 事件机制处理退出相关
+ * 记录预认证用户的退出事件。
  */
 @Slf4j
 @Component
@@ -35,20 +35,14 @@ public class PlatLogoutSuccessEventHandler implements ApplicationListener<Logout
 
 	@Override
 	public void onApplicationEvent(LogoutSuccessEvent event) {
-		Authentication authentication = (Authentication) event.getSource();
-		if (authentication instanceof PreAuthenticatedAuthenticationToken) {
+		if (event.getSource() instanceof PreAuthenticatedAuthenticationToken authentication) {
 			handle(authentication);
 		}
 	}
 
-	/**
-	 * 处理退出成功方法
-	 * <p>
-	 * 获取到登录的authentication 对象
-	 * @param authentication 登录对象
-	 */
+	/** 退出日志只记录用户名，避免打印完整的登录对象。 */
 	public void handle(Authentication authentication) {
-		log.info("用户：{} 退出成功", authentication.getPrincipal());
+		log.info("用户：{} 退出成功", authentication.getName());
 //		SysLog logVo = SysLogUtils.getSysLog();
 //		logVo.setTitle("退出成功");
 //		// 发送异步日志事件

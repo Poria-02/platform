@@ -8,10 +8,12 @@ import cn.poria.upms.api.vo.response.user.UserVO;
 import com.baomidou.mybatisplus.core.mapper.BaseMapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import org.apache.ibatis.annotations.MapKey;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 @Mapper
@@ -26,6 +28,9 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
    SysUser getAdminUserByUsername(@Param("username") String username, @Param("dataScope") DataScope dataScope);
 
    IPage<UserVO> getUserVosPage(Page<?> page, @Param("query") UserDTO userDTO, @Param("dataScope") DataScope dataScope);
+
+   @MapKey("userId")
+   Map<Long, UserVO> listRolesByUserIds(@Param("userIds") List<Long> userIds);
 
    UserVO getUserVoById(@Param("id") Integer id, @Param("dataScope") DataScope dataScope);
 

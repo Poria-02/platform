@@ -8,60 +8,25 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
- * 使用参数值替换文本模板中的占位符，供消息内容渲染复用。
+ * 替换模板中的占位符。参数集合为空时保留模板，缺失的变量替换为空字符串。
  */
 public class TemplateUtil {
 
     private static final String REGEX = "\\$\\{(.+?)\\}";
 
-
-    /**
-     * 根据参数集合替换${}内的模版变量<br>
-     * 模版为空时返回null
-     * 参数集合为空时,直接返回模版
-     * 参数集合中不包含的模版变量替换成空字符串
-     * @param template 模版
-     * @param param 参数集
-     * @return
-     */
-    public static String process(String template,Map<String,String> param){
-
+    public static String process(String template, Map<String, String> param) {
         return process(template, REGEX, param);
     }
 
-	/**
-	 * 根据参数集合替换${}内的模版变量<br>
-	 * 模版为空时返回null
-	 * 参数集合为空时,直接返回模版
-	 * 参数集合中不包含的模版变量替换成空字符串
-	 * @param template 模版
-	 * @param regex 模版
-	 * @param param 参数集
-	 * @return
-	 */
-	public static String process(String template,String regex,Map<String,String> param){
-
-		if(StrUtil.isBlank(template)){
-			return null;
-		}
-
-		if(param == null || CollectionUtils.isEmpty(param)){
-			return template;
-		}
-
-		StringBuffer sb = new StringBuffer();
-		Pattern pattern = Pattern.compile(regex);
-		Matcher matcher = pattern.matcher(template);
-		while (matcher.find()) {
-			String name = matcher.group(1);
-			String value = param.get(name);
-			if (value == null) {
-				value = "";
-			}
-			matcher.appendReplacement(sb,Matcher.quoteReplacement(value));
-		}
-		matcher.appendTail(sb);
-		return sb.toString();
-	}
-
+    /** 自定义正则的第一个捕获组为参数名。 */
+    public static String process(String template, String regex, Map<String, String> param) {
+        if (StrUtil.isBlank(template)) {
+            return null;
+        }
+        if (CollectionUtils.isEmpty(param)) {
+            return template;
+        }
+        Matcher matcher = Pattern.compile(regex).matcher(template);
+        return matcher.replaceAll(match -> Matcher.quoteReplacement(StrUtil.nullToEmpty(param.get(match.group(1)))));
+    }
 }

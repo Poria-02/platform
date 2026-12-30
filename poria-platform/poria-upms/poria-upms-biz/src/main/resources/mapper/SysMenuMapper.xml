@@ -35,22 +35,30 @@
 		<result column="platform" property="platform"/>
 	</resultMap>
 
-	<!--通过角色查询菜单信息-->
-	<select id="listMenusByRoleId" resultMap="MenuVoResultMap">
-		SELECT
-			sys_menu.*
-		FROM
-			sys_menu
-		LEFT JOIN sys_role_menu ON sys_menu.menu_id = sys_role_menu.menu_id
-		WHERE
-			sys_menu.del_flag = 0
-		AND sys_role_menu.role_id = #{roleId}
+	<!-- 先按授权来源过滤，再按菜单主键取并集，普通角色不能借用管理员角色的权限。 -->
+	<select id="listMenusByRoleIds" resultMap="MenuVoResultMap">
+		SELECT m.*
+		FROM sys_menu m
+		WHERE m.del_flag = 0
 		<if test="platform != null and platform != ''">
-			AND platform = #{platform}
+			AND m.platform = #{platform}
 		</if>
-		ORDER BY
-			sys_menu.sort DESC
-    </select>
+		AND m.menu_id IN (
+			SELECT rm.menu_id FROM sys_role_menu rm
+			WHERE rm.role_id IN
+			<foreach collection="roleIds" item="roleId" open="(" separator="," close=")">#{roleId}</foreach>
+			<if test="!restrictedIds.isEmpty()">
+				AND (rm.menu_id NOT IN
+				<foreach collection="restrictedIds" item="menuId" open="(" separator="," close=")">#{menuId}</foreach>
+				<if test="!adminRoleIds.isEmpty()">
+					OR rm.role_id IN
+					<foreach collection="adminRoleIds" item="roleId" open="(" separator="," close=")">#{roleId}</foreach>
+				</if>
+				)
+			</if>
+		)
+		ORDER BY m.sort DESC
+	</select>
 
 	<!--通过角色ID 查询权限-->
 	<select id="listPermissionsByRoleIds" resultType="java.lang.String">

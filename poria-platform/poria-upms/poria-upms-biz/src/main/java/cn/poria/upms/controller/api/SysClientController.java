@@ -89,7 +89,7 @@ public class SysClientController {
         return R.failed("客户端缓存清理已停用，请刷新页面");
     }
 
-    /** 操作日志切面会在方法返回或抛出异常后序列化参数，须提前清除原始凭据和私有扩展。 */
+    /** 无论请求是否成功，都清除原始凭据和私有扩展，避免后续日志记录敏感参数。 */
     private void removeSensitiveArguments(SysOauthClientDetails client) {
         client.setClientSecret(null);
         client.setPaySecret(null);

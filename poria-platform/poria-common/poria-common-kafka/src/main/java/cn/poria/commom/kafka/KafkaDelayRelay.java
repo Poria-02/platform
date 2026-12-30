@@ -7,7 +7,6 @@ import org.apache.kafka.clients.consumer.ConsumerRecord;
 import org.apache.kafka.clients.producer.ProducerRecord;
 import org.apache.kafka.common.errors.InvalidTopicException;
 import org.apache.kafka.common.header.Header;
-import org.apache.kafka.common.header.internals.RecordHeaders;
 import org.redisson.api.RBlockingQueue;
 import org.redisson.api.RDelayedQueue;
 import org.redisson.api.RList;
@@ -19,14 +18,14 @@ import org.springframework.kafka.core.KafkaTemplate;
 import org.springframework.kafka.listener.AcknowledgingMessageListener;
 import org.springframework.kafka.support.Acknowledgment;
 import org.springframework.kafka.support.JacksonUtils;
-import org.springframework.kafka.support.SendResult;
 import org.springframework.messaging.converter.MessageConversionException;
+import org.springframework.util.StringUtils;
 
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.CompletableFuture;
+import java.util.Set;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 
@@ -39,6 +38,7 @@ final class KafkaDelayRelay implements AcknowledgingMessageListener<String, Stri
     static final String DELAY = "delaySeconds";
     static final String DUE = "poriaDeliverAt";
 
+    private static final Set<String> DELAY_HEADERS = Set.of(TARGET, DELAY, DUE);
     private static final int BATCH_SIZE = 100;
 
     private final KafkaTemplate<String, String> template;
@@ -58,24 +58,27 @@ final class KafkaDelayRelay implements AcknowledgingMessageListener<String, Stri
         this.delayed = redis.getDelayedQueue(queue);
     }
 
+    static void validateTarget(String topic) {
+        if (!StringUtils.hasText(topic)) {
+            throw new InvalidTopicException("延时消息的目标主题不能为空");
+        }
+        if (TOPIC.equals(topic)) {
+            throw new InvalidTopicException("延时消息不能转发回延时队列自身");
+        }
+    }
+
     @Override
     public void onMessage(ConsumerRecord<String, String> record, Acknowledgment acknowledgment) {
         String target = header(record, TARGET);
-        if (TOPIC.equals(target)) {
-            throw new InvalidTopicException("延时消息不能转发回延时队列自身");
-        }
-        long dueAt;
-        try {
-            dueAt = record.headers().lastHeader(DUE) != null ? Long.parseLong(header(record, DUE))
-                    : Math.addExact(record.timestamp(), Math.multiplyExact(Long.parseLong(header(record, DELAY)), 1000L));
-        } catch (NumberFormatException | ArithmeticException ex) {
-            throw new MessageConversionException("延时消息的到期时间无效", ex);
-        }
+        validateTarget(target);
+        long dueAt = deliveryTime(record);
 
-        RecordHeaders headers = new RecordHeaders(record.headers());
-        headers.remove(DUE).remove(DELAY).remove(TARGET);
         List<StoredHeader> userHeaders = new ArrayList<>();
-        headers.forEach(h -> userHeaders.add(new StoredHeader(h.key(), h.value())));
+        for (Header header : record.headers()) {
+            if (!DELAY_HEADERS.contains(header.key())) {
+                userHeaders.add(new StoredHeader(header.key(), header.value()));
+            }
+        }
         // 源位置区分内容完全相同的两条消息。
         PendingMessage message = new PendingMessage(record.partition() + ":" + record.offset(),
                 target, record.key(), record.value(), userHeaders);
@@ -86,7 +89,21 @@ final class KafkaDelayRelay implements AcknowledgingMessageListener<String, Stri
         } catch (JsonProcessingException ex) {
             throw new IllegalStateException("无法序列化待发消息", ex);
         }
+        // Redis 接收成功后才提交 Kafka 消费进度，写入异常交给监听器重试。
         acknowledgment.acknowledge();
+    }
+
+    private static long deliveryTime(ConsumerRecord<String, String> record) {
+        try {
+            if (record.headers().lastHeader(DUE) != null) {
+                return Long.parseLong(header(record, DUE));
+            }
+            // 旧消息只有延时秒数，从 Kafka 消息时间起算，避免积压后重复等待。
+            long seconds = Long.parseLong(header(record, DELAY));
+            return Math.addExact(record.timestamp(), Math.multiplyExact(seconds, 1000L));
+        } catch (NumberFormatException | ArithmeticException ex) {
+            throw new MessageConversionException("延时消息的到期时间无效", ex);
+        }
     }
 
     void forwardReady() {
@@ -137,7 +154,7 @@ final class KafkaDelayRelay implements AcknowledgingMessageListener<String, Stri
             if (message.headers() != null) {
                 message.headers().forEach(h -> record.headers().add(h.name(), h.value()));
             }
-            sendConfirmed(template, record).get();
+            KafkaUtil.sendConfirmed(template, record).get();
             return true;
         } catch (InterruptedException ex) {
             Thread.currentThread().interrupt();
@@ -150,22 +167,6 @@ final class KafkaDelayRelay implements AcknowledgingMessageListener<String, Stri
             log.warn("延时消息转发失败，保留至下轮重试，来源={}，主题={}", message.id(), message.targetTopic(), ex);
             return false;
         }
-    }
-
-    static CompletableFuture<SendResult<String, String>> sendConfirmed(
-            KafkaTemplate<String, String> template, ProducerRecord<String, String> record) {
-        CompletableFuture<SendResult<String, String>> result;
-        if (template.isTransactional() && !template.isAllowNonTransactional() && !template.inTransaction()) {
-            result = template.executeInTransaction(operations -> operations.send(record));
-        } else {
-            result = template.send(record);
-        }
-        return result.thenApply(sent -> {
-            if (!sent.getRecordMetadata().hasOffset()) {
-                throw new IllegalStateException("Kafka 延时发送需要生产者开启写入确认，acks 不能为 0");
-            }
-            return sent;
-        });
     }
 
     private static String header(ConsumerRecord<String, String> record, String name) {

@@ -233,7 +233,7 @@ public class PlatRedisOAuth2AuthorizationService implements OAuth2AuthorizationS
     }
 
     /**
-     * 登录和 UPMS 定时校对使用数据库中的当前天数。普通请求只读取 Redis 里的策略。
+     * 登录时校对数据库中的密码有效期。普通请求只读取 Redis 里的策略。
      * 发现差异后，持有与参数写事务相同的锁再读一次数据库，避免旧查询结果覆盖新策略。
      */
     @Nullable

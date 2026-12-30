@@ -24,7 +24,6 @@
 		<dependency>
 			<groupId>com.alibaba.cloud</groupId>
 			<artifactId>spring-cloud-starter-alibaba-seata</artifactId>
-            <version>2025.0.0.0</version>
 			<exclusions>
 				<exclusion>
 					<groupId>com.alibaba</groupId>
@@ -35,13 +34,6 @@
 		<dependency>
 			<groupId>com.alibaba.cloud</groupId>
 			<artifactId>spring-cloud-alibaba-commons</artifactId>
-            <version>2025.0.0.0</version>
 		</dependency>
-<!--		&lt;!&ndash;  seata kryo 序列化&ndash;&gt;-->
-<!--		<dependency>-->
-<!--			<groupId>io.seata</groupId>-->
-<!--			<artifactId>seata-serializer-kryo</artifactId>-->
-<!--			<version>1.6.1</version>-->
-<!--		</dependency>-->
 	</dependencies>
 </project>

@@ -11,6 +11,8 @@ import org.apache.ibatis.annotations.Param;
 public interface SysDeptMapper extends BaseMapper<SysDept> {
    List<SysDept> listDepts(DataScope dataScope);
 
+   List<Long> listDeptIdsWithChildren(@Param("deptId") Long deptId);
+
    SysDept lockDeptForWrite(@Param("deptId") Long deptId, @Param("dataScope") DataScope scope);
 
    Long lockChildDept(@Param("deptId") Long deptId);

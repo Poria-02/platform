@@ -4,7 +4,7 @@ import cn.hutool.core.util.StrUtil;
 
 /**
  * 按姓名、证件号和手机号等规则生成带掩码的字符串。
- **/
+ */
 public class DesensitizedUtils {
 	/**
 	 * 对字符串进行脱敏操作
@@ -19,19 +19,13 @@ public class DesensitizedUtils {
 			return null;
 		}
 
-		StringBuilder sb = new StringBuilder();
-		for (int i = 0, n = origin.length(); i < n; i++) {
-			if (i < prefixNoMaskLen) {
-				sb.append(origin.charAt(i));
-				continue;
-			}
-			if (i > (n - suffixNoMaskLen - 1)) {
-				sb.append(origin.charAt(i));
-				continue;
-			}
-			sb.append(maskStr);
+		int start = Math.max(0, prefixNoMaskLen);
+		int end = origin.length() - Math.max(0, suffixNoMaskLen);
+		if (start >= end) {
+			return origin;
 		}
-		return sb.toString();
+		String mask = String.valueOf(maskStr).repeat(end - start);
+		return origin.substring(0, start) + mask + origin.substring(end);
 	}
 
 	/**
@@ -40,9 +34,6 @@ public class DesensitizedUtils {
 	 * @return 结果
 	 */
 	public static String chineseName(String fullName) {
-		if (fullName == null) {
-			return null;
-		}
 		return desValue(fullName, 0, 1, "*");
 	}
 
@@ -116,10 +107,7 @@ public class DesensitizedUtils {
 	 * @return 结果
 	 */
 	public static String password(String password) {
-		if (password == null) {
-			return null;
-		}
-		return "******";
+		return password == null ? null : "******";
 	}
 
 	/**
@@ -132,18 +120,7 @@ public class DesensitizedUtils {
 		if (key == null) {
 			return null;
 		}
-		int viewLength = 6;
-		StringBuilder tmpKey = new StringBuilder(desValue(key, 0, 3, "*"));
-		if (tmpKey.length() > viewLength) {
-			return tmpKey.substring(tmpKey.length() - viewLength);
-		} else if (tmpKey.length() < viewLength) {
-			int buffLength = viewLength - tmpKey.length();
-			for (int i = 0; i < buffLength; i++) {
-				tmpKey.insert(0, "*");
-			}
-			return tmpKey.toString();
-		} else {
-			return tmpKey.toString();
-		}
+		String suffix = key.substring(Math.max(0, key.length() - 3));
+		return "*".repeat(6 - suffix.length()) + suffix;
 	}
 }

@@ -4,7 +4,6 @@ import cn.poria.common.core.constant.enums.MenuTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
-import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.MenuTree;
 import cn.poria.upms.api.entity.SysMenu;
 import cn.poria.upms.api.vo.response.menu.MenuVO;
@@ -20,7 +19,6 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -57,12 +55,7 @@ public class SysMenuController {
     @GetMapping
     @Operation(summary = "返回当前用户的树形菜单集合", description = "返回当前用户的树形菜单集合 (sys_menu_get)")
     public R getUserMenu(String type, Long parentId, String platform) {
-        Set<MenuVO> all = new HashSet<>();
-        AdminRoleGuard.Access access = adminRoleGuard.load(false);
-        SecurityUtils.getRoles().stream()
-                .filter(roleId -> access.administrator() || !access.roleIds().contains(roleId))
-                .forEach(roleId -> all.addAll(this.sysMenuService.findMenuByRoleId(roleId, platform)));
-        return R.ok(this.sysMenuService.filterMenu(all, type, parentId));
+        return R.ok(this.sysMenuService.getUserMenu(type, parentId, platform));
     }
 
     @GetMapping({"/tree"})
