@@ -119,12 +119,12 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
     }
 
     protected void writeSheet(ExcelWriter excelWriter, Sheet sheetConfig, List<?> rows, Class<?> emptyRowType,
-                              ResponseExcel responseExcel) {
+            ResponseExcel responseExcel) {
         writeSheet(excelWriter, sheetConfig, rows, emptyRowType, responseExcel, 0);
     }
 
     protected void writeSheet(ExcelWriter excelWriter, Sheet sheetConfig, List<?> rows, Class<?> emptyRowType,
-                              ResponseExcel responseExcel, int sheetIndex) {
+            ResponseExcel responseExcel, int sheetIndex) {
         Class<?> dataClass = rows.isEmpty() ? emptyRowType : rows.getFirst().getClass();
         WriteSheet writeSheet = sheet(sheetConfig, dataClass, responseExcel.template(), responseExcel.headGenerator());
         // 模板按位置定位，未指定编号时使用注解中的声明顺序。
@@ -188,7 +188,8 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
         if (customConverters != null) {
             // XLS 和 XLSX 写出时按 Java 类型匹配转换器，补齐自定义转换器的注册键。
             for (Converter<?> converter : customConverters) {
-                ConverterKeyBuild.ConverterKey converterKey = ConverterKeyBuild.buildKey(converter.supportJavaTypeKey());
+                ConverterKeyBuild.ConverterKey converterKey =
+                        ConverterKeyBuild.buildKey(converter.supportJavaTypeKey());
                 writeWorkbookHolder.converterMap().put(converterKey, converter);
             }
         }
@@ -202,7 +203,7 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
 
     /** 优先使用当前工作表的表头生成器，未指定时沿用工作簿配置。 */
     public WriteSheet sheet(Sheet sheet, Class<?> dataClass, String template,
-                            Class<? extends HeadGenerator> bookHeadGenerator) {
+            Class<? extends HeadGenerator> bookHeadGenerator) {
         Integer sheetNo = sheet.sheetNo() >= 0 ? sheet.sheetNo() : null;
         String sheetName = sheet.sheetName();
         ExcelWriterSheetBuilder builder = StringUtils.hasText(template)
@@ -227,12 +228,13 @@ public abstract class AbstractSheetWriteHandler implements SheetWriteHandler, Ap
                 builder.includeColumnFieldNames(Arrays.asList(sheet.includes()));
             }
         }
-        return excelWriterBuilderEnhance.enhanceSheet(builder, sheetNo, sheetName, dataClass, template, generator).build();
+        return excelWriterBuilderEnhance
+                .enhanceSheet(builder, sheetNo, sheetName, dataClass, template, generator)
+                .build();
     }
 
     @Override
     public void setApplicationContext(ApplicationContext applicationContext) throws BeansException {
         this.applicationContext = applicationContext;
     }
-
 }

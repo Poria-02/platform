@@ -2,12 +2,10 @@ package cn.poria.common.data.conver;
 
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.convert.Convert;
-import cn.poria.common.core.util.R;
 import cn.poria.common.data.conver.annotation.Tag;
 import cn.poria.common.data.conver.annotation.Tags;
 import cn.poria.upms.api.entity.SysTagItem;
 import cn.poria.upms.api.feign.RemoteTagService;
-import com.baomidou.mybatisplus.core.metadata.IPage;
 import jakarta.annotation.Resource;
 import org.aspectj.lang.annotation.AfterReturning;
 import org.aspectj.lang.annotation.Aspect;
@@ -27,46 +25,55 @@ import java.util.Map;
 @Component
 public class TagAspect {
 
-	private final ExpressionParser parser = new SpelExpressionParser();
+    private final ExpressionParser parser = new SpelExpressionParser();
 
-	@Lazy
-	@Resource
-	private RemoteTagService remoteTagService;
+    @Lazy
+    @Resource
+    private RemoteTagService remoteTagService;
 
-	@AfterReturning(pointcut = "@annotation(tags)", returning = "result")
-	public void fillTags(Object result, Tags tags) {
-		for (Tag tag : tags.value()) {
-			fillTag(result, tag);
-		}
-	}
+    @AfterReturning(pointcut = "@annotation(tags)", returning = "result")
+    public void fillTags(Object result, Tags tags) {
+        fill(result, tags.value());
+    }
 
-	@AfterReturning(pointcut = "@annotation(tag)", returning = "result")
-	public void fillTag(Object result, Tag tag) {
-		if (!(result instanceof R<?> response)) {
-			return;
-		}
-		Object data = response.getData() instanceof IPage<?> page ? page.getRecords() : response.getData();
-		if (data == null || data instanceof List<?> list && list.isEmpty()) {
-			return;
-		}
+    @AfterReturning(pointcut = "@annotation(tag)", returning = "result")
+    public void fillTag(Object result, Tag tag) {
+        fill(result, tag);
+    }
 
-		R<List<SysTagItem>> items = remoteTagService.selectItemsByKeys(tag.tagKey());
-		if (items == null || !items.isSuccess() || CollectionUtils.isEmpty(items.getData())) {
-			return;
-		}
-		Map<String, String> values = new HashMap<>();
-		for (SysTagItem item : items.getData()) {
-			values.put(item.getValue(), Convert.toStr(BeanUtil.getFieldValue(item, tag.itemKey())));
-		}
+    private void fill(Object result, Tag... tags) {
+        List<?> rows = ConverAspect.rows(result);
+        if (rows.isEmpty()) {
+            return;
+        }
 
-		Expression key = parser.parseExpression(tag.key());
-		Expression field = parser.parseExpression(tag.value());
-		List<?> rows = data instanceof List<?> list ? list : List.of(data);
-		for (Object row : rows) {
-			String code = key.getValue(row, String.class);
-			if (values.containsKey(code)) {
-				field.setValue(row, values.get(code));
-			}
-		}
-	}
+        Map<String, Map<String, SysTagItem>> cache = ConverAspect.requestCache(TagAspect.class);
+        for (Tag tag : tags) {
+            Map<String, SysTagItem> items = cache.computeIfAbsent(tag.tagKey(), this::loadItems);
+            if (items.isEmpty()) {
+                continue;
+            }
+            Expression key = parser.parseExpression(tag.key());
+            Expression field = parser.parseExpression(tag.value());
+            for (Object row : rows) {
+                SysTagItem item = items.get(key.getValue(row, String.class));
+                if (item != null) {
+                    Object value = BeanUtil.getFieldValue(item, tag.itemKey());
+                    field.setValue(row, Convert.toStr(value));
+                }
+            }
+        }
+    }
+
+    private Map<String, SysTagItem> loadItems(String tagKey) {
+        List<SysTagItem> items = ConverAspect.responseData(remoteTagService.selectItemsByKeys(tagKey));
+        if (CollectionUtils.isEmpty(items)) {
+            return Map.of();
+        }
+        Map<String, SysTagItem> values = new HashMap<>();
+        for (SysTagItem item : items) {
+            values.put(item.getValue(), item);
+        }
+        return values;
+    }
 }

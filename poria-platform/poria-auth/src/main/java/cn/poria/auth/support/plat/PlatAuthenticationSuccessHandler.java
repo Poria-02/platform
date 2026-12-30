@@ -51,11 +51,12 @@ import java.util.Set;
 public class PlatAuthenticationSuccessHandler implements AuthenticationSuccessHandler {
 
     private final OAuth2AuthorizationService authorizations;
-    private final OAuth2AccessTokenResponseHttpMessageConverter converter = new OAuth2AccessTokenResponseHttpMessageConverter();
+    private final OAuth2AccessTokenResponseHttpMessageConverter converter =
+            new OAuth2AccessTokenResponseHttpMessageConverter();
 
     @Override
     public void onAuthenticationSuccess(HttpServletRequest request, HttpServletResponse response,
-                                        Authentication authentication) throws IOException {
+            Authentication authentication) throws IOException {
         OAuth2AccessTokenAuthenticationToken result = (OAuth2AccessTokenAuthenticationToken) authentication;
         OAuth2AccessToken token = result.getAccessToken();
         OAuth2AccessTokenResponse.Builder builder = OAuth2AccessTokenResponse.withToken(token.getTokenValue())
@@ -81,7 +82,7 @@ public class PlatAuthenticationSuccessHandler implements AuthenticationSuccessHa
 
     /** 登录响应白名单，禁止直接序列化包含密码版本、冻结状态和手机号的 PlatUser。 */
     private record UserSummary(String id, Long orgId, String username, String name, String avatar, Set<String> roles,
-                               List<String> authorities, String loginType, String sessionId, int idleTimeoutSeconds,
-                               String authorizationId) {
+            List<String> authorities, String loginType, String sessionId, int idleTimeoutSeconds,
+            String authorizationId) {
     }
 }

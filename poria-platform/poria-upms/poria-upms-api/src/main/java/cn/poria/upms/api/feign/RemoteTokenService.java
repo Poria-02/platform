@@ -16,11 +16,14 @@ import java.util.Map;
 
 @FeignClient(name = "remoteTokenService", url = ServiceNameConstants.AUTH_SERVICE)
 public interface RemoteTokenService {
+
     @PostMapping("/token/page")
-    R<Page<TokenVo>> getTokenPage(@RequestBody Map<String, Object> params,
+    R<Page<TokenVo>> getTokenPage(
+            @RequestBody Map<String, Object> params,
             @RequestHeader(SecurityConstants.FROM) String from);
 
     @DeleteMapping("/token/{token}")
-    R<Boolean> removeTokenById(@PathVariable("token") String token,
+    R<Boolean> removeTokenById(
+            @PathVariable("token") String authorizationId,
             @RequestHeader(SecurityConstants.FROM) String from);
 }

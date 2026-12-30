@@ -8,79 +8,35 @@ import java.lang.annotation.*;
  * author qiaodi
  * date 2025/9/18 09:03
  * version 6.7.3
- * description
- *
- * 1.先发后审必填
- * serviceId = ServiceNameConstants.STAFF_SERVICE,
- * TABLE = "staff_raise",
- * id = "#model.id",
- * value = "#content",要审核的内容值，
- * dbKey = "id",搜索条件数据库字段
- * dbValue = "content",搜索结果数据库字段
- * aliYunService = "comment_detection_pro",
- * reviewMethod = "#model.reviewMethod"先发后审
- * orgId = "#model.orgId",
- * machineReview = "#model.machineReview"绝对值参考值
- *
- * 2.先审后发必填
- * serviceId = ServiceNameConstants.STAFF_SERVICE,
- * TABLE = "staff_raise",
- * id = "#model.id",
- * value = "#content",要审核的内容值，
- * dbKey = "id", 搜索条件数据库字段
- * dbValue = "content",更新条件数据库字段
- * aliYunService = "comment_detection_pro",
- * reviewMethod = "#model.reviewMethod",先审后发
- * orgId = "#model.orgId",
- * machineReview = "#model.machineReview" 绝对值参考值
- *
  */
 @Target({ElementType.METHOD})
 @Retention(RetentionPolicy.RUNTIME)
 @Documented
 public @interface ReviewData {
 
-    /**
-     * 主键ID
-     * @return
-     */
+    /** 待审核内容所属业务记录的标识。 */
     String id();
 
-    /**
-     * 内容
-     * @return
-     */
+    /** 待审核的内容。 */
     String value() default "";
 
-    /**
-     * 数据库原始字段 如果为空将使用key转换成下划线的形式
-     * @return
-     */
+    /** 定位业务记录的数据库字段。 */
     String dbKey() default "";
 
-    /**
-     * 数据库绑定字段,如果为空将使用value转换成下划线的形式
-     * @return
-     */
+    /** 存放审核内容的数据库字段。 */
+    String dbValue() default "";
 
-    String dbValue() default  "";
-    /**
-     * 服务名,如果为空则在本地数据库查询,
-     * @return
-     */
+    /** 审核内容所属服务的标识。 */
     String serviceId() default "";
 
-    /**
-     * 表名
-     * @return
-     */
+    /** 业务记录所在的表。 */
     String table() ;
 
+    /** 定位审核记录时附加的筛选条件。 */
     String condition() default "";
 
     /**
-     * ali业务场景
-     * 如需多个场景验证，以逗号分隔，例:"baselineCheck,baselineCheck_pro"
+     * 阿里云审核场景，多个场景用逗号分隔，例如 {@code baselineCheck,baselineCheck_pro}。
      *
      * 文本
      * nickname_detection_pro：用户昵称检测_专业版
@@ -108,23 +64,12 @@ public @interface ReviewData {
      */
     String aliYunService() default "";
 
-    /**
-     * 审核方式：先发后审push_review、先审后发review_push
-     * @return
-     */
+    /** 审核顺序，push_review 表示先发后审，review_push 表示先审后发。 */
     String reviewMethod() default "";
 
-    /**
-     * 绝对值1/参考值2
-     * @return
-     */
+    /** 机器审核结果的使用方式，1 为绝对值，2 为参考值。 */
     String machineReview() default "";
 
-    /**
-     * 类型
-     * 评论类(新增)：comment
-     * 更新类(更新某处内容)：modify
-     * @return
-     */
+    /** 操作类型，comment 表示新增评论，modify 表示修改内容。 */
     String type() default "modify";
 }

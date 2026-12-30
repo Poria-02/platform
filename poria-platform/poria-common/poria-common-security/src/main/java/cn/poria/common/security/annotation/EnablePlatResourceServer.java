@@ -25,16 +25,16 @@ import org.springframework.security.config.annotation.method.configuration.Enabl
 import java.lang.annotation.*;
 
 /**
+ * 启用资源服务认证、方法级鉴权和 Feign 令牌转发。
+ *
  * @date 2022-06-04
- * <p>
- * 资源服务注解
  */
 @Documented
 @Inherited
 @EnableMethodSecurity
 @Target({ElementType.TYPE})
 @Retention(RetentionPolicy.RUNTIME)
-@Import({PlatResourceServerAutoConfiguration.class, PlatResourceServerConfiguration.class, PlatFeignClientConfiguration.class})
+@Import({PlatResourceServerAutoConfiguration.class, PlatResourceServerConfiguration.class,
+        PlatFeignClientConfiguration.class})
 public @interface EnablePlatResourceServer {
-
 }

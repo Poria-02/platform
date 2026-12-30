@@ -1,15 +1,13 @@
 package cn.poria.common.data.datascope;
 
-/**
- * 定义计算用户数据范围的契约，由实现类判断查询是否需要过滤并设置允许范围。
- */
+/** 根据当前身份计算部门数据范围，供 SQL 过滤和写入校验共用。 */
 public interface DataScopeHandle {
 
-	/**
-	 * 计算用户数据权限
-	 * @param dataScope 数据权限设置
-	 * @return 返回true表示无需进行数据过滤处理，返回false表示需要进行数据过滤
-	 */
-	Boolean calcScope(DataScope dataScope);
-
+    /**
+     * 计算本次查询的可见范围。
+     *
+     * @param dataScope 输入筛选条件，计算结果写回同一对象
+     * @return {@code true} 表示无需权限过滤，{@code false} 表示需要追加过滤条件
+     */
+    Boolean calcScope(DataScope dataScope);
 }

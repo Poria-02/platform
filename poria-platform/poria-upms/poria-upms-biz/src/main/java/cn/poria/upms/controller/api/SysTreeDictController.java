@@ -4,8 +4,8 @@ import cn.poria.common.core.util.Assert;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
 import cn.poria.common.security.util.SecurityUtils;
-import cn.poria.upms.api.entity.SysTreeDict;
 import cn.poria.upms.api.constant.DictionaryType;
+import cn.poria.upms.api.entity.SysTreeDict;
 import cn.poria.upms.api.vo.request.treeDict.DictQueryModel;
 import cn.poria.upms.api.vo.request.treeDict.TreeDictModel;
 import cn.poria.upms.api.vo.request.treeDict.TreeDictSaveModel;
@@ -15,11 +15,11 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
-import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
 import org.springframework.beans.BeanUtils;
-import org.springframework.validation.annotation.Validated;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Date;
@@ -28,51 +28,51 @@ import java.util.Optional;
 
 @RestController
 @Tag(name = "分级字典管理")
-@RequestMapping({"/treedict"})
+@RequestMapping("/treedict")
 public class SysTreeDictController {
 
     @Resource
     private SysTreeDictService sysTreeDictService;
 
-    @Operation(summary = "字典类型")
-    @GetMapping({"/types"})
+    @GetMapping("/types")
     @PreAuthorize("@pms.hasPermission('sys_treedict_types')")
+    @Operation(summary = "查询分级字典类型", description = "权限：sys_treedict_types")
     public R<List<DictionaryType>> types() {
         return R.ok(this.sysTreeDictService.getAllType());
     }
 
-    @Operation(summary = "分页查询分级字典", description = "分页查询分级字典")
-    @GetMapping({"/page"})
+    @GetMapping("/page")
     @PreAuthorize("@pms.hasPermission('sys_treedict_page')")
+    @Operation(summary = "分页查询分级字典", description = "权限：sys_treedict_page")
     public R<IPage<TreeDictVO>> page(@Validated DictQueryModel queryModel) {
         IPage<SysTreeDict> page = this.sysTreeDictService.page(queryModel);
         IPage<TreeDictVO> beanPage = page.convert((dict) -> {
-            TreeDictVO treeDictVO = new TreeDictVO();
-            BeanUtils.copyProperties(dict, treeDictVO);
-            treeDictVO.setTypeName(DictionaryType.getName(dict.getType()));
-            treeDictVO.setIsTree(dict.getIsTree() != 0);
-            return treeDictVO;
+            TreeDictVO treeDictVo = new TreeDictVO();
+            BeanUtils.copyProperties(dict, treeDictVo);
+            treeDictVo.setTypeName(DictionaryType.getName(dict.getType()));
+            treeDictVo.setIsTree(dict.getIsTree() != 0);
+            return treeDictVo;
         });
         return R.ok(beanPage);
     }
 
-    @Operation(summary = "获取字典")
-    @GetMapping({"/{id}"})
+    @GetMapping("/{id}")
     @PreAuthorize("@pms.hasPermission('sys_treedict_get')")
+    @Operation(summary = "按 ID 查询分级字典", description = "权限：sys_treedict_get")
     public R<TreeDictVO> find(@PathVariable("id") @NotBlank(message = "字典ID不能为空") String id) {
         Optional<SysTreeDict> dictOpt = this.sysTreeDictService.findById(id);
         Assert.isTrue(dictOpt.isPresent(), "字典不存在");
-        TreeDictVO treeDictVO = new TreeDictVO();
-        BeanUtils.copyProperties(dictOpt.get(), treeDictVO);
-        treeDictVO.setTypeName(DictionaryType.getName(dictOpt.get().getType()));
-        treeDictVO.setIsTree(dictOpt.get().getIsTree() != 0);
-        return R.ok(treeDictVO);
+        TreeDictVO treeDictVo = new TreeDictVO();
+        BeanUtils.copyProperties(dictOpt.get(), treeDictVo);
+        treeDictVo.setTypeName(DictionaryType.getName(dictOpt.get().getType()));
+        treeDictVo.setIsTree(dictOpt.get().getIsTree() != 0);
+        return R.ok(treeDictVo);
     }
 
-    @Operation(summary = "保存字典")
-    @PostMapping({"/save"})
     @SysLog("保存字典")
+    @PostMapping("/save")
     @PreAuthorize("@pms.hasPermission('sys_treedict_add')")
+    @Operation(summary = "新增分级字典", description = "权限：sys_treedict_add")
     public R<String> save(@Validated @RequestBody @NotNull(message = "字典不能为空") TreeDictSaveModel bean) {
         bean.setType(DictionaryType.CUSTOMER.getId());
         Optional<SysTreeDict> sysTreeDict = this.sysTreeDictService.findByCode(bean.getCode());
@@ -86,11 +86,11 @@ public class SysTreeDictController {
         return R.ok(dict.getId());
     }
 
-    @Operation(summary = "修改字典")
-    @PostMapping({"/update"})
     @SysLog("修改字典")
+    @PostMapping("/update")
     @PreAuthorize("@pms.hasPermission('sys_treedict_edit')")
-    public R updateDict(@Validated @RequestBody TreeDictModel req) {
+    @Operation(summary = "修改分级字典", description = "权限：sys_treedict_edit")
+    public R<Void> updateDict(@Validated @RequestBody TreeDictModel req) {
         Optional<SysTreeDict> dictOpt = this.sysTreeDictService.findById(req.getId());
         Assert.isTrue(dictOpt.isPresent(), "字典不存在");
         Assert.isTrue(dictOpt.get().getType() == DictionaryType.CUSTOMER.getId(), "系统字典不允许修改");
@@ -104,11 +104,11 @@ public class SysTreeDictController {
         return R.ok();
     }
 
-    @Operation(summary = "删除字典")
     @SysLog("删除字典")
-    @DeleteMapping({"/del/{id}"})
+    @DeleteMapping("/del/{id}")
     @PreAuthorize("@pms.hasPermission('sys_treedict_del')")
-    public R<Boolean> delDict(@PathVariable @NotBlank(message = "字典ID不能为空") String id) {
+    @Operation(summary = "删除分级字典", description = "权限：sys_treedict_del")
+    public R<Boolean> removeDictById(@PathVariable @NotBlank(message = "字典ID不能为空") String id) {
         Optional<SysTreeDict> dictOpt = this.sysTreeDictService.findById(id);
         Assert.isTrue(dictOpt.isPresent(), "字典不存在");
         Assert.isTrue(dictOpt.get().getType() == DictionaryType.CUSTOMER.getId(), "系统字典不允许删除");

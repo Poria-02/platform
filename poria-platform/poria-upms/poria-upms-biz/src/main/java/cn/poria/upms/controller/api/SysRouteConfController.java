@@ -20,23 +20,23 @@ import java.util.List;
 
 @RequiredArgsConstructor
 @RestController
-@RequestMapping({"/route"})
+@RequestMapping("/route")
 @Tag(name = "route", description = "动态路由管理模块")
 @Slf4j
 public class SysRouteConfController {
 
     private final SysRouteConfService sysRouteConfService;
 
-    @Operation(summary = "路由设置列表", description = "路由设置列表(sys_route_get)")
-    @GetMapping({"list"})
+    @GetMapping("list")
     @PreAuthorize("@pms.hasPermission('sys_route_get')")
+    @Operation(summary = "查询路由列表", description = "权限：sys_route_get")
     public R<List<RouteVo>> queryList() {
         return R.ok(this.sysRouteConfService.queryList());
     }
 
-    @Operation(summary = "路由设置详情", description = "路由设置详情(sys_route_detail)")
+    @GetMapping("/detail/{id}")
     @PreAuthorize("@pms.hasPermission('sys_route_detail')")
-    @GetMapping({"/detail/{id}"})
+    @Operation(summary = "按 ID 查询路由", description = "权限：sys_route_detail")
     public R<RouteVo> getDetail(@PathVariable("id") Integer id) {
         SysRouteConf sysRouteConf = this.sysRouteConfService.getById(id);
         RouteVo routeVo = new RouteVo();
@@ -47,31 +47,34 @@ public class SysRouteConfController {
         return R.ok(routeVo);
     }
 
-    @Operation(summary = "应用路由设置", description = "应用路由设置(sys_route_edit)")
+    @PutMapping("refresh")
     @PreAuthorize("@pms.hasPermission('sys_route_edit')")
-    @PutMapping({"refresh"})
-    public R refresh() {
-        return R.ok(this.sysRouteConfService.refresh());
+    @Operation(summary = "刷新网关路由", description = "发布路由快照并通知网关刷新 (权限：sys_route_edit)")
+    public R<Boolean> refresh() {
+        this.sysRouteConfService.refresh();
+        return R.ok(true);
     }
 
     @SysLog("保存或修改路由设置")
-    @Operation(summary = "保存或修改路由设置", description = "保存或修改路由设置(sys_route_insert)")
+    @PostMapping("/addOrUpdate")
     @PreAuthorize("@pms.hasPermission('sys_route_insert')")
-    @PostMapping({"/addOrUpdate"})
+    @Operation(summary = "新增或修改路由", description = "权限：sys_route_insert")
     public R<Boolean> addOrUpdate(@RequestBody @Valid RouteDto routeDto) {
         log.info("修改路由信息：{}", JSONUtil.toJsonStr(routeDto));
         SysRouteConf sysRouteConf = new SysRouteConf();
         BeanUtils.copyProperties(routeDto, sysRouteConf);
         boolean saved = this.sysRouteConfService.saveOrUpdate(sysRouteConf);
-        return this.sysRouteConfService.publishAfterChange(R.ok(saved));
+        String warning = this.sysRouteConfService.publishAfterChange(saved);
+        return R.ok(saved, warning);
     }
 
     @SysLog("删除路由信息")
-    @Operation(summary = "删除路由信息", description = "删除路由信息(sys_route_del)")
+    @DeleteMapping("delete/{id}")
     @PreAuthorize("@pms.hasPermission('sys_route_del')")
-    @DeleteMapping({"delete/{id}"})
+    @Operation(summary = "删除路由", description = "权限：sys_route_del")
     public R<Boolean> remove(@PathVariable("id") Integer id) {
         boolean removed = this.sysRouteConfService.removeById(id);
-        return this.sysRouteConfService.publishAfterChange(R.ok(removed));
+        String warning = this.sysRouteConfService.publishAfterChange(removed);
+        return R.ok(removed, warning);
     }
 }

@@ -28,7 +28,7 @@ import java.io.IOException;
 
 @RequiredArgsConstructor
 @RestController
-@RequestMapping({"/dict"})
+@RequestMapping("/dict")
 @Tag(name = "dict", description = "字典管理模块")
 public class SysDictController {
 
@@ -36,48 +36,49 @@ public class SysDictController {
 
     private final SysDictItemService sysDictItemService;
 
-    @Operation(summary = "通过 ID 查询字典")
-    @GetMapping({"/{id}"})
+    @GetMapping("/{id}")
     @PreAuthorize("@pms.hasPermission('sys_dict_get')")
-    public R getById(@PathVariable String id) {
+    @Operation(summary = "按 ID 查询字典", description = "权限：sys_dict_get")
+    public R<SysDict> getDictById(@PathVariable String id) {
         return R.ok(this.sysDictService.getById(id));
     }
 
-    @Operation(summary = "分页查询字典")
-    @GetMapping({"/page"})
+    @GetMapping("/page")
     @PreAuthorize("@pms.hasPermission('sys_dict_page')")
-    public R<IPage> getDictPage(Page page, SysDict sysDict) {
+    @Operation(summary = "分页查询字典", description = "权限：sys_dict_page")
+    public R<IPage<SysDict>> getDictPage(Page<SysDict> page, SysDict sysDict) {
         return R.ok(this.sysDictService.page(page, Wrappers.query(sysDict).orderByDesc("create_time")));
     }
 
     @SysLog("添加字典")
-    @Operation(summary = "添加字典", description = "添加字典（sys_dict_add）")
     @PostMapping
     @PreAuthorize("@pms.hasPermission('sys_dict_add')")
-    public R save(@RequestBody @Valid SysDict sysDict) {
+    @Operation(summary = "新增字典", description = "权限：sys_dict_add")
+    public R<Boolean> saveDict(@RequestBody @Valid SysDict sysDict) {
         return R.ok(this.sysDictService.save(sysDict));
     }
 
     @SysLog("删除字典")
-    @DeleteMapping({"/{id}"})
-    @Operation(summary = "删除字典", description = "删除字典（sys_dict_del）")
+    @DeleteMapping("/{id}")
     @PreAuthorize("@pms.hasPermission('sys_dict_del')")
-    public R removeById(@PathVariable String id) {
-        return this.sysDictService.removeDict(id);
+    @Operation(summary = "删除字典", description = "权限：sys_dict_del")
+    public R<Void> removeDictById(@PathVariable String id) {
+        this.sysDictService.removeDict(id);
+        return R.ok();
     }
 
-    @PutMapping
     @SysLog("修改字典")
-    @Operation(summary = "修改字典", description = "修改字典（sys_dict_edit）")
+    @PutMapping
     @PreAuthorize("@pms.hasPermission('sys_dict_edit')")
-    public R updateById(@RequestBody @Valid SysDict sysDict) {
-        return this.sysDictService.updateDict(sysDict);
+    @Operation(summary = "修改字典", description = "权限：sys_dict_edit")
+    public R<Boolean> updateDict(@RequestBody @Valid SysDict sysDict) {
+        return R.ok(this.sysDictService.updateDict(sysDict));
     }
 
-    @Operation(summary = "分页查询字典项")
-    @GetMapping({"/item/page"})
+    @GetMapping("/item/page")
     @PreAuthorize("@pms.hasPermission('sys_dict_item_page')")
-    public R getSysDictItemPage(Page page, SysDictItem sysDictItem) {
+    @Operation(summary = "分页查询字典项", description = "权限：sys_dict_item_page")
+    public R<IPage<SysDictItem>> getDictItemPage(Page<SysDictItem> page, SysDictItem sysDictItem) {
         page.addOrder(OrderItem.desc("sort"));
         return R.ok(this.sysDictItemService.page(page, new LambdaQueryWrapper<SysDictItem>()
                 .eq(sysDictItem.getDictId() != null, SysDictItem::getDictId, sysDictItem.getDictId())
@@ -85,58 +86,60 @@ public class SysDictController {
                 .like(StrUtil.isNotBlank(sysDictItem.getLabel()), SysDictItem::getLabel, sysDictItem.getLabel())));
     }
 
-    @Operation(summary = "查询指定字典项", description = "查询指定字典项")
-    @GetMapping({"/api/item/{dictCode}/{value}"})
+    @GetMapping("/api/item/{dictCode}/{value}")
     @PreAuthorize("@pms.hasPermission('sys_dict_item_value')")
-    public R<SysDictItem> findItemValue(@PathVariable("dictCode") String dictCode, @PathVariable("value") String value) {
+    @Operation(summary = "按字典编码和值查询字典项", description = "权限：sys_dict_item_value")
+    public R<SysDictItem> findDictItem(@PathVariable("dictCode") String dictCode, @PathVariable("value") String value) {
         return R.ok(this.sysDictItemService.findDictItem(dictCode, value));
     }
 
-    @Operation(summary = "通过 ID 查询字典项")
-    @GetMapping({"/item/{id}"})
+    @GetMapping("/item/{id}")
     @PreAuthorize("@pms.hasPermission('sys_dict_item_get')")
-    public R getDictItemById(@PathVariable("id") String id) {
+    @Operation(summary = "按 ID 查询字典项", description = "权限：sys_dict_item_get")
+    public R<SysDictItem> getDictItemById(@PathVariable("id") String id) {
         return R.ok(this.sysDictItemService.getById(id));
     }
 
     @SysLog("新增字典项")
-    @Operation(summary = "新增字典项")
-    @PostMapping({"/item"})
     @CacheEvict(value = CacheConstants.DICT_DETAILS, allEntries = true)
+    @PostMapping("/item")
     @PreAuthorize("@pms.hasPermission('sys_dict_item_add')")
-    public R save(@RequestBody @Valid SysDictItem sysDictItem) {
+    @Operation(summary = "新增字典项", description = "权限：sys_dict_item_add")
+    public R<Boolean> saveDictItem(@RequestBody @Valid SysDictItem sysDictItem) {
         return R.ok(this.sysDictItemService.save(sysDictItem));
     }
 
     @SysLog("修改字典项")
-    @Operation(summary = "修改字典项")
-    @PutMapping({"/item"})
+    @PutMapping("/item")
     @PreAuthorize("@pms.hasPermission('sys_dict_item_edit')")
-    public R updateById(@RequestBody @Valid SysDictItem sysDictItem) {
-        return this.sysDictItemService.updateDictItem(sysDictItem);
+    @Operation(summary = "修改字典项", description = "权限：sys_dict_item_edit")
+    public R<Boolean> updateDictItem(@RequestBody @Valid SysDictItem sysDictItem) {
+        return R.ok(this.sysDictItemService.updateDictItem(sysDictItem));
     }
 
     @SysLog("删除字典项")
-    @Operation(summary = "删除字典项")
-    @DeleteMapping({"/item/{id}"})
+    @DeleteMapping("/item/{id}")
     @PreAuthorize("@pms.hasPermission('sys_dict_item_del')")
-    public R removeDictItemById(@PathVariable String id) {
-        return this.sysDictItemService.removeDictItem(id);
+    @Operation(summary = "删除字典项", description = "权限：sys_dict_item_del")
+    public R<Boolean> removeDictItemById(@PathVariable String id) {
+        return R.ok(this.sysDictItemService.removeDictItem(id));
     }
 
     @SysLog("导出字典")
-    @PostMapping({"/export"})
-    @Operation(summary = "导出字典", description = "导出字典")
+    @PostMapping("/export")
     @PreAuthorize("@pms.hasPermission('sys_dict_export')")
-    public void exportDict(@RequestBody ExportDictModel exportDictModel, HttpServletResponse response) throws IOException {
+    @Operation(summary = "导出字典", description = "权限：sys_dict_export")
+    public void exportDict(
+            @RequestBody ExportDictModel exportDictModel,
+            HttpServletResponse response) throws IOException {
         this.sysDictService.exportDict(exportDictModel, response);
     }
 
     @SysLog("导入字典")
-    @PostMapping({"/import"})
-    @Operation(summary = "导入字典", description = "导入字典")
+    @PostMapping("/import")
     @PreAuthorize("@pms.hasPermission('sys_dict_import')")
-    public R importDict(@RequestParam("file") MultipartFile file) throws IOException {
+    @Operation(summary = "导入字典", description = "权限：sys_dict_import")
+    public R<Void> importDict(@RequestParam("file") MultipartFile file) throws IOException {
         this.sysDictService.importDict(file);
         return R.ok();
     }

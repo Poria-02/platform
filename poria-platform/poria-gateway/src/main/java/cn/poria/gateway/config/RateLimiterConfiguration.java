@@ -25,20 +25,19 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 
 /**
+ * 使用连接来源 IP 作为网关限流键。
+ *
  * @author lengleng
- * @date 2019/2/1 路由限流配置
+ * @date 2019/2/1
  */
 @Configuration(proxyBeanMethods = false)
 public class RateLimiterConfiguration {
 
-	/**
-	 * 按连接来源 IP 限流，地址缺失或未解析时交给网关的空键策略处理。
-	 */
-	@Bean
-	public KeyResolver remoteAddrKeyResolver() {
-		return exchange -> Mono.justOrEmpty(exchange.getRequest().getRemoteAddress())
-				.mapNotNull(InetSocketAddress::getAddress)
-				.map(InetAddress::getHostAddress);
-	}
-
+    /** 来源地址缺失或未解析时，交给网关的空键策略处理。 */
+    @Bean
+    public KeyResolver remoteAddrKeyResolver() {
+        return exchange -> Mono.justOrEmpty(exchange.getRequest().getRemoteAddress())
+                .mapNotNull(InetSocketAddress::getAddress)
+                .map(InetAddress::getHostAddress);
+    }
 }

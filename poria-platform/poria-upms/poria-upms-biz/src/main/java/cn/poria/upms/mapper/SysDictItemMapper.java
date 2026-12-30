@@ -7,5 +7,7 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface SysDictItemMapper extends BaseMapper<SysDictItem> {
-   void deleteDictItem(@Param("list") String deleteList);
+
+    /** 按字典类型物理删除该类型的所有字典项。 */
+    void deleteDictItem(@Param("list") String deleteList);
 }

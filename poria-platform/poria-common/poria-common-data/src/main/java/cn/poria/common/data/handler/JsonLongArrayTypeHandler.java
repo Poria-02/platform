@@ -52,5 +52,4 @@ public class JsonLongArrayTypeHandler extends BaseTypeHandler<Long[]> {
         String reString = cs.getString(columnIndex);
         return Convert.toLongArray(reString);
     }
-
 }

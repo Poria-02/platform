@@ -8,5 +8,4 @@ import com.baomidou.mybatisplus.extension.plugins.inner.InnerInterceptor;
  * @date 2022/8/9
  */
 public interface DataScopeInterceptor extends InnerInterceptor {
-
 }

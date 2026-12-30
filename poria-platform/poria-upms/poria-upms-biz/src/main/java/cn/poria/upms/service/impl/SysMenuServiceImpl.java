@@ -5,13 +5,11 @@ import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.constant.CommonConstants;
 import cn.poria.common.core.constant.enums.MenuTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
-import cn.poria.common.core.util.R;
-import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
+import cn.poria.common.security.service.PlatAuthorizationVersionService;
 import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.MenuTree;
 import cn.poria.upms.api.entity.SysMenu;
 import cn.poria.upms.api.entity.SysRoleMenu;
-
 import cn.poria.upms.api.util.TreeUtil;
 import cn.poria.upms.api.vo.response.menu.MenuVO;
 import cn.poria.upms.mapper.SysMenuMapper;
@@ -30,7 +28,6 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
 import java.util.*;
-import java.util.function.Predicate;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
@@ -47,7 +44,7 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
 
     private final AdminRoleGuard adminRoleGuard;
 
-    private final PlatRedisOAuth2AuthorizationService authorizationService;
+    private final PlatAuthorizationVersionService versionService;
 
     @Override
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
@@ -110,16 +107,17 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
         }
         // 读取实际落库值，避免局部提交或字段更新策略跳过空值时误判权限变化。
         SysMenu saved = getById(previous.getMenuId());
-        if (!Objects.equals(previous.getParentId(), saved.getParentId())
+        boolean permissionChanged = !Objects.equals(previous.getParentId(), saved.getParentId())
                 || !Objects.equals(previous.getType(), saved.getType())
                 || !Objects.equals(previous.getPlatform(), saved.getPlatform())
                 || !StrUtil.nullToEmpty(previous.getPath()).equals(StrUtil.nullToEmpty(saved.getPath()))
-                || !StrUtil.nullToEmpty(previous.getPermission()).equals(StrUtil.nullToEmpty(saved.getPermission()))) {
-            Set<Long> ids = affectedMenus(menus, saved);
-            Set<Long> roles = assignedRoles(ids);
-            if (!roles.isEmpty()) {
-                authorizationService.changeRolePermissions(roles);
-            }
+                || !StrUtil.nullToEmpty(previous.getPermission()).equals(StrUtil.nullToEmpty(saved.getPermission()));
+        if (!permissionChanged) {
+            return true;
+        }
+        Set<Long> roles = assignedRoles(affectedMenus(menus, saved));
+        if (!roles.isEmpty()) {
+            versionService.changeRolePermissions(roles);
         }
         return true;
     }
@@ -127,7 +125,7 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
     @Override
     @Transactional(rollbackFor = Exception.class)
     @CacheEvict(value = CacheConstants.USER_DETAILS, allEntries = true)
-    public R removeMenuById(Long id) {
+    public boolean removeMenuById(Long id) {
         List<SysMenu> menus = lockMenus();
         if (menus.stream().noneMatch(menu -> menu.getMenuId().equals(id))) {
             throw new ServiceException("菜单不存在或已删除");
@@ -141,9 +139,9 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
         }
         this.sysRoleMenuMapper.delete(Wrappers.<SysRoleMenu>lambdaQuery().eq(SysRoleMenu::getMenuId, id));
         if (!roles.isEmpty()) {
-            authorizationService.changeRolePermissions(roles);
+            versionService.changeRolePermissions(roles);
         }
-        return R.ok(true);
+        return true;
     }
 
     /** 父菜单移动可能改变整个子树的管理员限制，一并处理可见性发生变化的下级按钮。 */
@@ -162,9 +160,13 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
     /** 在删除关联前读取并锁定当前授权来源，按角色去重后再更新权限版本。 */
     private Set<Long> assignedRoles(Set<Long> menuIds) {
         return sysRoleMenuMapper.selectList(Wrappers.<SysRoleMenu>lambdaQuery()
-                        .select(SysRoleMenu::getRoleId).in(SysRoleMenu::getMenuId, menuIds)
-                        .orderByAsc(SysRoleMenu::getRoleId).last("FOR UPDATE"))
-                .stream().map(link -> link.getRoleId().longValue()).collect(Collectors.toSet());
+                        .select(SysRoleMenu::getRoleId)
+                        .in(SysRoleMenu::getMenuId, menuIds)
+                        .orderByAsc(SysRoleMenu::getRoleId)
+                        .last("FOR UPDATE"))
+                .stream()
+                .map(link -> link.getRoleId().longValue())
+                .collect(Collectors.toSet());
     }
 
     /** 菜单写入使用同一顺序加锁，避免并发移动成环或删除时新增下级。 */
@@ -172,7 +174,8 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
         return this.list(Wrappers.<SysMenu>lambdaQuery()
                 .select(SysMenu::getMenuId, SysMenu::getParentId, SysMenu::getType, SysMenu::getPlatform,
                         SysMenu::getPath, SysMenu::getSort, SysMenu::getPermission)
-                .orderByAsc(SysMenu::getMenuId).last("FOR UPDATE"));
+                .orderByAsc(SysMenu::getMenuId)
+                .last("FOR UPDATE"));
     }
 
     private SysMenu prepareMenu(SysMenu menu, boolean creating, List<SysMenu> menus) {
@@ -213,16 +216,14 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
             parentId = parent.getParentId();
         }
         if (!creating) {
-            for (SysMenu child : menus) {
-                if (!menu.getMenuId().equals(child.getParentId())) {
-                    continue;
-                }
-                if (button) {
-                    throw new ServiceException("存在下级的菜单不能改为按钮");
-                }
-                if (!menu.getPlatform().equals(child.getPlatform())) {
-                    throw new ServiceException("下级菜单与当前菜单必须属于同一平台");
-                }
+            List<SysMenu> children = menus.stream()
+                    .filter(child -> menu.getMenuId().equals(child.getParentId()))
+                    .toList();
+            if (button && !children.isEmpty()) {
+                throw new ServiceException("存在下级的菜单不能改为按钮");
+            }
+            if (children.stream().anyMatch(child -> !menu.getPlatform().equals(child.getPlatform()))) {
+                throw new ServiceException("下级菜单与当前菜单必须属于同一平台");
             }
         }
         menu.setPermission(StrUtil.trim(menu.getPermission()));
@@ -291,6 +292,7 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
         }
     }
 
+    @Override
     public List<MenuTree> treeMenu(boolean lazy, Long parentId, String type) {
         return visibleTree(lazy, parentId, type, adminRoleGuard.isAdministrator());
     }
@@ -311,23 +313,16 @@ public class SysMenuServiceImpl extends ServiceImpl<SysMenuMapper, SysMenu> impl
         return TreeUtil.buildTree(menus, root);
     }
 
+    @Override
     public List<MenuTree> filterMenu(Set<MenuVO> all, String type, Long parentId) {
+        boolean top = MenuTypeEnum.TOP_MENU.getDescription().equals(type);
         List<MenuTree> menuTreeList = all.stream()
-                .filter(this.menuTypePredicate(type))
+                .filter(menu -> top ? MenuTypeEnum.TOP_MENU.getType().equals(menu.getType())
+                        : !MenuTypeEnum.BUTTON.getType().equals(menu.getType()))
                 .map(MenuTree::new)
                 .sorted(Comparator.comparingInt(menu -> Objects.requireNonNullElse(menu.getSort(), 0)))
-                .collect(Collectors.toList());
+                .toList();
         Long parent = parentId == null ? CommonConstants.MENU_TREE_ROOT_ID : parentId;
         return TreeUtil.build(menuTreeList, parent);
-    }
-
-    private Predicate<MenuVO> menuTypePredicate(String type) {
-        return (vo) -> {
-            if (MenuTypeEnum.TOP_MENU.getDescription().equals(type)) {
-                return MenuTypeEnum.TOP_MENU.getType().equals(vo.getType());
-            } else {
-                return !MenuTypeEnum.BUTTON.getType().equals(vo.getType());
-            }
-        };
     }
 }

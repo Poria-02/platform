@@ -21,15 +21,16 @@ public class SysRoleInnerController {
     private final SysRoleService sysRoleService;
 
     @Inner
-    @GetMapping({"/code/{code}"})
-    public R getById(@PathVariable String code) {
+    @GetMapping("/code/{code}")
+    @Operation(summary = "按角色编码查询角色")
+    public R<SysRole> getRoleByCode(@PathVariable String code) {
         return R.ok(this.sysRoleService.getOne(new LambdaQueryWrapper<SysRole>().eq(SysRole::getRoleCode, code)));
     }
 
-    @PostMapping({"/getRoleList"})
-    @Operation(summary = "通过角色ID 查询角色列表", description = "通过角色ID 查询角色列表 (sys_role_getList)")
     @Inner(value = false)
-    public R getRoleList(@RequestBody List<String> roleIdList) {
+    @PostMapping("/getRoleList")
+    @Operation(summary = "按角色 ID 列表查询角色")
+    public R<List<SysRole>> getRoleList(@RequestBody List<String> roleIdList) {
         return R.ok(this.sysRoleService.listByIds(roleIdList));
     }
 }

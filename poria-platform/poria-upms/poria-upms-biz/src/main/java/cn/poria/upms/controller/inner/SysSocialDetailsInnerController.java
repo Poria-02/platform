@@ -26,12 +26,6 @@ public class SysSocialDetailsInnerController {
     @Resource
     private SysSocialDetailsService socialDetailsService;
 
-    /**
-     * 查询第三方账号列表
-     *
-     * @param model 账号筛选条件
-     * @return 不含密钥的账号列表
-     */
     @Inner
     @PostMapping("/list")
     @Operation(summary = "查询第三方账号列表", description = "按类型及AppId查询第三方账号列表")
@@ -39,12 +33,6 @@ public class SysSocialDetailsInnerController {
         return R.ok(socialDetailsService.listAccounts(model));
     }
 
-    /**
-     * 选择唯一匹配的第三方账号
-     *
-     * @param model 账号类型及可选AppId
-     * @return 不含密钥的账号信息
-     */
     @Inner
     @PostMapping("/account")
     @Operation(summary = "查询第三方账号", description = "指定AppId时精确查询，未指定时要求该类型只有一个账号")

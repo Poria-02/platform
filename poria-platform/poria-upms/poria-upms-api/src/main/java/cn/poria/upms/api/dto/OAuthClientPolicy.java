@@ -20,8 +20,8 @@ import java.util.regex.Pattern;
  * allowedLoginTypes 控制用户可以怎样登录，两个维度分别校验。所有时长单位为秒。
  */
 public record OAuthClientPolicy(String clientType, Set<String> allowedLoginTypes, String loginPolicy,
-                                int maxSessions, boolean ssoEnabled, int idleTimeout,
-                                int maxSessionTime, boolean returnUserInfo) {
+        int maxSessions, boolean ssoEnabled, int idleTimeout,
+        int maxSessionTime, boolean returnUserInfo) {
 
     private static final ObjectMapper JSON = new ObjectMapper()
             .enable(DeserializationFeature.FAIL_ON_READING_DUP_TREE_KEY)
@@ -54,7 +54,9 @@ public record OAuthClientPolicy(String clientType, Set<String> allowedLoginTypes
                 throw new ServiceException("登录渠道必须是数组");
             }
             for (JsonNode channel : allowed) {
-                if (!channel.isTextual() || !"ADMIN_PWD".equals(channel.textValue()) || !channels.add(channel.textValue())) {
+                if (!channel.isTextual()
+                        || !"ADMIN_PWD".equals(channel.textValue())
+                        || !channels.add(channel.textValue())) {
                     throw new ServiceException("登录渠道未启用或重复");
                 }
             }
@@ -70,7 +72,9 @@ public record OAuthClientPolicy(String clientType, Set<String> allowedLoginTypes
     public static OAuthClientPolicy validate(SysOauthClientDetails client) {
         OAuthClientPolicy policy = parse(client.getAdditionalInformation());
         String id = client.getClientId();
-        if (id == null || !CLIENT_ID.matcher(id).matches() || "cache".equalsIgnoreCase(id) || "page".equalsIgnoreCase(id)) {
+        if (id == null || !CLIENT_ID.matcher(id).matches()
+                || "cache".equalsIgnoreCase(id)
+                || "page".equalsIgnoreCase(id)) {
             throw new ServiceException("客户端 ID 需以字母或数字开头，最多 32 位，可含点、横线和下划线，不能使用 cache 或 page");
         }
         Set<String> grants = entries(client.getAuthorizedGrantTypes(), "授权方式");

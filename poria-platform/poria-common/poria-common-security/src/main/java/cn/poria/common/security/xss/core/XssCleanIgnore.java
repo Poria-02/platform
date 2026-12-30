@@ -3,7 +3,7 @@ package cn.poria.common.security.xss.core;
 import java.lang.annotation.*;
 
 /**
- * 忽略 xss
+ * 跳过指定字段的 XSS 处理，方法注解优先于类注解。
  *
  * @author L.cm
  */
@@ -12,11 +12,6 @@ import java.lang.annotation.*;
 @Documented
 public @interface XssCleanIgnore {
 
-	/**
-	 * 支持指定忽略的字段，感谢 pig（冷冷）提出的需求
-	 *
-	 * @return 字段数组
-	 */
-	String[] value() default {};
-
+    /** 按字段名匹配，留空时跳过整个接口。 */
+    String[] value() default {};
 }

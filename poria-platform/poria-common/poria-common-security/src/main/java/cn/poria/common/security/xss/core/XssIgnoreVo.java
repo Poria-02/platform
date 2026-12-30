@@ -12,12 +12,12 @@ import lombok.RequiredArgsConstructor;
 @RequiredArgsConstructor
 public class XssIgnoreVo {
 
-	/**
-	 * 跳过的属性名
-	 */
-	private final String[] names;
+    /**
+     * 跳过的属性名
+     */
+    private final String[] names;
 
-	public XssIgnoreVo() {
-		this(new String[0]);
-	}
+    public XssIgnoreVo() {
+        this(new String[0]);
+    }
 }

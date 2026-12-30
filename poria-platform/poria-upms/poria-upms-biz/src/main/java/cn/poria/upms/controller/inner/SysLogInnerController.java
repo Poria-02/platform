@@ -4,6 +4,7 @@ import cn.poria.common.core.util.R;
 import cn.poria.common.security.annotation.Inner;
 import cn.poria.upms.api.entity.SysLog;
 import cn.poria.upms.service.SysLogService;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -18,8 +19,9 @@ public class SysLogInnerController {
     private final SysLogService sysLogService;
 
     @Inner
-    @PostMapping({"/save"})
-    public R save(@RequestBody @Valid SysLog sysLog) {
+    @PostMapping("/save")
+    @Operation(summary = "保存系统日志")
+    public R<Boolean> save(@RequestBody @Valid SysLog sysLog) {
         return R.ok(this.sysLogService.save(sysLog));
     }
 }

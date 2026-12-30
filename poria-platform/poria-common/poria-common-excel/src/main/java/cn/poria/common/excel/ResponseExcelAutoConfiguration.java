@@ -40,40 +40,39 @@ import java.util.List;
 @EnableConfigurationProperties(ExcelConfigProperties.class)
 public class ResponseExcelAutoConfiguration {
 
-	private final RequestMappingHandlerAdapter adapter;
+    private final RequestMappingHandlerAdapter adapter;
 
-	private final RequestExcelArgumentResolver requestExcelArgumentResolver;
+    private final RequestExcelArgumentResolver requestExcelArgumentResolver;
 
-	private final ResponseExcelReturnValueHandler responseExcelReturnValueHandler;
+    private final ResponseExcelReturnValueHandler responseExcelReturnValueHandler;
 
-	@Bean
-	@ConditionalOnMissingBean
-	public NameProcessor nameProcessor() {
-		return new NameSpelExpressionProcessor();
-	}
+    @Bean
+    @ConditionalOnMissingBean
+    public NameProcessor nameProcessor() {
+        return new NameSpelExpressionProcessor();
+    }
 
-	@Bean
-	@ConditionalOnMissingBean
-	public DynamicNameAspect dynamicNameAspect(NameProcessor nameProcessor) {
-		return new DynamicNameAspect(nameProcessor);
-	}
+    @Bean
+    @ConditionalOnMissingBean
+    public DynamicNameAspect dynamicNameAspect(NameProcessor nameProcessor) {
+        return new DynamicNameAspect(nameProcessor);
+    }
 
-	/**
-	 * Excel 注解优先于 MVC 默认的参数绑定和 JSON 响应处理器。
-	 */
-	@PostConstruct
-	void registerExcelHandlers() {
-		List<HandlerMethodArgumentResolver> resolvers = adapter.getArgumentResolvers();
-		List<HandlerMethodReturnValueHandler> handlers = adapter.getReturnValueHandlers();
-		Assert.state(resolvers != null && handlers != null, "Spring MVC 处理器尚未初始化");
+    /**
+     * Excel 注解优先于 MVC 默认的参数绑定和 JSON 响应处理器。
+     */
+    @PostConstruct
+    void registerExcelHandlers() {
+        List<HandlerMethodArgumentResolver> resolvers = adapter.getArgumentResolvers();
+        List<HandlerMethodReturnValueHandler> handlers = adapter.getReturnValueHandlers();
+        Assert.state(resolvers != null && handlers != null, "Spring MVC 处理器尚未初始化");
 
-		List<HandlerMethodArgumentResolver> argumentResolvers = new ArrayList<>(resolvers);
-		argumentResolvers.addFirst(requestExcelArgumentResolver);
-		adapter.setArgumentResolvers(argumentResolvers);
+        List<HandlerMethodArgumentResolver> argumentResolvers = new ArrayList<>(resolvers);
+        argumentResolvers.addFirst(requestExcelArgumentResolver);
+        adapter.setArgumentResolvers(argumentResolvers);
 
-		List<HandlerMethodReturnValueHandler> returnValueHandlers = new ArrayList<>(handlers);
-		returnValueHandlers.addFirst(responseExcelReturnValueHandler);
-		adapter.setReturnValueHandlers(returnValueHandlers);
-	}
-
+        List<HandlerMethodReturnValueHandler> returnValueHandlers = new ArrayList<>(handlers);
+        returnValueHandlers.addFirst(responseExcelReturnValueHandler);
+        adapter.setReturnValueHandlers(returnValueHandlers);
+    }
 }

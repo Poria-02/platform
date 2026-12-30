@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 /** 区分当前用户的导航菜单、菜单维护和按目标角色授权，避免将管理员专属入口暴露给其他用户。 */
 @RequiredArgsConstructor
 @RestController
-@RequestMapping({"/menu"})
+@RequestMapping("/menu")
 @Tag(name = "menu", description = "菜单管理模块")
 @Slf4j
 public class SysMenuController {
@@ -38,14 +38,14 @@ public class SysMenuController {
 
     @GetMapping("/administrator")
     @PreAuthorize("@pms.hasPermission('sys_menu_tree', 'sys_menu_add', 'sys_menu_edit', 'sys_menu_del')")
-    @Operation(summary = "查询当前账号是否为系统管理员")
+    @Operation(summary = "查询当前账号是否为系统管理员", description = "任一权限：sys_menu_tree、sys_menu_add、sys_menu_edit、sys_menu_del")
     public R<Boolean> isAdministrator() {
         return R.ok(this.adminRoleGuard.isAdministrator());
     }
 
     @GetMapping("/type-options")
     @PreAuthorize("@pms.hasPermission('sys_menu_tree', 'sys_menu_add', 'sys_menu_edit')")
-    @Operation(summary = "查询菜单类型")
+    @Operation(summary = "查询菜单类型", description = "任一权限：sys_menu_tree、sys_menu_add、sys_menu_edit")
     public R<List<Map<String, String>>> typeOptions() {
         return R.ok(Arrays.stream(MenuTypeEnum.values())
                 .map(type -> Map.of("key", type.getDescription(), "value", type.getType(), "label", type.getLabel()))
@@ -53,29 +53,29 @@ public class SysMenuController {
     }
 
     @GetMapping
-    @Operation(summary = "返回当前用户的树形菜单集合", description = "返回当前用户的树形菜单集合 (sys_menu_get)")
-    public R getUserMenu(String type, Long parentId, String platform) {
+    @Operation(summary = "查询当前用户的导航菜单")
+    public R<List<MenuTree>> getUserMenu(String type, Long parentId, String platform) {
         return R.ok(this.sysMenuService.getUserMenu(type, parentId, platform));
     }
 
-    @GetMapping({"/tree"})
-    @Operation(summary = "返回树形菜单集合", description = "返回树形菜单集合")
+    @GetMapping("/tree")
     @PreAuthorize("@pms.hasPermission('sys_menu_tree')")
-    public R getTree(boolean lazy, Long parentId, String type) {
+    @Operation(summary = "查询菜单树", description = "权限：sys_menu_tree")
+    public R<List<MenuTree>> getTree(boolean lazy, Long parentId, String type) {
         return R.ok(this.sysMenuService.treeMenu(lazy, parentId, type));
     }
 
     @GetMapping("/assignable/{roleId}")
     @PreAuthorize("@pms.hasPermission('sys_menu_tree') && @adminRoleGuard.isAdministrator()")
-    @Operation(summary = "按目标角色返回可授权菜单")
+    @Operation(summary = "查询角色可授权的菜单", description = "仅限系统管理员 (权限：sys_menu_tree)")
     public R<List<MenuTree>> assignableMenus(@PathVariable Long roleId) {
         return R.ok(sysMenuService.assignableMenus(roleId));
     }
 
-    @GetMapping({"/tree/{roleId}"})
-    @Operation(summary = "返回角色的菜单集合", description = "返回角色的菜单集合")
+    @GetMapping("/tree/{roleId}")
     @PreAuthorize("@pms.hasPermission('sys_menu_role_tree')")
-    public R getRoleTree(@PathVariable Long roleId) {
+    @Operation(summary = "查询角色已授权的菜单 ID", description = "非管理员不返回 OAuth 客户端菜单 ID (权限：sys_menu_role_tree)")
+    public R<List<Long>> getRoleMenuIds(@PathVariable Long roleId) {
         Set<Long> restricted = adminRoleGuard.isAdministrator() ? Set.of() : sysMenuService.clientMenuIds();
         return R.ok(this.sysMenuService.findMenuByRoleId(roleId, null).stream()
                 .map(MenuVO::getMenuId)
@@ -83,10 +83,10 @@ public class SysMenuController {
                 .collect(Collectors.toList()));
     }
 
-    @GetMapping({"/{id}"})
-    @Operation(summary = "通过ID查询菜单的详细信息", description = "通过ID查询菜单的详细信息 (sys_menu_detail)")
+    @GetMapping("/{id}")
     @PreAuthorize("@pms.hasPermission('sys_menu_detail')")
-    public R getById(@PathVariable Integer id) {
+    @Operation(summary = "按 ID 查询菜单", description = "权限：sys_menu_detail")
+    public R<SysMenu> getById(@PathVariable Integer id) {
         if (!adminRoleGuard.isAdministrator() && sysMenuService.clientMenuIds().contains(id.longValue())) {
             throw new AccessDeniedException("只有系统管理员可以查看 OAuth 客户端菜单");
         }
@@ -96,8 +96,8 @@ public class SysMenuController {
     @SysLog("新增菜单")
     @PostMapping
     @PreAuthorize("@pms.hasPermission('sys_menu_add') && @adminRoleGuard.isAdministrator()")
-    @Operation(summary = "新增菜单", description = "新增菜单 (sys_menu_add)")
-    public R save(@RequestBody @Valid SysMenu sysMenu) {
+    @Operation(summary = "新增菜单", description = "仅限系统管理员 (权限：sys_menu_add)")
+    public R<SysMenu> save(@RequestBody @Valid SysMenu sysMenu) {
         if (!this.sysMenuService.save(sysMenu)) {
             throw new ServiceException("菜单新增失败");
         }
@@ -105,18 +105,18 @@ public class SysMenuController {
     }
 
     @SysLog("删除菜单")
-    @DeleteMapping({"/{id}"})
+    @DeleteMapping("/{id}")
     @PreAuthorize("@pms.hasPermission('sys_menu_del') && @adminRoleGuard.isAdministrator()")
-    @Operation(summary = "删除菜单", description = "删除菜单 (sys_menu_del)")
-    public R removeById(@PathVariable Long id) {
-        return this.sysMenuService.removeMenuById(id);
+    @Operation(summary = "删除菜单", description = "仅限系统管理员 (权限：sys_menu_del)")
+    public R<Boolean> removeById(@PathVariable Long id) {
+        return R.ok(this.sysMenuService.removeMenuById(id));
     }
 
     @SysLog("更新菜单")
     @PutMapping
     @PreAuthorize("@pms.hasPermission('sys_menu_edit') && @adminRoleGuard.isAdministrator()")
-    @Operation(summary = "更新菜单", description = "更新菜单 (sys_menu_edit)")
-    public R update(@RequestBody @Valid SysMenu sysMenu) {
+    @Operation(summary = "修改菜单", description = "仅限系统管理员 (权限：sys_menu_edit)")
+    public R<Boolean> update(@RequestBody @Valid SysMenu sysMenu) {
         return R.ok(this.sysMenuService.updateMenuById(sysMenu));
     }
 }

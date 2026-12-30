@@ -4,8 +4,7 @@ import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.constant.CommonConstants;
 import cn.poria.common.core.constant.enums.DictTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
-import cn.poria.common.core.util.R;
-import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
+import cn.poria.common.security.service.PlatAuthorizationVersionService;
 import cn.poria.upms.api.entity.SysPublicParam;
 import cn.poria.upms.mapper.SysPublicParamMapper;
 import cn.poria.upms.service.SysPublicParamService;
@@ -23,13 +22,15 @@ import java.util.List;
 /** 公共参数读写。管理台密码有效期使用独立的授权策略，避免普通参数缓存延迟影响会话判定。 */
 @Service
 @RequiredArgsConstructor
-public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper, SysPublicParam> implements SysPublicParamService {
+public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper, SysPublicParam>
+        implements SysPublicParamService {
 
     private static final String PASSWORD_VALID_DAYS = "PWD_EXPIRE_DAY";
     private static final String ENABLED = "1";
 
-    private final PlatRedisOAuth2AuthorizationService authorizationService;
+    private final PlatAuthorizationVersionService versionService;
 
+    @Override
     @Cacheable(value = CacheConstants.PARAMS_DETAILS, key = "#publicKey", unless = "#result == null",
             condition = "!#publicKey.strip().equalsIgnoreCase('" + PASSWORD_VALID_DAYS + "')")
     public String getSysPublicParamKeyToValue(String publicKey) {
@@ -54,21 +55,23 @@ public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper,
         return parseDays(policies.getFirst().getPublicValue());
     }
 
+    @Override
     @Transactional(rollbackFor = Exception.class)
     @CacheEvict(value = CacheConstants.PARAMS_DETAILS, key = "#sysPublicParam.publicKey")
-    public R updateParam(SysPublicParam sysPublicParam) {
+    public boolean updateParam(SysPublicParam sysPublicParam) {
         boolean policy = isPasswordPolicy(sysPublicParam.getPublicKey());
         // 对同一策略先锁定数据库记录再比较值，避免并发更新把旧天数发布到新版本。
         SysPublicParam param = this.getOne(Wrappers.<SysPublicParam>lambdaQuery()
-                .eq(SysPublicParam::getPublicId, sysPublicParam.getPublicId()).last(policy, "FOR UPDATE"));
+                .eq(SysPublicParam::getPublicId, sysPublicParam.getPublicId())
+                .last(policy, "FOR UPDATE"));
         if (param == null) {
-            return R.failed("公共参数不存在");
+            throw new ServiceException("公共参数不存在");
         }
         if (DictTypeEnum.SYSTEM.getType().equals(param.getSystem())) {
-            return R.failed("系统内置参数不能修改");
+            throw new ServiceException("系统内置参数不能修改");
         }
         if (policy != isPasswordPolicy(param.getPublicKey())) {
-            return R.failed("不能更改密码有效期参数的键");
+            throw new ServiceException("不能更改密码有效期参数的键");
         }
         int days = 0;
         if (policy) {
@@ -78,32 +81,35 @@ public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper,
         SysPublicParam one = this.getOne(new LambdaQueryWrapper<SysPublicParam>()
                 .eq(SysPublicParam::getPublicKey, sysPublicParam.getPublicKey()));
         if (one != null && !one.getPublicId().equals(param.getPublicId())) {
-            return R.failed("键重复，请核对后添加");
+            throw new ServiceException("键重复，请核对后添加");
         }
         boolean updated = this.updateById(sysPublicParam);
         if (updated && policy && (!sysPublicParam.getPublicValue().equals(param.getPublicValue())
                 || !ENABLED.equals(param.getStatus()))) {
-            authorizationService.changeAdminPasswordPolicy(days);
+            versionService.changeAdminPasswordPolicy(days);
         }
-        return R.ok(updated);
+        return updated;
     }
 
+    @Override
     @CacheEvict(value = CacheConstants.PARAMS_DETAILS, allEntries = true)
-    public R removeParam(Long publicId) {
+    public boolean removeParam(Long publicId) {
         SysPublicParam param = this.getById(publicId);
         if (param == null) {
-            return R.failed("公共参数不存在");
+            throw new ServiceException("公共参数不存在");
         }
         if (isPasswordPolicy(param.getPublicKey())) {
-            return R.failed("密码有效期参数不能删除");
+            throw new ServiceException("密码有效期参数不能删除");
         }
-        return DictTypeEnum.SYSTEM.getType().equals(param.getSystem())
-                ? R.failed("系统内置参数不能删除")
-                : R.ok(this.removeById(publicId));
+        if (DictTypeEnum.SYSTEM.getType().equals(param.getSystem())) {
+            throw new ServiceException("系统内置参数不能删除");
+        }
+        return this.removeById(publicId);
     }
 
+    @Override
     @Transactional(rollbackFor = Exception.class)
-    public R saveParam(SysPublicParam sysPublicParam) {
+    public boolean saveParam(SysPublicParam sysPublicParam) {
         boolean policy = isPasswordPolicy(sysPublicParam.getPublicKey());
         int days = policy ? preparePasswordPolicy(sysPublicParam) : 0;
         if (policy) {
@@ -111,15 +117,16 @@ public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper,
             sysPublicParam.setSystem(DictTypeEnum.BIZ.getType());
         }
         SysPublicParam one = this.getOne(new LambdaQueryWrapper<SysPublicParam>()
-                .eq(SysPublicParam::getPublicKey, sysPublicParam.getPublicKey()).last(policy, "FOR UPDATE"));
+                .eq(SysPublicParam::getPublicKey, sysPublicParam.getPublicKey())
+                .last(policy, "FOR UPDATE"));
         if (one != null) {
             throw new ServiceException("键重复，请核对后添加");
         }
         boolean saved = this.save(sysPublicParam);
         if (saved && policy) {
-            authorizationService.changeAdminPasswordPolicy(days);
+            versionService.changeAdminPasswordPolicy(days);
         }
-        return R.ok(saved);
+        return saved;
     }
 
     private boolean isPasswordPolicy(String key) {

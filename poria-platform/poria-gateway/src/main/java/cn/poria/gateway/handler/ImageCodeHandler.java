@@ -35,35 +35,36 @@ import reactor.core.scheduler.Schedulers;
 import java.time.Duration;
 
 /**
+ * 生成算术验证码并以 PNG 图片响应。
+ *
  * @author lengleng
- * @date 2018/7/5 验证码生成逻辑处理类
+ * @date 2018/7/5
  */
 @Slf4j
 @RequiredArgsConstructor
 public class ImageCodeHandler implements HandlerFunction<ServerResponse> {
 
-	private static final int DEFAULT_IMAGE_WIDTH = 100;
+    private static final int DEFAULT_IMAGE_WIDTH = 100;
 
-	private static final int DEFAULT_IMAGE_HEIGHT = 40;
+    private static final int DEFAULT_IMAGE_HEIGHT = 40;
 
-	private final ReactiveStringRedisTemplate redisTemplate;
+    private final ReactiveStringRedisTemplate redisTemplate;
 
-	@Override
-	public Mono<ServerResponse> handle(ServerRequest serverRequest) {
-		return Mono.defer(() -> {
-			ArithmeticCaptcha captcha = new ArithmeticCaptcha(DEFAULT_IMAGE_WIDTH, DEFAULT_IMAGE_HEIGHT);
-			String result = captcha.text();
+    @Override
+    public Mono<ServerResponse> handle(ServerRequest serverRequest) {
+        return Mono.defer(() -> {
+            ArithmeticCaptcha captcha = new ArithmeticCaptcha(DEFAULT_IMAGE_WIDTH, DEFAULT_IMAGE_HEIGHT);
+            String result = captcha.text();
 
-			FastByteArrayOutputStream image = new FastByteArrayOutputStream();
-			captcha.out(image);
+            FastByteArrayOutputStream image = new FastByteArrayOutputStream();
+            captcha.out(image);
 
-			// 仅携带 randomStr 时保存验证码，写入完成后再返回图片。
-			return Mono.justOrEmpty(serverRequest.queryParam("randomStr"))
-					.flatMap(randomStr -> redisTemplate.opsForValue().set(CacheConstants.DEFAULT_CODE_KEY + randomStr,
-							result, Duration.ofSeconds(SecurityConstants.CODE_TIME)))
-					.then(ServerResponse.ok().contentType(MediaType.IMAGE_PNG)
-							.body(BodyInserters.fromResource(new ByteArrayResource(image.toByteArray()))));
-		}).subscribeOn(Schedulers.boundedElastic());
-	}
-
+            // 仅携带 randomStr 时保存验证码，写入完成后再返回图片。
+            return Mono.justOrEmpty(serverRequest.queryParam("randomStr"))
+                    .flatMap(randomStr -> redisTemplate.opsForValue().set(CacheConstants.DEFAULT_CODE_KEY + randomStr,
+                            result, Duration.ofSeconds(SecurityConstants.CODE_TIME)))
+                    .then(ServerResponse.ok().contentType(MediaType.IMAGE_PNG)
+                            .body(BodyInserters.fromResource(new ByteArrayResource(image.toByteArray()))));
+        }).subscribeOn(Schedulers.boundedElastic());
+    }
 }

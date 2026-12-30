@@ -7,5 +7,6 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface SysUserRoleMapper extends BaseMapper<SysUserRole> {
-   Boolean deleteByUserId(@Param("userId") Long userId);
+
+    Boolean deleteByUserId(@Param("userId") Long userId);
 }

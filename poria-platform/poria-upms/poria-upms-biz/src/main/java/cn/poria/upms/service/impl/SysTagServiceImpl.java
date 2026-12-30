@@ -11,12 +11,14 @@ import org.springframework.stereotype.Service;
 @Service
 public class SysTagServiceImpl extends ServiceImpl<SysTagMapper, SysTag> implements SysTagService {
 
+    @Override
     public SysTag saveTag(SysTag sysTag) {
         Assert.isNull(this.selectByKey(sysTag.getTagKey()), "key:{}已存在", sysTag.getTagKey());
         this.save(sysTag);
         return sysTag;
     }
 
+    @Override
     public SysTag selectByKey(String key) {
         return this.getOne(new LambdaQueryWrapper<SysTag>().eq(SysTag::getTagKey, key));
     }

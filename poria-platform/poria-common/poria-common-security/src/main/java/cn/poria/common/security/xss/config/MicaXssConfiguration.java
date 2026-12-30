@@ -13,9 +13,6 @@ import org.springframework.core.Ordered;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 
-import java.util.ArrayList;
-import java.util.List;
-
 /**
  * jackson xss 配置
  *
@@ -28,41 +25,29 @@ import java.util.List;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
 public class MicaXssConfiguration implements WebMvcConfigurer {
 
-	private final MicaXssProperties xssProperties;
+    private final MicaXssProperties xssProperties;
 
-	@Bean
-	@ConditionalOnMissingBean
-	public XssCleaner xssCleaner(MicaXssProperties properties) {
-		return new DefaultXssCleaner(properties);
-	}
+    @Bean
+    @ConditionalOnMissingBean
+    public XssCleaner xssCleaner(MicaXssProperties properties) {
+        return new DefaultXssCleaner(properties);
+    }
 
-	@Bean
-	@ConditionalOnMissingBean
-	public FormXssClean formXssClean(MicaXssProperties properties,
-									 XssCleaner xssCleaner) {
-		return new FormXssClean(properties, xssCleaner);
-	}
+    @Bean
+    @ConditionalOnMissingBean
+    public FormXssClean formXssClean(MicaXssProperties properties, XssCleaner xssCleaner) {
+        return new FormXssClean(properties, xssCleaner);
+    }
 
-	@Bean
-	public Jackson2ObjectMapperBuilderCustomizer xssJacksonCustomizer(MicaXssProperties properties,
-																	  XssCleaner xssCleaner) {
-		return builder -> builder.deserializerByType(String.class, new JacksonXssClean(properties, xssCleaner));
-	}
+    @Bean
+    public Jackson2ObjectMapperBuilderCustomizer xssJacksonCustomizer(MicaXssProperties properties,
+            XssCleaner xssCleaner) {
+        return builder -> builder.deserializerByType(String.class, new JacksonXssClean(properties, xssCleaner));
+    }
 
-	@Override
-	public void addInterceptors(InterceptorRegistry registry) {
-		List<String> patterns = new ArrayList<>();
-		// 拦截路由和排除的路由
-		patterns.addAll(xssProperties.getPathPatterns());
-		patterns.addAll(xssProperties.getPathExcludePatterns());
-		if (patterns.isEmpty()) {
-			patterns.add("/**");
-		}
-		// 拦截所有
-		XssCleanInterceptor interceptor = new XssCleanInterceptor(xssProperties);
-		registry.addInterceptor(interceptor)
-			.addPathPatterns(patterns)
-			.order(Ordered.LOWEST_PRECEDENCE);
-	}
-
+    @Override
+    public void addInterceptors(InterceptorRegistry registry) {
+        // 清理器全局注册，路径范围和注解由同一个拦截器判定。
+        registry.addInterceptor(new XssCleanInterceptor(xssProperties)).order(Ordered.LOWEST_PRECEDENCE);
+    }
 }

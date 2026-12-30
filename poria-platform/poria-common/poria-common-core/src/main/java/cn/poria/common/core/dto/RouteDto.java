@@ -17,66 +17,39 @@ import java.util.Date;
 @Data
 public class RouteDto implements Serializable {
 
-	@Serial
-	private static final long serialVersionUID = 1L;
+    @Serial
+    private static final long serialVersionUID = 1L;
 
+    @Schema(description = "主键")
+    private Integer id;
 
-	@Schema(description =  "主键")
-	private Integer id;
+    @Schema(description = "路由id")
+    @NotBlank(message = "路由id不能为空")
+    private String routeId;
 
-	/**
-	 * 路由ID
-	 */
-	@Schema(description =  "路由id")
-	@NotBlank(message = "路由id不能为空")
-	private String routeId;
+    @Schema(description = "路由名称")
+    private String routeName;
 
-	/**
-	 * 路由名称
-	 */
-	@Schema(description =  "路由名称")
-	private String routeName;
+    @Schema(description = "断言")
+    private String predicates;
 
-	/**
-	 * 断言
-	 */
-	@Schema(description =  "断言")
-	private String predicates;
+    @Schema(description = "过滤器")
+    private String filters;
 
-	/**
-	 * 过滤器
-	 */
-	@Schema(description =  "过滤器")
-	private String filters;
+    @Schema(description = "请求uri")
+    @NotBlank(message = "请求uri不能为空")
+    private String uri;
 
-	/**
-	 * uri
-	 */
-	@Schema(description =  "请求uri")
-	@NotBlank(message = "请求uri不能为空")
-	private String uri;
+    @Schema(description = "排序值")
+    private Integer order;
 
-	/**
-	 * 排序
-	 */
-	@Schema(description =  "排序值")
-	private Integer order;
+    @Schema(description = "创建时间")
+    private Date createTime;
 
+    @Schema(description = "修改时间")
+    private Date updateTime;
 
-	/**
-	 * 创建时间
-	 */
-	@Schema(description =  "创建时间")
-	private Date createTime;
-
-	/**
-	 * 修改时间
-	 */
-	@Schema(description =  "修改时间")
-	private Date updateTime;
-
-	@Schema(description = "元数据")
-	private String metadata;
-
+    @Schema(description = "元数据")
+    private String metadata;
 
 }

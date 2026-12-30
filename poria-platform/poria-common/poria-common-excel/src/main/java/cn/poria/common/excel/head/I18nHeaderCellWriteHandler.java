@@ -1,11 +1,11 @@
 package cn.poria.common.excel.head;
 
+import lombok.RequiredArgsConstructor;
+import org.apache.commons.collections4.CollectionUtils;
 import org.apache.fesod.sheet.metadata.Head;
 import org.apache.fesod.sheet.write.handler.CellWriteHandler;
 import org.apache.fesod.sheet.write.metadata.holder.WriteSheetHolder;
 import org.apache.fesod.sheet.write.metadata.holder.WriteTableHolder;
-import lombok.RequiredArgsConstructor;
-import org.apache.commons.collections4.CollectionUtils;
 import org.apache.poi.ss.usermodel.Row;
 import org.springframework.context.MessageSource;
 import org.springframework.context.i18n.LocaleContextHolder;
@@ -23,40 +23,39 @@ import java.util.stream.Collectors;
 @RequiredArgsConstructor
 public class I18nHeaderCellWriteHandler implements CellWriteHandler {
 
-	/**
-	 * 国际化消息源
-	 */
-	private final MessageSource messageSource;
+    /**
+     * 国际化消息源
+     */
+    private final MessageSource messageSource;
 
-	/**
-	 * 国际化翻译
-	 */
-	private final PropertyPlaceholderHelper.PlaceholderResolver placeholderResolver;
+    /**
+     * 国际化翻译
+     */
+    private final PropertyPlaceholderHelper.PlaceholderResolver placeholderResolver;
 
-	public I18nHeaderCellWriteHandler(MessageSource messageSource) {
-		this.messageSource = messageSource;
-		this.placeholderResolver = placeholderName -> this.messageSource.getMessage(placeholderName, null,
-				LocaleContextHolder.getLocale());
-	}
+    public I18nHeaderCellWriteHandler(MessageSource messageSource) {
+        this.messageSource = messageSource;
+        this.placeholderResolver = placeholderName -> this.messageSource.getMessage(placeholderName, null,
+                LocaleContextHolder.getLocale());
+    }
 
-	/**
-	 * 占位符处理
-	 */
-	private final PropertyPlaceholderHelper propertyPlaceholderHelper = new PropertyPlaceholderHelper("{", "}");
+    /**
+     * 占位符处理
+     */
+    private final PropertyPlaceholderHelper propertyPlaceholderHelper = new PropertyPlaceholderHelper("{", "}");
 
-	@Override
-	public void beforeCellCreate(WriteSheetHolder writeSheetHolder, WriteTableHolder writeTableHolder, Row row,
-			Head head, Integer columnIndex, Integer relativeRowIndex, Boolean isHead) {
-		if (isHead != null && isHead) {
-			List<String> originHeadNameList = head.getHeadNameList();
-			if (CollectionUtils.isNotEmpty(originHeadNameList)) {
-				// 国际化处理
-				List<String> i18nHeadNames = originHeadNameList.stream()
-					.map(headName -> propertyPlaceholderHelper.replacePlaceholders(headName, placeholderResolver))
-					.collect(Collectors.toList());
-				head.setHeadNameList(i18nHeadNames);
-			}
-		}
-	}
-
+    @Override
+    public void beforeCellCreate(WriteSheetHolder writeSheetHolder, WriteTableHolder writeTableHolder, Row row,
+            Head head, Integer columnIndex, Integer relativeRowIndex, Boolean isHead) {
+        if (isHead != null && isHead) {
+            List<String> originHeadNameList = head.getHeadNameList();
+            if (CollectionUtils.isNotEmpty(originHeadNameList)) {
+                // 国际化处理
+                List<String> i18nHeadNames = originHeadNameList.stream()
+                    .map(headName -> propertyPlaceholderHelper.replacePlaceholders(headName, placeholderResolver))
+                    .collect(Collectors.toList());
+                head.setHeadNameList(i18nHeadNames);
+            }
+        }
+    }
 }

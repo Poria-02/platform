@@ -5,7 +5,6 @@ import jakarta.validation.Payload;
 
 import java.lang.annotation.*;
 
-
 /**
  * 声明身份证号校验约束，包括空值是否允许及是否启用号码校验。
  */
@@ -15,21 +14,15 @@ import java.lang.annotation.*;
 @Constraint(validatedBy = IdCardValidator.class)
 public @interface IdCard {
 
-	/**
-	 * 是否允许为null
-	 * @return
-	 */
-	boolean nullAllowed() default true;
-	/**
-	 * 是否是身份证
-	 * @return
-	 */
-	boolean isIdentityCard() default true;
+    /** 是否允许值为 {@code null}。 */
+    boolean nullAllowed() default true;
 
-	String message() default "身份证号码不合法";
+    /** 是否校验身份证号码。关闭时仍只允许数字、大写字母和下划线。 */
+    boolean isIdentityCard() default true;
 
-	Class<?>[] groups() default {};
+    String message() default "身份证号码不合法";
 
-	Class<? extends Payload>[] payload() default {};
+    Class<?>[] groups() default {};
 
+    Class<? extends Payload>[] payload() default {};
 }

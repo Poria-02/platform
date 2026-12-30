@@ -10,6 +10,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 
 @FeignClient(name = "remoteClientDetailsService", url = ServiceNameConstants.UPMS_SERVICE)
 public interface RemoteClientDetailsService {
+
     @GetMapping(value = "/client/getClientDetailsById/{clientId}", headers = SecurityConstants.HEADER_FROM_IN)
     R<SysOauthClientDetails> getClientDetailsById(@PathVariable("clientId") String clientId);
 }

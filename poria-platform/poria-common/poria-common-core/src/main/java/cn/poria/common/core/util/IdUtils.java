@@ -15,25 +15,25 @@ import java.net.Inet4Address;
  */
 public class IdUtils {
 
-	private static final Snowflake SNOWFLAKE = IdUtil.getSnowflake(getWorkId(), getDataCenterId());
+    private static final Snowflake SNOWFLAKE = IdUtil.getSnowflake(getWorkId(), getDataCenterId());
 
-	public static String getSnowflakeId() {
-		return SNOWFLAKE.nextIdStr();
-	}
+    public static String getSnowflakeId() {
+        return SNOWFLAKE.nextIdStr();
+    }
 
-	private static long getWorkId() {
-		try {
-			return Inet4Address.getLocalHost().getHostAddress().codePoints().sum() % 32;
-		} catch (Exception e) {
-			return RandomUtil.randomLong(0, 31);
-		}
-	}
+    private static long getWorkId() {
+        try {
+            return Inet4Address.getLocalHost().getHostAddress().codePoints().sum() % 32;
+        } catch (Exception e) {
+            return RandomUtil.randomLong(0, 31);
+        }
+    }
 
-	private static long getDataCenterId() {
-		try {
-			return SystemUtil.getHostInfo().getName().codePoints().sum() % 32;
-		} catch (Exception e) {
-			return RandomUtil.randomLong(0, 31);
-		}
-	}
+    private static long getDataCenterId() {
+        try {
+            return SystemUtil.getHostInfo().getName().codePoints().sum() % 32;
+        } catch (Exception e) {
+            return RandomUtil.randomLong(0, 31);
+        }
+    }
 }

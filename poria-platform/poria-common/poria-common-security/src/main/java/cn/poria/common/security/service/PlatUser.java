@@ -22,52 +22,18 @@ public class PlatUser extends User implements OAuth2AuthenticatedPrincipal {
     @Serial
     private static final long serialVersionUID = SpringSecurityCoreVersion.SERIAL_VERSION_UID;
 
-    /**
-     * 用户ID
-     */
     @Getter
     private String id;
 
-    /**
-     * 部门ID
-     */
+    /** 管理端登录时保存用户所属的部门 ID。 */
     @Getter
     private Long orgId;
 
-    /**
-     * 手机号
-     */
     @Getter
     private String phone;
 
-    /**
-     * 头像
-     */
     @Getter
     private String avatar;
-
-    //----------------------
-    /**
-     * 网易云信Token
-     */
-    @Getter
-    @Setter
-    private String imToken;
-
-    /**
-     * 医护ID
-     */
-    @Getter
-    @Setter
-    private String staffId;
-
-    /**
-     * 医护类型
-     */
-    @Getter
-    @Setter
-    private String staffType;
-
 
     @Setter
     @Getter
@@ -129,21 +95,7 @@ public class PlatUser extends User implements OAuth2AuthenticatedPrincipal {
     @Getter
     private Set<String> roles;
 
-    /**
-     * @param id                    用户ID
-     * @param orgId                 机构id
-     * @param phone                 手机号
-     * @param avatar                头像
-     * @param username              username
-     * @param name                  姓名
-     * @param password              密码
-     * @param enabled               是否可用
-     * @param accountNonExpired     账号是否过期
-     * @param credentialsNonExpired 密码是否过期
-     * @param accountNonLocked      账号是否锁定
-     * @param authorities           权限列表
-     * @param roles                 角色列表
-     */
+    /** 管理端登录使用用户 ID 作为认证用户名，账号名保存在 {@code name} 中。 */
     public PlatUser(
             String id,
             Long orgId,

@@ -18,14 +18,12 @@
 		<hutool.version>5.8.48</hutool.version>
 		<ttl.version>2.14.5</ttl.version>
 		<fastjson.version>1.2.83</fastjson.version>
-		<pinyin.version>2.5.1</pinyin.version>
 		<aviator.version>5.3.3</aviator.version>
 		<captcha.version>2.2.2</captcha.version>
 
 		<!-- 数据访问、缓存和分布式事务 -->
 		<mybatis-plus.version>3.5.15</mybatis-plus.version>
 		<mysql.connector.version>9.5.0</mysql.connector.version>
-		<druid.version>1.2.23</druid.version>
 		<redisson.version>3.22.0</redisson.version>
 		<spring-cloud-alibaba.version>2025.0.0.0</spring-cloud-alibaba.version>
 
@@ -108,13 +106,6 @@
 				<version>${hutool.version}</version>
 			</dependency>
 			<dependency>
-				<groupId>cn.hutool</groupId>
-				<artifactId>hutool-bom</artifactId>
-				<version>${hutool.version}</version>
-				<type>pom</type>
-				<scope>import</scope>
-			</dependency>
-			<dependency>
 				<groupId>com.alibaba</groupId>
 				<artifactId>transmittable-thread-local</artifactId>
 				<version>${ttl.version}</version>
@@ -123,11 +114,6 @@
 				<groupId>com.alibaba</groupId>
 				<artifactId>fastjson</artifactId>
 				<version>${fastjson.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>com.belerweb</groupId>
-				<artifactId>pinyin4j</artifactId>
-				<version>${pinyin.version}</version>
 			</dependency>
 			<dependency>
 				<groupId>com.googlecode.aviator</groupId>
@@ -154,16 +140,6 @@
 				<version>${mysql.connector.version}</version>
 			</dependency>
 			<dependency>
-				<groupId>com.alibaba</groupId>
-				<artifactId>druid-spring-boot-3-starter</artifactId>
-				<version>${druid.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>com.alibaba</groupId>
-				<artifactId>druid</artifactId>
-				<version>${druid.version}</version>
-			</dependency>
-			<dependency>
 				<groupId>org.redisson</groupId>
 				<artifactId>redisson</artifactId>
 				<version>${redisson.version}</version>
@@ -173,21 +149,11 @@
 				<artifactId>spring-cloud-starter-alibaba-seata</artifactId>
 				<version>${spring-cloud-alibaba.version}</version>
 			</dependency>
-			<dependency>
-				<groupId>com.alibaba.cloud</groupId>
-				<artifactId>spring-cloud-alibaba-commons</artifactId>
-				<version>${spring-cloud-alibaba.version}</version>
-			</dependency>
 
 			<!-- 接口文档 -->
 			<dependency>
 				<groupId>org.springdoc</groupId>
 				<artifactId>springdoc-openapi-starter-webflux-ui</artifactId>
-				<version>${springdoc.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>org.springdoc</groupId>
-				<artifactId>springdoc-openapi-starter-webmvc-ui</artifactId>
 				<version>${springdoc.version}</version>
 			</dependency>
 			<dependency>
@@ -237,11 +203,6 @@
 			<dependency>
 				<groupId>com.amazonaws</groupId>
 				<artifactId>aws-java-sdk-s3</artifactId>
-				<version>${aws.version}</version>
-			</dependency>
-			<dependency>
-				<groupId>com.amazonaws</groupId>
-				<artifactId>aws-java-sdk-sts</artifactId>
 				<version>${aws.version}</version>
 			</dependency>
 			<dependency>

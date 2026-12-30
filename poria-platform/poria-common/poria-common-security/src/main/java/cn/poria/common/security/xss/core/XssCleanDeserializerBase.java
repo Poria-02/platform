@@ -1,6 +1,7 @@
 package cn.poria.common.security.xss.core;
 
 import com.fasterxml.jackson.core.JsonParser;
+import com.fasterxml.jackson.core.JsonStreamContext;
 import com.fasterxml.jackson.core.JsonToken;
 import com.fasterxml.jackson.databind.DeserializationContext;
 import com.fasterxml.jackson.databind.JsonDeserializer;
@@ -15,35 +16,22 @@ import java.io.IOException;
  */
 public abstract class XssCleanDeserializerBase extends JsonDeserializer<String> {
 
-	@Override
-	public String deserialize(JsonParser p, DeserializationContext ctx) throws IOException {
-		// json 字段名
-		String name = p.currentName();
-		// 字符串类型
-		if (p.hasToken(JsonToken.VALUE_STRING)) {
-			String text = p.getText();
-			if (text == null) {
-				return null;
-			}
-			return clean(name, text);
-		}
-		JsonToken jsonToken = p.getCurrentToken();
-		if (jsonToken.isScalarValue()) {
-			String text = p.getValueAsString();
-			if (text != null) {
-				return text;
-			}
-		}
-		throw MismatchedInputException.from(p, String.class, "mica-xss: can't deserialize json name:" + name + " value of type java.lang.String from " + jsonToken);
-	}
+    @Override
+    public String deserialize(JsonParser p, DeserializationContext ctx) throws IOException {
+        if (p.hasToken(JsonToken.VALUE_STRING)) {
+            // 字符串数组的元素没有字段名，沿用数组所在属性的忽略规则。
+            JsonStreamContext context = p.getParsingContext();
+            while (context.inArray()) {
+                context = context.getParent();
+            }
+            return clean(context.getCurrentName(), p.getText());
+        }
+        if (p.currentToken() != null && p.currentToken().isScalarValue()) {
+            return p.getValueAsString();
+        }
+        throw MismatchedInputException.from(p, String.class, "请求参数应为字符串");
+    }
 
-	/**
-	 * 清理 xss
-	 *
-	 * @param name  json name
-	 * @param value json value
-	 * @return String
-	 */
-	public abstract String clean(String name, String value) throws IOException;
-
+    /** 按所属字段的 XSS 规则处理字符串，数组元素沿用数组字段名。 */
+    public abstract String clean(String name, String value) throws IOException;
 }

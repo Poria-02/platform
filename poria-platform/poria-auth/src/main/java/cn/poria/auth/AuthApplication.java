@@ -21,15 +21,15 @@ import java.net.UnknownHostException;
 @SpringBootApplication
 public class AuthApplication {
 
-	public static void main(String[] args) throws UnknownHostException {
-		SpringApplication app = new SpringApplication(AuthApplication.class);
-		Environment env = app.run(args).getEnvironment();
-		log.info(
-						"\n----------------------------------------------------------\n\t"
-										+ "Application '{}' is running! Access URLs:\n\t"
-										+ "Local: \t\thttp://localhost:{}\n\t"
-										+ "External: \thttp://{}:{}\n----------------------------------------------------------",
-						env.getProperty("spring.application.name"), env.getProperty("server.port"),
-						InetAddress.getLocalHost().getHostAddress(), env.getProperty("server.port"));
-	}
+    public static void main(String[] args) throws UnknownHostException {
+        SpringApplication app = new SpringApplication(AuthApplication.class);
+        Environment env = app.run(args).getEnvironment();
+        log.info(
+                        "\n----------------------------------------------------------\n\t"
+                                        + "Application '{}' is running! Access URLs:\n\t"
+                                        + "Local: \t\thttp://localhost:{}\n\t"
+                                        + "External: \thttp://{}:{}\n----------------------------------------------------------",
+                        env.getProperty("spring.application.name"), env.getProperty("server.port"),
+                        InetAddress.getLocalHost().getHostAddress(), env.getProperty("server.port"));
+    }
 }

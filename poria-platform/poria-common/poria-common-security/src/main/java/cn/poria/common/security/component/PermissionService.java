@@ -1,4 +1,3 @@
-
 /*
  * Copyright (c) 2020 pig4cloud Authors. All Rights Reserved.
  *
@@ -25,20 +24,21 @@ import org.springframework.util.PatternMatchUtils;
 import org.springframework.util.StringUtils;
 
 /**
- * @date 2019/2/1 接口权限判断工具
+ * 为方法鉴权表达式提供当前身份的权限匹配。
+ *
+ * @date 2019/2/1
  */
 public class PermissionService {
 
-	/** 任一权限表达式匹配当前身份的授权即可访问。 */
-	public boolean hasPermission(String... permissions) {
-		Authentication authentication = SecurityUtils.getAuthentication();
-		if (authentication == null || !authentication.isAuthenticated() || ArrayUtil.isEmpty(permissions)) {
-			return false;
-		}
-		return authentication.getAuthorities().stream()
-				.map(GrantedAuthority::getAuthority)
-				.filter(StringUtils::hasText)
-				.anyMatch(authority -> PatternMatchUtils.simpleMatch(permissions, authority));
-	}
-
+    /** 任一权限表达式匹配当前身份的授权即可访问。 */
+    public boolean hasPermission(String... permissions) {
+        Authentication authentication = SecurityUtils.getAuthentication();
+        if (authentication == null || !authentication.isAuthenticated() || ArrayUtil.isEmpty(permissions)) {
+            return false;
+        }
+        return authentication.getAuthorities().stream()
+                .map(GrantedAuthority::getAuthority)
+                .filter(StringUtils::hasText)
+                .anyMatch(authority -> PatternMatchUtils.simpleMatch(permissions, authority));
+    }
 }

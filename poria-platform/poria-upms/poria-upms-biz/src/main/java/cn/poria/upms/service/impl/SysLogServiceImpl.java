@@ -14,6 +14,7 @@ import java.util.stream.Collectors;
 @Service
 public class SysLogServiceImpl extends ServiceImpl<SysLogMapper, SysLog> implements SysLogService {
 
+    @Override
     public Boolean saveBatchLogs(List<PreLogModel> preLogModels) {
         List<SysLog> sysLogs = preLogModels.stream().map((pre) -> {
             SysLog log = new SysLog();

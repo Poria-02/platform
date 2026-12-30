@@ -18,9 +18,9 @@ import org.springframework.web.server.ServerWebExchange;
 import reactor.core.publisher.Mono;
 
 /**
+ * 统一处理网关异常，保留 ResponseStatusException 的状态码，其他异常返回 500。
+ *
  * @date 2020/5/23
- * <p>
- * 统一处理 WebFlux 网关异常，保留明确的 HTTP 状态码，其余异常返回 500。
  */
 @Slf4j
 @Order(-2)
@@ -55,5 +55,4 @@ public class GlobalExceptionConfiguration implements ErrorWebExceptionHandler {
             }
         }));
     }
-
 }

@@ -6,5 +6,6 @@ import com.baomidou.mybatisplus.extension.service.IService;
 
 public interface SysSensitiveLogService extends IService<SysSensitiveLog> {
 
-   void saveSensitiveLog(SensitiveInfo sensitiveInfo);
+    /** 以当前登录账号为操作人，保存敏感信息访问记录。 */
+    void saveSensitiveLog(SensitiveInfo sensitiveInfo);
 }

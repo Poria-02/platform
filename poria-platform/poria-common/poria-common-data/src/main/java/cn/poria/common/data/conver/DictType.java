@@ -1,22 +1,11 @@
 package cn.poria.common.data.conver;
 
-/**
- * 区分结果转换所用的普通列表字典和分级字典。
- */
+/** 字典回填使用的数据来源。 */
 public enum DictType {
 
-	ITEM (1,"普通列表字典"),
-	TREE (2,"分级字典"),
+    /** 普通列表字典，取 label。 */
+    ITEM,
 
-;
-	DictType(int code,String value){
-
-		this.code = code;
-		this.value = value;
-	}
-
-	private int code ;
-
-	private String value;
-
+    /** 分级字典，取 name。 */
+    TREE
 }

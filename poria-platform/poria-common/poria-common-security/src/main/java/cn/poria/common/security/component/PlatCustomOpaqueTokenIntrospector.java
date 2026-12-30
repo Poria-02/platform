@@ -4,8 +4,8 @@ import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.util.SecurityUtils;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.oauth2.core.AuthorizationGrantType;
-import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.DefaultOAuth2AuthenticatedPrincipal;
+import org.springframework.security.oauth2.core.OAuth2AccessToken;
 import org.springframework.security.oauth2.core.OAuth2AuthenticatedPrincipal;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.endpoint.OAuth2ParameterNames;
@@ -47,7 +47,8 @@ public class PlatCustomOpaqueTokenIntrospector implements OpaqueTokenIntrospecto
     @Override
     public OAuth2AuthenticatedPrincipal introspect(String token) {
         OAuth2Authorization authorization = authorizationService.findByToken(token, OAuth2TokenType.ACCESS_TOKEN);
-        OAuth2Authorization.Token<OAuth2AccessToken> accessToken = authorization == null ? null : authorization.getAccessToken();
+        OAuth2Authorization.Token<OAuth2AccessToken> accessToken =
+                authorization == null ? null : authorization.getAccessToken();
         if (accessToken == null || !accessToken.isActive() || !accessToken.getToken().getTokenValue().equals(token)) {
             throw new InvalidBearerTokenException("令牌无效或已过期");
         }
@@ -75,5 +76,4 @@ public class PlatCustomOpaqueTokenIntrospector implements OpaqueTokenIntrospecto
         }
         return user;
     }
-
 }

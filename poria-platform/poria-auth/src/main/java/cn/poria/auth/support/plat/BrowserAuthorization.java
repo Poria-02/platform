@@ -12,19 +12,22 @@ import java.util.UUID;
  * 认证中心保存的短期授权上下文。登录页和授权确认页只用随机 flow 定位当前浏览器中的请求。
  * 每个标签页的请求独立过期，认证成功时只能恢复一次。
  */
-public record BrowserAuthorization(String registrationId, String state, String query, List<String> scopes, Instant expiresAt) {
+public record BrowserAuthorization(String registrationId, String state, String query,
+        List<String> scopes, Instant expiresAt) {
 
     public static final String LOGIN_CLIENT = BrowserAuthorization.class.getName() + ".client";
     private static final String FLOWS = BrowserAuthorization.class.getName();
 
-    public static String start(HttpSession session, String registrationId, String state, String query, List<String> scopes) {
+    public static String start(HttpSession session, String registrationId, String state,
+            String query, List<String> scopes) {
         String flow = UUID.randomUUID().toString();
         synchronized (session) {
             Map<String, BrowserAuthorization> flows = active(session);
             if (flows.size() >= 10) {
                 flows.remove(flows.keySet().iterator().next());
             }
-            flows.put(flow, new BrowserAuthorization(registrationId, state, query, scopes, Instant.now().plusSeconds(300)));
+            flows.put(flow, new BrowserAuthorization(registrationId, state, query, scopes,
+                    Instant.now().plusSeconds(300)));
         }
         return flow;
     }

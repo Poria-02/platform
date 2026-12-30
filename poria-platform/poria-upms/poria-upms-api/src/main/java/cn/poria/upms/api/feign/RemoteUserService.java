@@ -14,6 +14,7 @@ import java.util.List;
 
 @FeignClient(name = "remoteUserService", url = ServiceNameConstants.UPMS_SERVICE)
 public interface RemoteUserService {
+
     @GetMapping("/user/info/{username}")
     R<UserInfo> info(@PathVariable("username") String username,
             @RequestHeader(SecurityConstants.FROM) String from);
@@ -27,10 +28,6 @@ public interface RemoteUserService {
 
     @GetMapping("/user/ancestor/{username}")
     R<List<SysUser>> ancestorUsers(@PathVariable("username") String username);
-
-    @GetMapping("/user/yxtoken/{userId}/{token}")
-    void bindYXToken(@PathVariable("userId") Integer userId, @PathVariable("token") String token,
-            @RequestHeader(SecurityConstants.FROM) String from);
 
     @GetMapping("/user/info/mobile/{mobile}/{userType}")
     R<UserInfo> infoByMobile(@PathVariable("mobile") String mobile, @PathVariable("userType") String userType,

@@ -6,7 +6,6 @@ import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.constant.CommonConstants;
 import cn.poria.common.core.constant.enums.DictTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
-import cn.poria.common.core.util.R;
 import cn.poria.upms.api.entity.SysDict;
 import cn.poria.upms.api.entity.SysDictItem;
 import cn.poria.upms.api.vo.request.dict.ExportDictModel;
@@ -41,43 +40,48 @@ public class SysDictServiceImpl extends ServiceImpl<SysDictMapper, SysDict> impl
 
     private final SysDictItemService sysDictItemService;
 
+    @Override
     @CacheEvict(value = CacheConstants.DICT_DETAILS, allEntries = true)
     @Transactional(rollbackFor = {Exception.class})
-    public R removeDict(String id) {
+    public void removeDict(String id) {
         SysDict dict = this.getById(id);
         if (DictTypeEnum.SYSTEM.getType().equals(dict.getSystem())) {
-            return R.failed("系统内置字典不能删除");
-        } else {
-            this.baseMapper.deleteById(id);
-            this.sysDictItemService.remove(Wrappers.<SysDictItem>lambdaQuery().eq(SysDictItem::getDictId, id));
-            return R.ok();
+            throw new ServiceException("系统内置字典不能删除");
         }
+        this.baseMapper.deleteById(id);
+        this.sysDictItemService.remove(Wrappers.<SysDictItem>lambdaQuery().eq(SysDictItem::getDictId, id));
     }
 
-    public R updateDict(SysDict dict) {
-        SysDict sysDict = this.getById(dict.getId());
-        return DictTypeEnum.SYSTEM.getType().equals(sysDict.getSystem())
-                ? R.failed("系统内置字典不能修改")
-                : R.ok(this.updateById(dict));
+    @Override
+    public boolean updateDict(SysDict dict) {
+        SysDict current = this.getById(dict.getId());
+        if (DictTypeEnum.SYSTEM.getType().equals(current.getSystem())) {
+            throw new ServiceException("系统内置字典不能修改");
+        }
+        return this.updateById(dict);
     }
 
+    @Override
     public void exportDict(ExportDictModel exportDictModel, HttpServletResponse response) throws IOException {
         List<String> types = exportDictModel.getDictTypes();
         List<SysDict> dict = this.list(new LambdaQueryWrapper<SysDict>()
                 .in(types != null && !types.isEmpty(), SysDict::getType, types)
-                .eq(SysDict::getDelFlag, CommonConstants.STATUS_NORMAL).orderByAsc(SysDict::getType));
+                .eq(SysDict::getDelFlag, CommonConstants.STATUS_NORMAL)
+                .orderByAsc(SysDict::getType));
         List<String> ids = dict.stream().map(SysDict::getId).toList();
         List<SysDictItem> dictItem = ids.isEmpty() ? List.of() : this.sysDictItemService.list(
-                new LambdaQueryWrapper<SysDictItem>().in(SysDictItem::getDictId, ids)
+                new LambdaQueryWrapper<SysDictItem>()
+                        .in(SysDictItem::getDictId, ids)
                         .eq(SysDictItem::getDelFlag, CommonConstants.STATUS_NORMAL)
                         .orderByAsc(SysDictItem::getSort, SysDictItem::getId));
         this.getFile(dict, dictItem, response);
     }
 
-    private void getFile(List<SysDict> dict, List<SysDictItem> dictItem, HttpServletResponse response) throws IOException {
+    private void getFile(List<SysDict> dict, List<SysDictItem> dictItem,
+            HttpServletResponse response) throws IOException {
         List<SysDictVO> vos = dict.stream().map((info) -> {
-            SysDictVO sysDictVO = new SysDictVO();
-            BeanUtil.copyProperties(info, sysDictVO);
+            SysDictVO sysDictVo = new SysDictVO();
+            BeanUtil.copyProperties(info, sysDictVo);
             ArrayList<SysDictItem> list = new ArrayList<>();
 
             for (SysDictItem item : dictItem) {
@@ -86,12 +90,13 @@ public class SysDictServiceImpl extends ServiceImpl<SysDictMapper, SysDict> impl
                 }
             }
 
-            sysDictVO.setItems(list);
-            return sysDictVO;
+            sysDictVo.setItems(list);
+            return sysDictVo;
         }).collect(Collectors.toList());
         DictFileUtil.write(vos, "dict", response);
     }
 
+    @Override
     @Transactional(rollbackFor = {Exception.class})
     @CacheEvict(value = CacheConstants.DICT_DETAILS, allEntries = true)
     public void importDict(MultipartFile file) throws IOException {

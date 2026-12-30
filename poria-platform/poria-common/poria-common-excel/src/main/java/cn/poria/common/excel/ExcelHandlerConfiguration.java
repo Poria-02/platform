@@ -33,51 +33,50 @@ import java.util.List;
 @RequiredArgsConstructor
 public class ExcelHandlerConfiguration {
 
-	/** 读写共用同一组内置转换器，业务自定义转换器按原有顺序覆盖。 */
-	public static final List<Converter<?>> DEFAULT_CONVERTERS = List.of(
-			LocalDateStringConverter.INSTANCE, LocalTimeStringConverter.INSTANCE, LocalDateTimeStringConverter.INSTANCE,
-			LongStringConverter.INSTANCE, StringArrayConverter.INSTANCE);
+    /** 读写共用同一组内置转换器，业务自定义转换器按原有顺序覆盖。 */
+    public static final List<Converter<?>> DEFAULT_CONVERTERS = List.of(
+            LocalDateStringConverter.INSTANCE, LocalTimeStringConverter.INSTANCE, LocalDateTimeStringConverter.INSTANCE,
+            LongStringConverter.INSTANCE, StringArrayConverter.INSTANCE);
 
-	private final ExcelConfigProperties configProperties;
+    private final ExcelConfigProperties configProperties;
 
-	private final ObjectProvider<List<Converter<?>>> converterProvider;
+    private final ObjectProvider<List<Converter<?>>> converterProvider;
 
-	@Bean
-	@ConditionalOnMissingBean
-	public WriterBuilderEnhancer writerBuilderEnhancer() {
-		return new DefaultWriterBuilderEnhancer();
-	}
+    @Bean
+    @ConditionalOnMissingBean
+    public WriterBuilderEnhancer writerBuilderEnhancer() {
+        return new DefaultWriterBuilderEnhancer();
+    }
 
-	@Bean
-	@ConditionalOnMissingBean
-	public SingleSheetWriteHandler singleSheetWriteHandler(WriterBuilderEnhancer enhancer) {
-		return new SingleSheetWriteHandler(configProperties, converterProvider, enhancer);
-	}
+    @Bean
+    @ConditionalOnMissingBean
+    public SingleSheetWriteHandler singleSheetWriteHandler(WriterBuilderEnhancer enhancer) {
+        return new SingleSheetWriteHandler(configProperties, converterProvider, enhancer);
+    }
 
-	@Bean
-	@ConditionalOnMissingBean
-	public ManySheetWriteHandler manySheetWriteHandler(WriterBuilderEnhancer enhancer) {
-		return new ManySheetWriteHandler(configProperties, converterProvider, enhancer);
-	}
+    @Bean
+    @ConditionalOnMissingBean
+    public ManySheetWriteHandler manySheetWriteHandler(WriterBuilderEnhancer enhancer) {
+        return new ManySheetWriteHandler(configProperties, converterProvider, enhancer);
+    }
 
-	@Bean
-	@ConditionalOnMissingBean
-	public RequestExcelArgumentResolver requestExcelArgumentResolver() {
-		return new RequestExcelArgumentResolver();
-	}
+    @Bean
+    @ConditionalOnMissingBean
+    public RequestExcelArgumentResolver requestExcelArgumentResolver() {
+        return new RequestExcelArgumentResolver();
+    }
 
-	@Bean
-	@ConditionalOnMissingBean
-	public ResponseExcelReturnValueHandler responseExcelReturnValueHandler(
-			List<SheetWriteHandler> sheetWriteHandlerList) {
-		return new ResponseExcelReturnValueHandler(sheetWriteHandlerList);
-	}
+    @Bean
+    @ConditionalOnMissingBean
+    public ResponseExcelReturnValueHandler responseExcelReturnValueHandler(
+            List<SheetWriteHandler> sheetWriteHandlerList) {
+        return new ResponseExcelReturnValueHandler(sheetWriteHandlerList);
+    }
 
-	@Bean
-	@ConditionalOnBean(MessageSource.class)
-	@ConditionalOnMissingBean
-	public I18nHeaderCellWriteHandler i18nHeaderCellWriteHandler(MessageSource messageSource) {
-		return new I18nHeaderCellWriteHandler(messageSource);
-	}
-
+    @Bean
+    @ConditionalOnBean(MessageSource.class)
+    @ConditionalOnMissingBean
+    public I18nHeaderCellWriteHandler i18nHeaderCellWriteHandler(MessageSource messageSource) {
+        return new I18nHeaderCellWriteHandler(messageSource);
+    }
 }

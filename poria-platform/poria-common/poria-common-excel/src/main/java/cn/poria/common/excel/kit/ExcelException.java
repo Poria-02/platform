@@ -9,11 +9,10 @@ import java.io.Serial;
  */
 public class ExcelException extends RuntimeException {
 
-	@Serial
-	private static final long serialVersionUID = 1L;
+    @Serial
+    private static final long serialVersionUID = 1L;
 
-	public ExcelException(String message) {
-		super(message);
-	}
-
+    public ExcelException(String message) {
+        super(message);
+    }
 }

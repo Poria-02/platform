@@ -29,9 +29,11 @@ import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.stereotype.Service;
 
-import javax.crypto.spec.IvParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
-import java.util.*;
+import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * 管理台账号密码渠道。验证码、连续失败锁定和密码过期检查都在建立浏览器会话前完成。
@@ -56,12 +58,12 @@ public class AdminPwdLoginServiceImpl implements PlatUserLoginService {
         verifyCodeService.checkVerifyCode(model.getRandomStr(), model.getVerifyCode());
         String username = decode(model.getUsername());
         String password = decode(model.getPassword());
+
         R<UserInfo> result = remoteUserService.info(username, SecurityConstants.FROM_IN);
-        if (result == null || !result.isSuccess() || result.getData() == null
-                || result.getData().getSysUser() == null) {
+        UserInfo info = result != null && result.isSuccess() ? result.getData() : null;
+        if (info == null || info.getSysUser() == null) {
             throw new BadCredentialsException("用户名或密码错误");
         }
-        UserInfo info = result.getData();
         SysUser user = info.getSysUser();
         if (!CommonConstants.STATUS_NORMAL.equals(user.getLockFlag())) {
             throw new LockedException("用户名或密码错误");
@@ -70,30 +72,34 @@ public class AdminPwdLoginServiceImpl implements PlatUserLoginService {
         String lockKey = AuthConstant.ADMIN_PWD_LIMIT_KEY + user.getUserId();
         pwdLockUtil.preProcessing(lockKey);
         pwdLockUtil.postProcessing(password, user.getPassword(), lockKey);
+
         // 有效天数和版本必须来自同一份策略，避免登录途中再次查询参数读到另一版本。
         if (info.getPasswordValidDays() <= 0 || StrUtil.isBlank(info.getPasswordPolicyVersion())) {
             throw new AuthenticationServiceException("密码策略暂不可用，请稍后重试");
         }
-        long passwordExpiresAt = AdminPasswordExpiry.expiresAt(user.getLastPwdUpdateTime(), info.getPasswordValidDays());
+        long passwordExpiresAt = AdminPasswordExpiry.expiresAt(
+                user.getLastPwdUpdateTime(), info.getPasswordValidDays());
         if (passwordExpiresAt <= System.currentTimeMillis()) {
             throw new CredentialsExpiredException("账号密码已过期，请修改");
         }
 
-        Set<String> permissions = new HashSet<>();
         Set<String> roles = new HashSet<>();
+        Set<String> permissions = new HashSet<>();
         if (ArrayUtil.isNotEmpty(info.getRoles())) {
             for (Long roleId : info.getRoles()) {
-                permissions.add(SecurityConstants.ROLE + roleId);
                 roles.add(String.valueOf(roleId));
-            }
-            if (info.getPermissions() != null) {
-                Collections.addAll(permissions, info.getPermissions());
+                permissions.add(SecurityConstants.ROLE + roleId);
             }
         }
-        Collection<? extends GrantedAuthority> authorities = AuthorityUtils.createAuthorityList(permissions.toArray(String[]::new));
+        if (!roles.isEmpty() && info.getPermissions() != null) {
+            Collections.addAll(permissions, info.getPermissions());
+        }
+
+        List<GrantedAuthority> authorities = AuthorityUtils.createAuthorityList(permissions);
         String id = user.getUserId().toString();
-        PlatUser principal = new PlatUser(id, user.getDeptId(), user.getPhone(), user.getAvatar(), id, user.getUsername(),
-                user.getPassword(), model.getLoginType(), true, true, true, true, authorities, roles);
+        PlatUser principal = new PlatUser(id, user.getDeptId(), user.getPhone(), user.getAvatar(),
+                id, user.getUsername(), user.getPassword(), model.getLoginType(),
+                true, true, true, true, authorities, roles);
         principal.setFreezeVersion(info.getFreezeVersion());
         principal.setPasswordVersion(info.getPasswordVersion());
         principal.setUserVersion(info.getUserVersion());
@@ -112,9 +118,8 @@ public class AdminPwdLoginServiceImpl implements PlatUserLoginService {
             return value;
         }
         try {
-            byte[] key = authConfigProperties.getEncodeKey().getBytes(java.nio.charset.StandardCharsets.UTF_8);
-            AES aes = new AES(Mode.CFB, Padding.NoPadding, new SecretKeySpec(key, "AES"), new IvParameterSpec(key));
-            return aes.decryptStr(value);
+            byte[] key = authConfigProperties.getEncodeKey().getBytes(StandardCharsets.UTF_8);
+            return new AES(Mode.CFB, Padding.NoPadding, key, key).decryptStr(value);
         } catch (RuntimeException exception) {
             throw new BadCredentialsException("用户名或密码错误");
         }

@@ -1,4 +1,5 @@
 package cn.poria.upms.api.vo.response.token;
+
 import lombok.Data;
 
 /** 管理台可见的授权摘要，id 是授权记录编号。 */

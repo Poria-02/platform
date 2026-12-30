@@ -15,20 +15,20 @@ import java.time.temporal.ChronoUnit;
  */
 public class RedisAutoCacheManager extends RedisCacheManager {
 
-	public RedisAutoCacheManager(RedisCacheWriter cacheWriter, RedisCacheConfiguration defaults, String... cacheNames) {
-		super(cacheWriter, defaults, cacheNames);
-	}
+    public RedisAutoCacheManager(RedisCacheWriter cacheWriter, RedisCacheConfiguration defaults, String... cacheNames) {
+        super(cacheWriter, defaults, cacheNames);
+    }
 
-	@Override
-	protected RedisCache createRedisCache(String name, @Nullable RedisCacheConfiguration cacheConfig) {
-		String[] parts = name.split("#");
-		if (parts.length < 2) {
-			return super.createRedisCache(name, cacheConfig);
-		}
-		if (cacheConfig != null) {
-			Duration ttl = DurationStyle.detectAndParse(parts[1], ChronoUnit.SECONDS);
-			cacheConfig = cacheConfig.entryTtl(ttl);
-		}
-		return super.createRedisCache(parts[0], cacheConfig);
-	}
+    @Override
+    protected RedisCache createRedisCache(String name, @Nullable RedisCacheConfiguration cacheConfig) {
+        String[] parts = name.split("#");
+        if (parts.length < 2) {
+            return super.createRedisCache(name, cacheConfig);
+        }
+        if (cacheConfig != null) {
+            Duration ttl = DurationStyle.detectAndParse(parts[1], ChronoUnit.SECONDS);
+            cacheConfig = cacheConfig.entryTtl(ttl);
+        }
+        return super.createRedisCache(parts[0], cacheConfig);
+    }
 }

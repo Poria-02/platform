@@ -1,6 +1,5 @@
 package cn.poria.common.security.xss.core;
 
-import cn.hutool.core.util.StrUtil;
 import cn.poria.common.security.xss.config.MicaXssProperties;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -27,60 +26,59 @@ import java.util.SortedSet;
 @RequiredArgsConstructor
 public class FormXssClean {
 
-	private final MicaXssProperties properties;
-	private final XssCleaner xssCleaner;
+    private final MicaXssProperties properties;
+    private final XssCleaner xssCleaner;
 
-	@InitBinder
-	public void initBinder(WebDataBinder binder) {
-		// 处理前端传来的表单字符串
-		MicaXssProperties.FormConfig form = properties.getForm();
-		binder.registerCustomEditor(String.class, new StringPropertiesEditor(xssCleaner, properties));
-		if (form.isEnableInCollection()) {
-			binder.registerCustomEditor(Collection.class, new CustomCollectionEditor(Collection.class));
-			binder.registerCustomEditor(Set.class, new CustomCollectionEditor(Set.class));
-			binder.registerCustomEditor(SortedSet.class, new CustomCollectionEditor(SortedSet.class));
-			binder.registerCustomEditor(List.class, new CustomCollectionEditor(List.class));
-		}
-	}
+    @InitBinder
+    public void initBinder(WebDataBinder binder) {
+        // 单个请求参数的名称来自 binder，表单对象按属性路径单独注册。
+        boolean singleParameter = binder.getTarget() == null && binder.getTargetType() == null;
+        if (!XssHolder.isEnabled() || (singleParameter && XssHolder.isIgnore(binder.getObjectName()))) {
+            return;
+        }
 
-	@Slf4j
-	public static class StringPropertiesEditor extends PropertyEditorSupport {
+        binder.registerCustomEditor(String.class, new StringPropertiesEditor(xssCleaner, properties));
+        XssIgnoreVo ignore = XssHolder.getIgnore();
+        if (ignore != null && !singleParameter) {
+            for (String field : ignore.getNames()) {
+                binder.registerCustomEditor(String.class, field, new PropertyEditorSupport() {
+                    @Override
+                    public void setAsText(String text) {
+                        setValue(text);
+                    }
+                });
+            }
+        }
 
-		public StringPropertiesEditor(XssCleaner xssCleaner, MicaXssProperties properties) {
-			this.xssCleaner = xssCleaner;
-			this.properties = properties;
-		}
+        MicaXssProperties.FormConfig form = properties.getForm();
+        if (form.isEnableInCollection()) {
+            binder.registerCustomEditor(Collection.class, new CustomCollectionEditor(Collection.class));
+            binder.registerCustomEditor(Set.class, new CustomCollectionEditor(Set.class));
+            binder.registerCustomEditor(SortedSet.class, new CustomCollectionEditor(SortedSet.class));
+            binder.registerCustomEditor(List.class, new CustomCollectionEditor(List.class));
+        }
+    }
 
-		private final XssCleaner xssCleaner;
-		private final MicaXssProperties properties;
+    @Slf4j
+    public static class StringPropertiesEditor extends PropertyEditorSupport {
 
-		@Override
-		public void setAsText(String text) {
-			if (text == null) {
-				setValue(null);
-			} else {
-				if (!XssHolder.isEnabled()) {
-					setValue(text);
-					return;
-				}
-				String value = xssCleaner.clean(text, XssType.FORM);
-				MicaXssProperties.FormConfig form = properties.getForm();
-				String charsToDelete = form.getCharsToDelete();
-				if (!charsToDelete.isEmpty()) {
-					value = StrUtil.removeAll(value, charsToDelete.toCharArray());
-				}
-				boolean isTrimText = form.isTrimText();
-				if (isTrimText) {
-					value = value.trim();
-				}
-				boolean emptyAsNull = form.isEmptyAsNull();
-				if (emptyAsNull && value.isEmpty()) {
-					value = null;
-				}
-				setValue(value);
-				log.debug("Request parameter value:{} cleaned up by mica-xss, current value is:{}.", text, value);
-			}
-		}
-	}
+        public StringPropertiesEditor(XssCleaner xssCleaner, MicaXssProperties properties) {
+            this.xssCleaner = xssCleaner;
+            this.properties = properties;
+        }
 
+        private final XssCleaner xssCleaner;
+        private final MicaXssProperties properties;
+
+        @Override
+        public void setAsText(String text) {
+            if (text == null || !XssHolder.isEnabled()) {
+                setValue(text);
+                return;
+            }
+            String value = properties.getForm().normalize(xssCleaner.clean(text, XssType.FORM));
+            setValue(value);
+            log.debug("Request parameter value:{} cleaned up by mica-xss, current value is:{}.", text, value);
+        }
+    }
 }

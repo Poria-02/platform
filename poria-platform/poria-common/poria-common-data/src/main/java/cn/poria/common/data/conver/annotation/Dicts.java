@@ -10,6 +10,5 @@ import java.lang.annotation.*;
 @Documented
 public @interface Dicts {
 
-	Dict[] value();
-
+    Dict[] value();
 }

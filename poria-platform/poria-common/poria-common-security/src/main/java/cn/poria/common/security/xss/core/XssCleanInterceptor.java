@@ -4,13 +4,16 @@ import cn.poria.common.security.xss.config.MicaXssProperties;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.PropertyAccessorUtils;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.util.AntPathMatcher;
 import org.springframework.util.PathMatcher;
 import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.servlet.AsyncHandlerInterceptor;
 
-import java.util.List;
+import java.util.Arrays;
+import java.util.LinkedHashSet;
+import java.util.Set;
 
 /**
  * xss 处理拦截器
@@ -20,49 +23,65 @@ import java.util.List;
 @RequiredArgsConstructor
 public class XssCleanInterceptor implements AsyncHandlerInterceptor {
 
-	private final PathMatcher matcher = new AntPathMatcher();
-	private final MicaXssProperties xssProperties;
+    private final PathMatcher matcher = new AntPathMatcher();
+    private final MicaXssProperties xssProperties;
 
-	@Override
-	public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-		// 1. 非控制器请求直接跳出
-		if (!(handler instanceof HandlerMethod)) {
-			return true;
-		}
-		// 2. 没有开启
-		if (!xssProperties.isEnabled()) {
-			return true;
-		}
-		// 判断是否需要跳过
-		List<String> pathExcludePatterns = xssProperties.getPathExcludePatterns();
-		String requestURL = request.getRequestURI();
-		boolean needExclude = pathExcludePatterns.stream()
-			.anyMatch(pattern -> matcher.match(pattern, requestURL));
-		if (needExclude) {
-			XssHolder.setIgnore(new XssIgnoreVo());
-			return true;
-		}
-		// 3. 处理 XssIgnore 注解
-		HandlerMethod handlerMethod = (HandlerMethod) handler;
-		// 先找方法，再找方法上的类
-		XssCleanIgnore xssCleanIgnore = handlerMethod.getMethodAnnotation(XssCleanIgnore.class);
-		if (null == xssCleanIgnore) {
-			Class<?> beanType = handlerMethod.getBeanType();
-			xssCleanIgnore = AnnotatedElementUtils.findMergedAnnotation(beanType, XssCleanIgnore.class);
-		}
-		if (xssCleanIgnore != null) {
-			XssHolder.setIgnore(new XssIgnoreVo(xssCleanIgnore.value()));
-		}
-		return true;
-	}
+    @Override
+    public boolean preHandle(HttpServletRequest request, HttpServletResponse response,
+            Object handler) throws Exception {
+        if (!(handler instanceof HandlerMethod handlerMethod)) {
+            return true;
+        }
 
-	@Override
-	public void afterCompletion(HttpServletRequest request, HttpServletResponse response, Object handler, Exception ex) throws Exception {
-		XssHolder.remove();
-	}
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        boolean included = xssProperties.getPathPatterns().isEmpty()
+                || xssProperties.getPathPatterns().stream().anyMatch(pattern -> matcher.match(pattern, path));
+        if (!xssProperties.isEnabled() || !included
+                || xssProperties.getPathExcludePatterns().stream().anyMatch(pattern -> matcher.match(pattern, path))) {
+            XssHolder.setIgnore(new XssIgnoreVo());
+            return true;
+        }
 
-	@Override
-	public void afterConcurrentHandlingStarted(HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-		XssHolder.remove();
-	}
+        // 方法上的字段规则优先于类上的规则。
+        XssCleanIgnore ignore = handlerMethod.getMethodAnnotation(XssCleanIgnore.class);
+        if (ignore == null) {
+            ignore = AnnotatedElementUtils.findMergedAnnotation(handlerMethod.getBeanType(), XssCleanIgnore.class);
+        }
+        if (ignore == null) {
+            return true;
+        }
+
+        String[] fields = ignore.value();
+        if (fields.length == 0) {
+            XssHolder.setIgnore(new XssIgnoreVo());
+            return true;
+        }
+
+        // JSON 按字段名匹配，表单还要注册诸如 profile.content 的完整属性路径。
+        Set<String> paths = new LinkedHashSet<>(Arrays.asList(fields));
+        for (String parameter : request.getParameterMap().keySet()) {
+            int dot = PropertyAccessorUtils.getLastNestedPropertySeparatorIndex(parameter);
+            if (dot < 0) {
+                continue;
+            }
+            String field = PropertyAccessorUtils.getPropertyName(parameter.substring(dot + 1));
+            if (paths.contains(field)) {
+                paths.add(parameter);
+            }
+        }
+        XssHolder.setIgnore(new XssIgnoreVo(paths.toArray(String[]::new)));
+        return true;
+    }
+
+    @Override
+    public void afterCompletion(HttpServletRequest request, HttpServletResponse response,
+            Object handler, Exception ex) throws Exception {
+        XssHolder.remove();
+    }
+
+    @Override
+    public void afterConcurrentHandlingStarted(HttpServletRequest request, HttpServletResponse response,
+            Object handler) throws Exception {
+        XssHolder.remove();
+    }
 }

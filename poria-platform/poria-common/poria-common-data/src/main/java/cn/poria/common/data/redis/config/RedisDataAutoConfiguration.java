@@ -34,47 +34,48 @@ import org.springframework.data.redis.serializer.RedisSerializer;
 @EnableCaching
 public class RedisDataAutoConfiguration {
 
-	@Bean
-	@ConditionalOnMissingBean
-	public CacheManagerCustomizers cacheManagerCustomizers(ObjectProvider<CacheManagerCustomizer<?>> customizers) {
-		return new CacheManagerCustomizers(customizers.orderedStream().toList());
-	}
+    @Bean
+    @ConditionalOnMissingBean
+    public CacheManagerCustomizers cacheManagerCustomizers(ObjectProvider<CacheManagerCustomizer<?>> customizers) {
+        return new CacheManagerCustomizers(customizers.orderedStream().toList());
+    }
 
-	@Bean("cacheResolver")
-	@Primary
-	@ConditionalOnMissingBean(value = CacheManager.class, name = "cacheResolver")
-	public RedisAutoCacheManager redisCacheManager(RedisConnectionFactory connectionFactory, CacheProperties properties,
-			ObjectProvider<RedisCacheConfiguration> configurations, CacheManagerCustomizers customizers) {
-		RedisCacheConfiguration defaults = configurations.getIfAvailable(() -> cacheConfiguration(properties.getRedis()));
-		RedisCacheWriter writer = RedisCacheWriter.nonLockingRedisCacheWriter(connectionFactory);
-		String[] cacheNames = properties.getCacheNames().toArray(String[]::new);
-		return customizers.customize(new RedisAutoCacheManager(writer, defaults, cacheNames));
-	}
+    @Bean("cacheResolver")
+    @Primary
+    @ConditionalOnMissingBean(value = CacheManager.class, name = "cacheResolver")
+    public RedisAutoCacheManager redisCacheManager(RedisConnectionFactory connectionFactory, CacheProperties properties,
+            ObjectProvider<RedisCacheConfiguration> configurations, CacheManagerCustomizers customizers) {
+        RedisCacheConfiguration defaults = configurations.getIfAvailable(
+                () -> cacheConfiguration(properties.getRedis()));
+        RedisCacheWriter writer = RedisCacheWriter.nonLockingRedisCacheWriter(connectionFactory);
+        String[] cacheNames = properties.getCacheNames().toArray(String[]::new);
+        return customizers.customize(new RedisAutoCacheManager(writer, defaults, cacheNames));
+    }
 
-	private RedisCacheConfiguration cacheConfiguration(CacheProperties.Redis properties) {
-		RedisCacheConfiguration config = RedisCacheConfiguration.defaultCacheConfig()
-				.serializeValuesWith(SerializationPair.fromSerializer(RedisSerializer.java()));
-		if (properties.getTimeToLive() != null) {
-			config = config.entryTtl(properties.getTimeToLive());
-		}
-		if (properties.getKeyPrefix() != null) {
-			config = config.prefixCacheNameWith(properties.getKeyPrefix());
-		}
-		if (!properties.isCacheNullValues()) {
-			config = config.disableCachingNullValues();
-		}
-		if (!properties.isUseKeyPrefix()) {
-			config = config.disableKeyPrefix();
-		}
-		return config;
-	}
+    private RedisCacheConfiguration cacheConfiguration(CacheProperties.Redis properties) {
+        RedisCacheConfiguration config = RedisCacheConfiguration.defaultCacheConfig()
+                .serializeValuesWith(SerializationPair.fromSerializer(RedisSerializer.java()));
+        if (properties.getTimeToLive() != null) {
+            config = config.entryTtl(properties.getTimeToLive());
+        }
+        if (properties.getKeyPrefix() != null) {
+            config = config.prefixCacheNameWith(properties.getKeyPrefix());
+        }
+        if (!properties.isCacheNullValues()) {
+            config = config.disableCachingNullValues();
+        }
+        if (!properties.isUseKeyPrefix()) {
+            config = config.disableKeyPrefix();
+        }
+        return config;
+    }
 
-	@Bean
-	@ConditionalOnMissingBean
-	@ConditionalOnMissingClass("cn.poria.common.event.config.EventAutoConfiguration")
-	public RedisMessageListenerContainer redisContainer(RedisConnectionFactory connectionFactory) {
-		RedisMessageListenerContainer container = new RedisMessageListenerContainer();
-		container.setConnectionFactory(connectionFactory);
-		return container;
-	}
+    @Bean
+    @ConditionalOnMissingBean
+    @ConditionalOnMissingClass("cn.poria.common.event.config.EventAutoConfiguration")
+    public RedisMessageListenerContainer redisContainer(RedisConnectionFactory connectionFactory) {
+        RedisMessageListenerContainer container = new RedisMessageListenerContainer();
+        container.setConnectionFactory(connectionFactory);
+        return container;
+    }
 }

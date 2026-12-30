@@ -18,15 +18,14 @@ import org.springframework.context.annotation.Configuration;
 @ConditionalOnProperty(name = "springdoc.api-docs.enabled", havingValue = "true")
 public class SwaggerAutoConfiguration {
 
-	@Bean
-	@ConditionalOnMissingBean
-	public OpenAPI springOpenAPI(SwaggerProperties properties) {
-		// 相对 /v3/api-docs 回退一级，网关访问时保留服务前缀，直连时使用根路径。
-		return new OpenAPI()
-				.info(new Info().title(properties.getTitle()).version(properties.getVersion()))
-				.addServersItem(new Server().url("../"))
-				.schemaRequirement("Bearer", new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer"))
-				.addSecurityItem(new SecurityRequirement().addList("Bearer"));
-	}
-
+    @Bean
+    @ConditionalOnMissingBean
+    public OpenAPI springOpenAPI(SwaggerProperties properties) {
+        // 相对 /v3/api-docs 回退一级，网关访问时保留服务前缀，直连时使用根路径。
+        return new OpenAPI()
+                .info(new Info().title(properties.getTitle()).version(properties.getVersion()))
+                .addServersItem(new Server().url("../"))
+                .schemaRequirement("Bearer", new SecurityScheme().type(SecurityScheme.Type.HTTP).scheme("bearer"))
+                .addSecurityItem(new SecurityRequirement().addList("Bearer"));
+    }
 }

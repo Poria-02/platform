@@ -15,25 +15,25 @@ import org.springframework.security.core.context.SecurityContextHolder;
 @UtilityClass
 public class SysLogUtils {
 
-	public SysLog getSysLog() {
-		Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
-		String username = authentication == null ? null : authentication.getName();
-		return getSysLog(WebUtils.getRequest(), username);
-	}
+    public SysLog getSysLog() {
+        Authentication authentication = SecurityContextHolder.getContext().getAuthentication();
+        String username = authentication == null ? null : authentication.getName();
+        return getSysLog(WebUtils.getRequest(), username);
+    }
 
-	public SysLog getSysLog(HttpServletRequest request, String username) {
-		SysLog sysLog = new SysLog();
-		sysLog.setCreateBy(username);
-		sysLog.setType(CommonConstants.STATUS_NORMAL);
-		if (request == null) {
-			return sysLog;
-		}
+    public SysLog getSysLog(HttpServletRequest request, String username) {
+        SysLog sysLog = new SysLog();
+        sysLog.setCreateBy(username);
+        sysLog.setType(CommonConstants.STATUS_NORMAL);
+        if (request == null) {
+            return sysLog;
+        }
 
-		sysLog.setRemoteAddr(IPUtils.getIpAddr(request));
-		sysLog.setRequestUri(URLUtil.getPath(request.getRequestURI()));
-		sysLog.setMethod(request.getMethod());
-		sysLog.setUserAgent(request.getHeader("user-agent"));
-		sysLog.setParams(HttpUtil.toParams(request.getParameterMap()));
-		return sysLog;
-	}
+        sysLog.setRemoteAddr(IPUtils.getIpAddr(request));
+        sysLog.setRequestUri(URLUtil.getPath(request.getRequestURI()));
+        sysLog.setMethod(request.getMethod());
+        sysLog.setUserAgent(request.getHeader("user-agent"));
+        sysLog.setParams(HttpUtil.toParams(request.getParameterMap()));
+        return sysLog;
+    }
 }

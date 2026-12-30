@@ -19,31 +19,31 @@ import static cn.poria.common.excel.converters.LocalDateTimeStringConverter.form
  */
 public enum LocalTimeStringConverter implements Converter<LocalTime> {
 
-	/**
-	 * 实例
-	 */
-	INSTANCE;
+    /**
+     * 实例
+     */
+    INSTANCE;
 
-	@Override
-	public Class<?> supportJavaTypeKey() {
-		return LocalTime.class;
-	}
+    @Override
+    public Class<?> supportJavaTypeKey() {
+        return LocalTime.class;
+    }
 
-	@Override
-	public CellDataTypeEnum supportExcelTypeKey() {
-		return CellDataTypeEnum.STRING;
-	}
+    @Override
+    public CellDataTypeEnum supportExcelTypeKey() {
+        return CellDataTypeEnum.STRING;
+    }
 
-	@Override
-	public LocalTime convertToJavaData(ReadCellData<?> cellData, ExcelContentProperty contentProperty,
-			GlobalConfiguration globalConfiguration) {
-		return LocalTime.parse(cellData.getStringValue().trim(), formatter(contentProperty, DateTimeFormatter.ISO_LOCAL_TIME));
-	}
+    @Override
+    public LocalTime convertToJavaData(ReadCellData<?> cellData, ExcelContentProperty contentProperty,
+            GlobalConfiguration globalConfiguration) {
+        return LocalTime.parse(cellData.getStringValue().trim(),
+                formatter(contentProperty, DateTimeFormatter.ISO_LOCAL_TIME));
+    }
 
-	@Override
-	public WriteCellData<String> convertToExcelData(LocalTime value, ExcelContentProperty contentProperty,
-			GlobalConfiguration globalConfiguration) {
-		return new WriteCellData<>(value.format(formatter(contentProperty, DateTimeFormatter.ISO_LOCAL_TIME)));
-	}
-
+    @Override
+    public WriteCellData<String> convertToExcelData(LocalTime value, ExcelContentProperty contentProperty,
+            GlobalConfiguration globalConfiguration) {
+        return new WriteCellData<>(value.format(formatter(contentProperty, DateTimeFormatter.ISO_LOCAL_TIME)));
+    }
 }

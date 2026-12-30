@@ -17,19 +17,18 @@ import org.springframework.data.redis.core.ReactiveStringRedisTemplate;
 @EnableConfigurationProperties(GatewayConfigProperties.class)
 public class GatewayConfiguration {
 
-	@Bean
-	public PasswordDecoderFilter passwordDecoderFilter(GatewayConfigProperties configProperties) {
-		return new PasswordDecoderFilter(configProperties);
-	}
+    @Bean
+    public PasswordDecoderFilter passwordDecoderFilter(GatewayConfigProperties configProperties) {
+        return new PasswordDecoderFilter(configProperties);
+    }
 
-	@Bean
-	public PlatRequestGlobalFilter pigRequestGlobalFilter() {
-		return new PlatRequestGlobalFilter();
-	}
+    @Bean
+    public PlatRequestGlobalFilter pigRequestGlobalFilter() {
+        return new PlatRequestGlobalFilter();
+    }
 
-	@Bean
-	public ImageCodeHandler imageCodeHandler(ReactiveStringRedisTemplate redisTemplate) {
-		return new ImageCodeHandler(redisTemplate);
-	}
-
+    @Bean
+    public ImageCodeHandler imageCodeHandler(ReactiveStringRedisTemplate redisTemplate) {
+        return new ImageCodeHandler(redisTemplate);
+    }
 }

@@ -7,24 +7,19 @@ import org.springframework.cloud.context.config.annotation.RefreshScope;
 import java.util.List;
 
 /**
+ * 绑定网关登录表单解密和验证码相关配置。
+ *
  * @author lengleng
  * @date 2020/10/4
- * <p>
- * 网关配置文件
  */
 @Data
 @RefreshScope
 @ConfigurationProperties("gateway")
 public class GatewayConfigProperties {
 
-	/**
-	 * 网关解密登录前端密码 秘钥 {@link cn.poria.gateway.filter.PasswordDecoderFilter}
-	 */
-	private String encodeKey;
+    /** 登录表单的密码解密密钥，供 {@link cn.poria.gateway.filter.PasswordDecoderFilter} 使用。 */
+    private String encodeKey;
 
-	/**
-	 * 网关不需要校验验证码的客户端 {@link}
-	 */
-	private List<String> ignoreClients;
-
+    /** 配置为免验证码的客户端标识列表。 */
+    private List<String> ignoreClients;
 }

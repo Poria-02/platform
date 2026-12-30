@@ -19,75 +19,34 @@ import java.lang.reflect.Method;
 @UtilityClass
 public class ClassUtils extends org.springframework.util.ClassUtils {
 
-	private final ParameterNameDiscoverer PARAMETERNAMEDISCOVERER = new DefaultParameterNameDiscoverer();
+    private final ParameterNameDiscoverer PARAMETER_NAME_DISCOVERER = new DefaultParameterNameDiscoverer();
 
-	/**
-	 * 获取方法参数信息
-	 *
-	 * @param constructor    构造器
-	 * @param parameterIndex 参数序号
-	 * @return {MethodParameter}
-	 */
-	public MethodParameter getMethodParameter(Constructor<?> constructor, int parameterIndex) {
-		MethodParameter methodParameter = new SynthesizingMethodParameter(constructor, parameterIndex);
-		methodParameter.initParameterNameDiscovery(PARAMETERNAMEDISCOVERER);
-		return methodParameter;
-	}
+    /** 获取构造器参数，并启用参数名解析。 */
+    public MethodParameter getMethodParameter(Constructor<?> constructor, int parameterIndex) {
+        MethodParameter parameter = new SynthesizingMethodParameter(constructor, parameterIndex);
+        parameter.initParameterNameDiscovery(PARAMETER_NAME_DISCOVERER);
+        return parameter;
+    }
 
-	/**
-	 * 获取方法参数信息
-	 *
-	 * @param method         方法
-	 * @param parameterIndex 参数序号
-	 * @return {MethodParameter}
-	 */
-	public MethodParameter getMethodParameter(Method method, int parameterIndex) {
-		MethodParameter methodParameter = new SynthesizingMethodParameter(method, parameterIndex);
-		methodParameter.initParameterNameDiscovery(PARAMETERNAMEDISCOVERER);
-		return methodParameter;
-	}
+    /** 获取方法参数，并启用参数名解析。 */
+    public MethodParameter getMethodParameter(Method method, int parameterIndex) {
+        MethodParameter parameter = new SynthesizingMethodParameter(method, parameterIndex);
+        parameter.initParameterNameDiscovery(PARAMETER_NAME_DISCOVERER);
+        return parameter;
+    }
 
-	/**
-	 * 获取Annotation
-	 *
-	 * @param method         Method
-	 * @param annotationType 注解类
-	 * @param <A>            泛型标记
-	 * @return {Annotation}
-	 */
-	public <A extends Annotation> A getAnnotation(Method method, Class<A> annotationType) {
-		Class<?> targetClass = method.getDeclaringClass();
-		// The method may be on an interface, but we need attributes from the target class.
-		// If the target class is null, the method will be unchanged.
-		Method specificMethod = ClassUtils.getMostSpecificMethod(method, targetClass);
-		// If we are dealing with method with generic parameters, find the original method.
-		specificMethod = BridgeMethodResolver.findBridgedMethod(specificMethod);
-		// 先找方法，再找方法上的类
-		A annotation = AnnotatedElementUtils.findMergedAnnotation(specificMethod, annotationType);
+    /** 泛型桥接方法先定位到实际方法，方法上的注解优先于声明类上的注解。 */
+    public <A extends Annotation> A getAnnotation(Method method, Class<A> annotationType) {
+        Method target = BridgeMethodResolver.findBridgedMethod(method);
+        A annotation = AnnotatedElementUtils.findMergedAnnotation(target, annotationType);
+        return annotation != null ? annotation
+                : AnnotatedElementUtils.findMergedAnnotation(target.getDeclaringClass(), annotationType);
+    }
 
-		if (null != annotation) {
-			return annotation;
-		}
-		// 获取类上面的Annotation，可能包含组合注解，故采用spring的工具类
-		return AnnotatedElementUtils.findMergedAnnotation(specificMethod.getDeclaringClass(), annotationType);
-	}
-
-	/**
-	 * 获取Annotation
-	 *
-	 * @param handlerMethod  HandlerMethod
-	 * @param annotationType 注解类
-	 * @param <A>            泛型标记
-	 * @return {Annotation}
-	 */
-	public <A extends Annotation> A getAnnotation(HandlerMethod handlerMethod, Class<A> annotationType) {
-		// 先找方法，再找方法上的类
-		A annotation = handlerMethod.getMethodAnnotation(annotationType);
-		if (null != annotation) {
-			return annotation;
-		}
-		// 获取类上面的Annotation，可能包含组合注解，故采用spring的工具类
-		Class<?> beanType = handlerMethod.getBeanType();
-		return AnnotatedElementUtils.findMergedAnnotation(beanType, annotationType);
-	}
+    /** 优先读取接口方法上的注解，未声明时再查找控制器类上的组合注解。 */
+    public <A extends Annotation> A getAnnotation(HandlerMethod handlerMethod, Class<A> annotationType) {
+        A annotation = handlerMethod.getMethodAnnotation(annotationType);
+        return annotation != null ? annotation
+                : AnnotatedElementUtils.findMergedAnnotation(handlerMethod.getBeanType(), annotationType);
+    }
 }

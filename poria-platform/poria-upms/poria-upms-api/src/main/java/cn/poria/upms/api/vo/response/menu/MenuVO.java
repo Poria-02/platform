@@ -57,10 +57,12 @@ public class MenuVO implements Serializable {
     @Schema(description = "所属平台")
     private String platform;
 
+    @Override
     public int hashCode() {
         return this.menuId.hashCode();
     }
 
+    @Override
     public boolean equals(Object obj) {
         if (obj instanceof MenuVO) {
             Long targetMenuId = ((MenuVO)obj).getMenuId();

@@ -1,6 +1,5 @@
 package cn.poria.common.data.conver.annotation;
 
-
 import java.lang.annotation.*;
 
 /**
@@ -11,28 +10,15 @@ import java.lang.annotation.*;
 @Documented
 public @interface Tag {
 
-	/**
-	 * 字典编码
-	 * @return
-	 */
-	String tagKey();
+    /** 标签分类编码。 */
+    String tagKey();
 
-	/**
-	 * 字典code取值字段
-	 * @return
-	 */
-	String key();
+    /** 返回对象中保存标签值的字段路径。 */
+    String key();
 
-	/**
-	 * 字典值绑定字段
-	 * @return
-	 */
-	String value();
+    /** 回填标签属性的字段路径。 */
+    String value();
 
-	/**
-	 * 标签取值字段
-	 */
-	String itemKey();
-
-
+    /** 要读取的标签属性，如 name、icon 或 color。 */
+    String itemKey();
 }

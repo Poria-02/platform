@@ -50,13 +50,15 @@ public class PlatRemoteRegisteredClientRepository implements RegisteredClientRep
         }
         R<SysOauthClientDetails> result = clients.getClientDetailsById(clientId);
         if (result == null || !result.isSuccess() || result.getData() == null
-                || !clientId.equals(result.getData().getClientId()) || !StringUtils.hasText(result.getData().getClientVersion())) {
+                || !clientId.equals(result.getData().getClientId())
+                || !StringUtils.hasText(result.getData().getClientVersion())) {
             return null;
         }
         SysOauthClientDetails client = result.getData();
         try {
             OAuthClientPolicy policy = OAuthClientPolicy.validate(client);
-            String registrationId = PlatRedisOAuth2AuthorizationService.registrationId(clientId, client.getClientVersion());
+            String registrationId = PlatRedisOAuth2AuthorizationService.registrationId(
+                    clientId, client.getClientVersion());
             RegisteredClient.Builder builder = RegisteredClient.withId(registrationId).clientId(clientId);
             if (policy.isPublicClient()) {
                 builder.clientAuthenticationMethod(ClientAuthenticationMethod.NONE);
@@ -73,16 +75,24 @@ public class PlatRemoteRegisteredClientRepository implements RegisteredClientRep
             }
             builder.scopes(scopes -> scopes.addAll(StringUtils.commaDelimitedListToSet(client.getScope())));
             if (StringUtils.hasText(client.getWebServerRedirectUri())) {
-                builder.redirectUris(uris -> uris.addAll(StringUtils.commaDelimitedListToSet(client.getWebServerRedirectUri())));
+                builder.redirectUris(uris ->
+                        uris.addAll(StringUtils.commaDelimitedListToSet(client.getWebServerRedirectUri())));
             }
-            return builder.clientSettings(ClientSettings.builder().setting(POLICY, policy.mergeWith(null))
+            return builder.clientSettings(ClientSettings.builder()
+                            .setting(POLICY, policy.mergeWith(null))
                             .requireProofKey(true)
-                            .requireAuthorizationConsent(!Boolean.parseBoolean(client.getAutoapprove())).build())
-                    .tokenSettings(TokenSettings.builder().accessTokenFormat(OAuth2TokenFormat.REFERENCE)
+                            .requireAuthorizationConsent(!Boolean.parseBoolean(client.getAutoapprove()))
+                            .build())
+                    .tokenSettings(TokenSettings.builder()
+                            .accessTokenFormat(OAuth2TokenFormat.REFERENCE)
                             .authorizationCodeTimeToLive(Duration.ofSeconds(60))
-                            .accessTokenTimeToLive(Duration.ofSeconds(Objects.requireNonNullElse(client.getAccessTokenValidity(), 900)))
-                            .refreshTokenTimeToLive(Duration.ofSeconds(Objects.requireNonNullElse(client.getRefreshTokenValidity(), 604800)))
-                            .reuseRefreshTokens(false).build()).build();
+                            .accessTokenTimeToLive(Duration.ofSeconds(
+                                    Objects.requireNonNullElse(client.getAccessTokenValidity(), 900)))
+                            .refreshTokenTimeToLive(Duration.ofSeconds(
+                                    Objects.requireNonNullElse(client.getRefreshTokenValidity(), 604800)))
+                            .reuseRefreshTokens(false)
+                            .build())
+                    .build();
         } catch (ServiceException | IllegalArgumentException exception) {
             // 未迁移的旧授权方式或非法配置不能成为可登录的客户端。
             return null;

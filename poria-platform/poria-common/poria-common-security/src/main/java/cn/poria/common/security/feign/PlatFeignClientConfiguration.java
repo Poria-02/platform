@@ -20,16 +20,11 @@ import feign.RequestInterceptor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenResolver;
 
+/** 为 Feign 注册请求拦截器，按调用来源决定是否透传用户令牌。 */
 public class PlatFeignClientConfiguration {
 
-	/**
-	 * 注入 oauth2 feign token 增强
-	 * @param tokenResolver token获取处理器
-	 * @return 拦截器
-	 */
-	@Bean
-	public RequestInterceptor oauthRequestInterceptor(BearerTokenResolver tokenResolver) {
-		return new PlatOAuthRequestInterceptor(tokenResolver);
-	}
-
+    @Bean
+    public RequestInterceptor oauthRequestInterceptor(BearerTokenResolver tokenResolver) {
+        return new PlatOAuthRequestInterceptor(tokenResolver);
+    }
 }

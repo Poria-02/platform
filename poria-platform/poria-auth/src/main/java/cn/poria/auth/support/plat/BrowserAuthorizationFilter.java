@@ -1,7 +1,7 @@
 package cn.poria.auth.support.plat;
 
 import cn.poria.auth.service.PlatRemoteRegisteredClientRepository;
-import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
+import cn.poria.common.security.service.PlatSessionRegistry;
 import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.OAuthClientPolicy;
@@ -42,7 +42,7 @@ public class BrowserAuthorizationFilter extends OncePerRequestFilter {
     private static final String RESUME = BrowserAuthorizationFilter.class.getName() + ".resume";
 
     private final RegisteredClientRepository clients;
-    private final PlatRedisOAuth2AuthorizationService sessions;
+    private final PlatSessionRegistry sessions;
 
     @Override
     protected boolean shouldNotFilter(HttpServletRequest request) {
@@ -83,13 +83,16 @@ public class BrowserAuthorizationFilter extends OncePerRequestFilter {
         }
 
         boolean silent = "none".equals(request.getParameter("prompt"));
-        boolean resumed = session != null && client.getId().equals(session.getAttribute(BrowserAuthorization.LOGIN_CLIENT))
+        boolean resumed = session != null
+                && client.getId().equals(session.getAttribute(BrowserAuthorization.LOGIN_CLIENT))
                 && request.getQueryString().equals(session.getAttribute(RESUME));
         if (resumed) {
             session.removeAttribute(RESUME);
         }
-        boolean reusable = user != null && session != null && policy.allowedLoginTypes().contains(user.getLoginType())
-                && (resumed || !"login".equals(request.getParameter("prompt")) && canReuse(session, client, policy, silent));
+        boolean reusable = user != null && session != null
+                && policy.allowedLoginTypes().contains(user.getLoginType())
+                && (resumed || !"login".equals(request.getParameter("prompt"))
+                        && canReuse(session, client, policy, silent));
         if (reusable) {
             try {
                 sessions.bindClient(user, client.getId(), policy.loginPolicy(), policy.maxSessions(),
@@ -103,7 +106,8 @@ public class BrowserAuthorizationFilter extends OncePerRequestFilter {
             if (silent) {
                 errorRedirect(request, response, "login_required");
             } else {
-                String flow = BrowserAuthorization.start(request.getSession(), client.getId(), state, request.getQueryString(), List.of());
+                String flow = BrowserAuthorization.start(request.getSession(), client.getId(), state,
+                        request.getQueryString(), List.of());
                 redirect(response, "/login?flow=" + flow);
             }
             return;
@@ -122,8 +126,10 @@ public class BrowserAuthorizationFilter extends OncePerRequestFilter {
                     return;
                 }
                 var parameters = UriComponentsBuilder.fromUri(uri).build(true).getQueryParams();
-                String confirmation = URLDecoder.decode(Objects.requireNonNull(parameters.getFirst("state")), StandardCharsets.UTF_8);
-                String scope = URLDecoder.decode(Objects.requireNonNull(parameters.getFirst("scope")), StandardCharsets.UTF_8);
+                String confirmation = URLDecoder.decode(
+                        Objects.requireNonNull(parameters.getFirst("state")), StandardCharsets.UTF_8);
+                String scope = URLDecoder.decode(
+                        Objects.requireNonNull(parameters.getFirst("scope")), StandardCharsets.UTF_8);
                 List<String> scopes = Arrays.stream(scope.split(" ")).filter(item -> !"openid".equals(item)).toList();
                 String flow = BrowserAuthorization.start(session, client.getId(), confirmation, null, scopes);
                 redirect(response, "/oauth/consent?flow=" + flow);
@@ -142,7 +148,8 @@ public class BrowserAuthorizationFilter extends OncePerRequestFilter {
             return silent || policy.ssoEnabled();
         }
         RegisteredClient source = original == null ? null : clients.findById(original);
-        return policy.ssoEnabled() && source != null && PlatRemoteRegisteredClientRepository.policy(source).ssoEnabled();
+        return policy.ssoEnabled() && source != null
+                && PlatRemoteRegisteredClientRepository.policy(source).ssoEnabled();
     }
 
     private boolean validRequest(HttpServletRequest request, RegisteredClient client) {
@@ -161,7 +168,9 @@ public class BrowserAuthorizationFilter extends OncePerRequestFilter {
 
     private boolean validCsrf(HttpServletRequest request) {
         CsrfToken csrf = new HttpSessionCsrfTokenRepository().loadToken(request);
-        return csrf != null && csrf.getToken().equals(new XorCsrfTokenRequestAttributeHandler().resolveCsrfTokenValue(request, csrf));
+        return csrf != null
+                && csrf.getToken().equals(new XorCsrfTokenRequestAttributeHandler()
+                        .resolveCsrfTokenValue(request, csrf));
     }
 
     private void errorRedirect(HttpServletRequest request, HttpServletResponse response, String error) {

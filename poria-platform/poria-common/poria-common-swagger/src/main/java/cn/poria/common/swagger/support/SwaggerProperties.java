@@ -12,10 +12,9 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
 @ConfigurationProperties("swagger")
 public class SwaggerProperties {
 
-	/** 文档标题。 */
-	private String title = "接口文档";
+    /** 文档标题。 */
+    private String title = "接口文档";
 
-	/** 接口版本。 */
-	private String version = "1.0.0";
-
+    /** 接口版本。 */
+    private String version = "1.0.0";
 }

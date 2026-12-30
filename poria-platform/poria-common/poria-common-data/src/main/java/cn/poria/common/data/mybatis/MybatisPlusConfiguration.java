@@ -27,6 +27,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Lazy;
 
 import javax.sql.DataSource;
+
 import java.net.InetAddress;
 import java.net.UnknownHostException;
 import java.util.Properties;
@@ -64,7 +65,7 @@ public class MybatisPlusConfiguration {
     @ConditionalOnMissingBean
     @ConditionalOnClass(PlatUser.class)
     public DataScopeHandle dataScopeHandle(@Lazy RemoteDataScopeService dataScopeService,
-                                           @Lazy RemoteDeptService deptService) {
+            @Lazy RemoteDeptService deptService) {
         return new PlatDefaultDatascopeHandle(dataScopeService, deptService);
     }
 

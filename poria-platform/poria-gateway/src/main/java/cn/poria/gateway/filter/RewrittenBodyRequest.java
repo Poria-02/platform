@@ -36,7 +36,7 @@ final class RewrittenBodyRequest extends ServerHttpRequestDecorator {
      * 登录表单和同步请求共用正文写入逻辑，编码完成后再转发。
      */
     static Mono<Void> forward(ServerWebExchange exchange, GatewayFilterChain chain, Mono<String> body,
-                              MediaType contentType) {
+            MediaType contentType) {
         ServerHttpRequest request = exchange.getRequest();
         HttpHeaders headers = new HttpHeaders();
         headers.putAll(request.getHeaders());

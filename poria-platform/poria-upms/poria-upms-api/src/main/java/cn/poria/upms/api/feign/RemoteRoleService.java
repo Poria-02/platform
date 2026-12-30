@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.RequestHeader;
 
 @FeignClient(name = "remoteRoleService", url = ServiceNameConstants.UPMS_SERVICE)
 public interface RemoteRoleService {
+
     @GetMapping("/role/code/{code}")
     R<SysRole> byCode(@PathVariable("code") String code, @RequestHeader(SecurityConstants.FROM) String from);
 }

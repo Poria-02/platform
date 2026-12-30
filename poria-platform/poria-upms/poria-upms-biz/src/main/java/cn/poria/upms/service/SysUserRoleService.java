@@ -5,6 +5,6 @@ import com.baomidou.mybatisplus.extension.service.IService;
 
 public interface SysUserRoleService extends IService<SysUserRole> {
 
-   Boolean deleteByUserId(Long userId);
-
+    /** 清空用户的所有角色关联，保留用户和角色本身。 */
+    Boolean deleteByUserId(Long userId);
 }

@@ -12,10 +12,9 @@ import java.util.Map;
  */
 public class SpringdocEnvironmentPostProcessor implements EnvironmentPostProcessor {
 
-	@Override
-	public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
-		environment.getPropertySources().addLast(new MapPropertySource("poriaSpringdocDefaults",
-				Map.of("springdoc.api-docs.enabled", false)));
-	}
-
+    @Override
+    public void postProcessEnvironment(ConfigurableEnvironment environment, SpringApplication application) {
+        environment.getPropertySources().addLast(new MapPropertySource("poriaSpringdocDefaults",
+                Map.of("springdoc.api-docs.enabled", false)));
+    }
 }

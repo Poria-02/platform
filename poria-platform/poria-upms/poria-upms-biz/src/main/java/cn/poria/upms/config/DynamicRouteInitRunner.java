@@ -29,7 +29,7 @@ public class DynamicRouteInitRunner implements InitializingBean {
     @Async
     @Order
     @EventListener({WebServerInitializedEvent.class})
-    public void WebServerInit() {
+    public void onWebServerInitialized() {
         this.initRoute();
     }
 
@@ -40,6 +40,7 @@ public class DynamicRouteInitRunner implements InitializingBean {
         this.routeConfService.refresh();
     }
 
+    @Override
     public void afterPropertiesSet() {
         this.listenerContainer.addMessageListener((message, bytes) -> {
             log.warn("接收到重新Redis 重新加载路由事件");

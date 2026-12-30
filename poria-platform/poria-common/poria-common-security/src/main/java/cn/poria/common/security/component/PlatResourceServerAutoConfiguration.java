@@ -25,51 +25,33 @@ import org.springframework.security.oauth2.server.authorization.OAuth2Authorizat
 import org.springframework.security.oauth2.server.resource.introspection.OpaqueTokenIntrospector;
 
 /**
+ * 注册权限判断、令牌提取与校验、认证失败处理组件。
+ *
  * @date 2022-06-02
  */
 @RequiredArgsConstructor
 @EnableConfigurationProperties(PermitAllUrlProperties.class)
 public class PlatResourceServerAutoConfiguration {
 
-	/**
-	 * 鉴权具体的实现逻辑
-	 * @return （#pms.xxx）
-	 */
-	@Bean("pms")
-	public PermissionService permissionService() {
-		return new PermissionService();
-	}
+    /** 方法鉴权表达式通过 {@code @pms.hasPermission(...)} 调用此服务。 */
+    @Bean("pms")
+    public PermissionService permissionService() {
+        return new PermissionService();
+    }
 
-	/**
-	 * 请求令牌的抽取逻辑
-	 * @param urlProperties 对外暴露的接口列表
-	 * @return BearerTokenExtractor
-	 */
-	@Bean
-	public PlatBearerTokenExtractor platBearerTokenExtractor(PermitAllUrlProperties urlProperties) {
-		return new PlatBearerTokenExtractor(urlProperties);
-	}
+    @Bean
+    public PlatBearerTokenExtractor platBearerTokenExtractor(PermitAllUrlProperties urlProperties) {
+        return new PlatBearerTokenExtractor(urlProperties);
+    }
 
-	/**
-	 * 资源服务器异常处理
-	 * @param objectMapper jackson 输出对象
-	 * @param securityMessageSource 自定义国际化处理器
-	 * @return ResourceAuthExceptionEntryPoint
-	 */
-	@Bean
-	public ResourceAuthExceptionEntryPoint resourceAuthExceptionEntryPoint(ObjectMapper objectMapper,
-			MessageSource securityMessageSource) {
-		return new ResourceAuthExceptionEntryPoint(objectMapper, securityMessageSource);
-	}
+    @Bean
+    public ResourceAuthExceptionEntryPoint resourceAuthExceptionEntryPoint(ObjectMapper objectMapper,
+            MessageSource securityMessageSource) {
+        return new ResourceAuthExceptionEntryPoint(objectMapper, securityMessageSource);
+    }
 
-	/**
-	 * 资源服务器toke内省处理器
-	 * @param authorizationService token 存储实现
-	 * @return TokenIntrospector
-	 */
-	@Bean
-	public OpaqueTokenIntrospector opaqueTokenIntrospector(OAuth2AuthorizationService authorizationService) {
-		return new PlatCustomOpaqueTokenIntrospector(authorizationService);
-	}
-
+    @Bean
+    public OpaqueTokenIntrospector opaqueTokenIntrospector(OAuth2AuthorizationService authorizationService) {
+        return new PlatCustomOpaqueTokenIntrospector(authorizationService);
+    }
 }

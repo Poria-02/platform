@@ -33,34 +33,34 @@ import org.springframework.core.annotation.AnnotationUtils;
 import java.lang.reflect.Method;
 
 /**
- * @date 2022-06-04
+ * 校验内部请求来源，方法上的 {@code @Inner} 配置优先于类上的配置。
  *
- * 内部接口校验调用来源，方法上的 @Inner 设置优先于类上的设置。
+ * @date 2022-06-04
  */
 @Slf4j
 @Aspect
 @RequiredArgsConstructor
 public class PlatSecurityInnerAspect implements Ordered {
 
-	private final HttpServletRequest request;
+    private final HttpServletRequest request;
 
-	@Before("@annotation(cn.poria.common.security.annotation.Inner) || @within(cn.poria.common.security.annotation.Inner)")
-	public void checkSource(JoinPoint point) {
-		Class<?> type = point.getTarget().getClass();
-		Method method = AopUtils.getMostSpecificMethod(((MethodSignature) point.getSignature()).getMethod(), type);
-		Inner inner = AnnotationUtils.findAnnotation(method, Inner.class);
-		if (inner == null) {
-			inner = AnnotationUtils.findAnnotation(type, Inner.class);
-		}
-		if (inner != null && inner.value() && !SecurityConstants.FROM_IN.equals(request.getHeader(SecurityConstants.FROM))) {
-			log.warn("访问接口 {} 没有权限", method.getName());
-			throw new ServiceException("无权限访问");
-		}
-	}
+    @Before("@annotation(cn.poria.common.security.annotation.Inner) || @within(cn.poria.common.security.annotation.Inner)")
+    public void checkSource(JoinPoint point) {
+        Class<?> type = point.getTarget().getClass();
+        Method method = AopUtils.getMostSpecificMethod(((MethodSignature) point.getSignature()).getMethod(), type);
+        Inner inner = AnnotationUtils.findAnnotation(method, Inner.class);
+        if (inner == null) {
+            inner = AnnotationUtils.findAnnotation(type, Inner.class);
+        }
+        if (inner != null && inner.value()
+                && !SecurityConstants.FROM_IN.equals(request.getHeader(SecurityConstants.FROM))) {
+            log.warn("访问接口 {} 没有权限", method.getName());
+            throw new ServiceException("无权限访问");
+        }
+    }
 
-	@Override
-	public int getOrder() {
-		return Ordered.HIGHEST_PRECEDENCE + 1;
-	}
-
+    @Override
+    public int getOrder() {
+        return Ordered.HIGHEST_PRECEDENCE + 1;
+    }
 }

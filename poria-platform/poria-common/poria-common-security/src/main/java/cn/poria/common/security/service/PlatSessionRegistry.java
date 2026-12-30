@@ -3,11 +3,14 @@ package cn.poria.common.security.service;
 import cn.hutool.crypto.digest.DigestUtil;
 import cn.poria.common.security.constant.PlatLoginType;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.RedisTemplate;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.util.Assert;
 
 import java.io.Serializable;
@@ -20,78 +23,89 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.BiConsumer;
-import java.util.function.Predicate;
 
 /**
  * 按登录渠道和账号 ID 保存浏览器会话。授权码、访问令牌和刷新令牌引用相同的会话，
  * 同一账号的并发登录、跨端挤出和注销在同一把锁内处理。
  */
+@Slf4j
 @RequiredArgsConstructor
-final class PlatSessionRegistry {
+public final class PlatSessionRegistry {
 
     private final RedisTemplate<String, Object> redisTemplate;
     private final RedissonClient redissonClient;
-    private final Predicate<PlatUser> currentUser;
+    private final PlatAuthorizationVersionService versions;
 
-    /**
-     * 首次登录分配标识，单点登录沿用原标识。跨客户端时收紧超时时间，并从首次登录开始计时。
-     */
-    void bind(PlatUser user, String clientId, String policy, int maxSessions, int idleSeconds, int maxSeconds,
-              boolean newLogin) {
+    /** 仅交互登录创建会话，退出凭据登记失败时撤销本次会话。 */
+    public void registerSession(PlatUser user, String clientId, String policy, int maxSessions,
+            int idleSeconds, int maxSeconds, String logoutProof) {
+        Assert.hasText(logoutProof, "logout proof cannot be empty");
+        bind(user, clientId, policy, maxSessions, idleSeconds, maxSeconds, true);
+        try {
+            rememberLogout(user, logoutProof, maxSeconds);
+        } catch (RuntimeException ex) {
+            revokeSession(user);
+            throw ex;
+        }
+    }
+
+    /** 单点登录沿用原会话，绑定其他客户端不会重置首次登录时间。 */
+    public void bindClient(PlatUser user, String clientId, String policy, int maxSessions,
+            int idleSeconds, int maxSeconds) {
+        bind(user, clientId, policy, maxSessions, idleSeconds, maxSeconds, false);
+    }
+
+    private void bind(PlatUser user, String clientId, String policy, int maxSessions,
+            int idleSeconds, int maxSeconds, boolean newLogin) {
         Assert.hasText(user.getId(), "用户 ID 不能为空");
         Assert.hasText(user.getLoginType(), "登录渠道不能为空");
         Assert.hasText(clientId, "客户端 ID 不能为空");
         Assert.isTrue(maxSessions > 0 && idleSeconds > 0 && maxSeconds >= idleSeconds, "会话策略参数无效");
+        versions.checkClient(clientId);
+
         String id = newLogin ? UUID.randomUUID().toString() : user.getSessionId();
         update(key(user), (sessions, now) -> {
-            if (!currentUser.test(user)) {
+            if (!versions.isCurrentUser(user)) {
                 throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
             }
             sessions.removeIf(session -> !session.matchesVersion(user));
             if (newLogin) {
                 sessions.add(new Session(id, Set.of(clientId), now, now, idleSeconds, maxSeconds,
-                        user.getPasswordVersion(), user.getFreezeVersion(), user.getUserVersion(), user.getPermissionVersions()));
+                        user.getPasswordVersion(), user.getFreezeVersion(),
+                        user.getUserVersion(), user.getPermissionVersions()));
             } else {
-                Session previous = sessions.stream().filter(session -> session.id().equals(id)).findFirst()
+                Session session = sessions.stream().filter(item -> item.id().equals(id)).findFirst()
                         .orElseThrow(() -> new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT));
-                // 同一应用的旧注册版本不能通过静默续期或单点登录重新绑定。
-                String publicId = PlatRedisOAuth2AuthorizationService.publicClientId(clientId);
-                if (previous.clients().stream().anyMatch(bound -> !bound.equals(clientId)
-                        && PlatRedisOAuth2AuthorizationService.publicClientId(bound).equals(publicId))) {
-                    throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
-                }
-                Set<String> clients = new LinkedHashSet<>(previous.clients());
-                clients.add(clientId);
-                Session bound = new Session(id, clients, previous.created(), previous.lastActive(),
-                        Math.min(idleSeconds, previous.idleSeconds()), Math.min(maxSeconds, previous.maxSeconds()),
-                        previous.passwordVersion(), previous.freezeVersion(), previous.userVersion(), previous.permissionVersions());
-                if (bound.expiresAt() <= now) {
-                    throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
-                }
-                sessions.set(sessions.indexOf(previous), bound);
+                sessions.set(sessions.indexOf(session), session.bindClient(clientId, idleSeconds, maxSeconds, now));
             }
-            switch (policy) {
-                case "SINGLE" -> sessions.removeIf(session -> !session.id().equals(id));
-                case "SINGLE_CLIENT", "LIMITED" -> {
-                    int limit = "SINGLE_CLIENT".equals(policy) ? 1 : maxSessions;
-                    List<Session> others = sessions.stream().filter(session -> !session.id().equals(id)
-                            && session.clients().contains(clientId)).toList();
-                    // 会话按登录先后排列，目标客户端超额时优先挤出最早登录的会话。
-                    if (others.size() >= limit) {
-                        sessions.removeAll(others.subList(0, others.size() - limit + 1));
-                    }
-                }
-                case "MULTIPLE" -> { }
-                default -> throw new IllegalArgumentException("登录策略无效");
-            }
+            applyLoginPolicy(sessions, id, clientId, policy, maxSessions);
         });
         if (newLogin) {
             user.setSessionId(id);
         }
     }
 
-    boolean active(PlatUser user, String clientId) {
-        return active(user, clientId, redisTemplate.opsForValue().get(key(user)));
+    /** 按初次登录顺序保留设备，超额时优先挤出目标客户端最早的其他会话。 */
+    private void applyLoginPolicy(List<Session> sessions, String id, String clientId, String policy, int maxSessions) {
+        switch (policy) {
+            case "SINGLE" -> sessions.removeIf(session -> !session.id().equals(id));
+            case "SINGLE_CLIENT", "LIMITED" -> {
+                int limit = "SINGLE_CLIENT".equals(policy) ? 1 : maxSessions;
+                List<Session> others = sessions.stream()
+                        .filter(session -> !session.id().equals(id) && session.clients().contains(clientId))
+                        .toList();
+                if (others.size() >= limit) {
+                    sessions.removeAll(others.subList(0, others.size() - limit + 1));
+                }
+            }
+            case "MULTIPLE" -> { }
+            default -> throw new IllegalArgumentException("登录策略无效");
+        }
+    }
+
+    public boolean isSessionActive(PlatUser user) {
+        return user != null && user.getSessionId() != null && versions.isCurrentUser(user)
+                && active(user, null, redisTemplate.opsForValue().get(key(user)));
     }
 
     boolean active(PlatUser user, String clientId, Object value) {
@@ -101,30 +115,37 @@ final class PlatSessionRegistry {
                 && (clientId == null || session.clients().contains(clientId)) && session.expiresAt() > now);
     }
 
-    void touch(PlatUser user) {
+    /** 只有用户实际活动才更新空闲时间，换码、自动续期和令牌校验不更新。 */
+    public void touchSession(PlatUser user) {
+        if (user == null || user.getSessionId() == null) {
+            return;
+        }
         update(key(user), (sessions, now) -> {
-            if (currentUser.test(user)) {
+            if (versions.isCurrentUser(user)) {
                 sessions.replaceAll(session -> session.id().equals(user.getSessionId()) && session.matchesVersion(user)
-                        ? new Session(session.id(), session.clients(), session.created(), now, session.idleSeconds(),
-                        session.maxSeconds(), session.passwordVersion(), session.freezeVersion(),
-                        session.userVersion(), session.permissionVersions()) : session);
+                        ? session.touch(now) : session);
             }
         });
     }
 
+    public void revokeSession(PlatUser user) {
+        if (user != null && user.getSessionId() != null) {
+            revoke(key(user), user.getSessionId());
+        }
+    }
+
     /** 登录时绑定同一浏览器的退出凭据。保留时间覆盖该会话的最长寿命和退出响应丢失后的重试。 */
-    void rememberLogout(PlatUser user, String proof, int maxSeconds) {
+    private void rememberLogout(PlatUser user, String proof, int maxSeconds) {
         String id = user.getSessionId();
         LogoutBinding binding = new LogoutBinding(key(user), DigestUtil.sha256Hex(id + ":" + proof));
         redisTemplate.opsForValue().set(logoutKey(id), binding, Duration.ofSeconds(maxSeconds).plusDays(1));
     }
 
-    void revoke(PlatUser user) {
-        revoke(key(user), user.getSessionId());
-    }
-
     /** Cookie 已切号时，只有原浏览器的退出凭据可以撤销指定会话。会话编号本身只能用于核实已退出。 */
-    boolean retryLogout(String id, String proof) {
+    public boolean retryLogout(String id, String proof) {
+        if (id == null || id.length() != 36) {
+            return false;
+        }
         Object value = redisTemplate.opsForValue().get(logoutKey(id));
         if (Boolean.TRUE.equals(value)) {
             return true;
@@ -159,8 +180,28 @@ final class PlatSessionRegistry {
     private record LogoutBinding(String sessionKey, String digest) implements Serializable {
     }
 
+    /** 调整部门、角色或删除账号时先变更身份版本，事务提交后再清理全部设备。 */
+    public void invalidateAdminSessions(String userId) {
+        versions.changeAdminIdentity(userId);
+        if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+            revokeAdmin(userId);
+            return;
+        }
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                try {
+                    revokeAdmin(userId);
+                } catch (RuntimeException ex) {
+                    // 版本校验仍会拒绝旧会话，未清理的设备记录可自然过期。
+                    log.warn("账号变更已提交，清理设备会话失败", ex);
+                }
+            }
+        });
+    }
+
     /** 与活动上报使用同一把锁，防止删除后被并发的旧会话写回。 */
-    void revokeAdmin(String userId) {
+    private void revokeAdmin(String userId) {
         String key = key(PlatLoginType.ADMIN_PASSWORD, userId);
         RLock lock = redissonClient.getLock(key + "::lock");
         lock.lock();
@@ -204,8 +245,31 @@ final class PlatSessionRegistry {
 
     /** 仅存放会话归属、版本和时间，避免复制用户资料和登录凭据。 */
     private record Session(String id, Set<String> clients, long created, long lastActive, int idleSeconds,
-                           int maxSeconds, String passwordVersion, String freezeVersion,
-                           String userVersion, Map<String, String> permissionVersions) implements Serializable {
+            int maxSeconds, String passwordVersion, String freezeVersion,
+            String userVersion, Map<String, String> permissionVersions) implements Serializable {
+
+        Session bindClient(String clientId, int idleTimeout, int maxLifetime, long now) {
+            // 同一应用的旧注册版本不能通过静默续期或单点登录重新绑定。
+            String publicId = PlatRedisOAuth2AuthorizationService.publicClientId(clientId);
+            if (clients.stream().anyMatch(bound -> !bound.equals(clientId)
+                    && PlatRedisOAuth2AuthorizationService.publicClientId(bound).equals(publicId))) {
+                throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
+            }
+            Set<String> boundClients = new LinkedHashSet<>(clients);
+            boundClients.add(clientId);
+            Session bound = new Session(id, boundClients, created, lastActive,
+                    Math.min(idleSeconds, idleTimeout), Math.min(maxSeconds, maxLifetime),
+                    passwordVersion, freezeVersion, userVersion, permissionVersions);
+            if (bound.expiresAt() <= now) {
+                throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
+            }
+            return bound;
+        }
+
+        Session touch(long now) {
+            return new Session(id, clients, created, now, idleSeconds, maxSeconds,
+                    passwordVersion, freezeVersion, userVersion, permissionVersions);
+        }
 
         long expiresAt() {
             return Math.min(lastActive + idleSeconds * 1000L, created + maxSeconds * 1000L);

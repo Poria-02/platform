@@ -7,5 +7,7 @@ import org.apache.ibatis.annotations.Param;
 
 @Mapper
 public interface SysTreeDictItemMapper extends BaseMapper<SysTreeDictItem> {
-   void deleteTreeDictItem(@Param("list") String deleteList);
+
+    /** 按字典 ID 物理删除该字典下的全部分级条目。 */
+    void deleteTreeDictItem(@Param("list") String deleteList);
 }

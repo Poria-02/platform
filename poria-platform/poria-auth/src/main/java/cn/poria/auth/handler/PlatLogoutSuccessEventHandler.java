@@ -24,25 +24,25 @@ import org.springframework.security.web.authentication.preauth.PreAuthenticatedA
 import org.springframework.stereotype.Component;
 
 /**
+ * 监听预认证用户退出事件，记录退出账号。
+ *
  * @author zhangran
  * @date 2022-06-02
- *
- * 记录预认证用户的退出事件。
  */
 @Slf4j
 @Component
 public class PlatLogoutSuccessEventHandler implements ApplicationListener<LogoutSuccessEvent> {
 
-	@Override
-	public void onApplicationEvent(LogoutSuccessEvent event) {
-		if (event.getSource() instanceof PreAuthenticatedAuthenticationToken authentication) {
-			handle(authentication);
-		}
-	}
+    @Override
+    public void onApplicationEvent(LogoutSuccessEvent event) {
+        if (event.getSource() instanceof PreAuthenticatedAuthenticationToken authentication) {
+            handle(authentication);
+        }
+    }
 
-	/** 退出日志只记录用户名，避免打印完整的登录对象。 */
-	public void handle(Authentication authentication) {
-		log.info("用户：{} 退出成功", authentication.getName());
+    /** 退出日志只记录用户名，避免打印完整的登录对象。 */
+    public void handle(Authentication authentication) {
+        log.info("用户：{} 退出成功", authentication.getName());
 //		SysLog logVo = SysLogUtils.getSysLog();
 //		logVo.setTitle("退出成功");
 //		// 发送异步日志事件
@@ -50,16 +50,15 @@ public class PlatLogoutSuccessEventHandler implements ApplicationListener<Logout
 //		Long endTime = System.currentTimeMillis();
 //		logVo.setTime(endTime - startTime);
 
-		// 设置对应的token
+        // 设置对应的token
 //		WebUtils.getRequest().ifPresent(request -> logVo.setParams(request.getHeader(HttpHeaders.AUTHORIZATION)));
 
-		// 这边设置ServiceId
+        // 这边设置ServiceId
 //		if (authentication instanceof PreAuthenticatedAuthenticationToken) {
 //			logVo.setServiceId(authentication.getCredentials().toString());
 //		}
 //		logVo.setCreateBy(authentication.getName());
 //		logVo.setUpdateBy(authentication.getName());
 //		SpringContextHolder.publishEvent(new SysLogEvent(logVo));
-	}
-
+    }
 }

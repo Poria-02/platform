@@ -6,6 +6,7 @@ import cn.poria.common.log.annotation.SysLog;
 import cn.poria.upms.api.entity.SysTagItem;
 import cn.poria.upms.service.SysTagItemService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -20,57 +21,57 @@ import java.util.List;
 
 @RestController
 @Tag(name = "标签项管理", description = "标签项管理")
-@RequestMapping({"/tagItem"})
+@RequestMapping("/tagItem")
 public class SysTagItemController {
 
     @Resource
     private SysTagItemService sysTagItemService;
 
-    @Operation(summary = "分页查询", description = "分页查询(admin_tagItem_page)")
-    @GetMapping({"/page"})
+    @GetMapping("/page")
     @PreAuthorize("@pms.hasPermission('admin_tagItem_page')")
-    public R selectAll(Page<SysTagItem> page, SysTagItem sysTagItem) {
-        return R.ok(this.sysTagItemService.page(page, new QueryWrapper(sysTagItem)));
+    @Operation(summary = "分页查询标签项", description = "权限：admin_tagItem_page")
+    public R<IPage<SysTagItem>> getTagItemPage(Page<SysTagItem> page, SysTagItem sysTagItem) {
+        return R.ok(this.sysTagItemService.page(page, new QueryWrapper<>(sysTagItem)));
     }
 
-    @Operation(summary = "查询", description = "查询(admin_tagItem_key)")
-    @GetMapping({"/list/{tagKey}"})
-    @PreAuthorize("@pms.hasPermission('admin_tagItem_key')")
     @Cacheable(value = CacheConstants.TAG_ITEMS, key = "#tagKey", unless = "#result.data.isEmpty()")
+    @GetMapping("/list/{tagKey}")
+    @PreAuthorize("@pms.hasPermission('admin_tagItem_key')")
+    @Operation(summary = "按标签键查询标签项", description = "权限：admin_tagItem_key")
     public R<List<SysTagItem>> selectByKeys(@PathVariable("tagKey") String tagKey) {
         return R.ok(this.sysTagItemService.selectByKeys(tagKey));
     }
 
-    @Operation(summary = "通过id查询", description = "通过id查询(admin_tagItem_get)")
-    @GetMapping({"/{id}"})
+    @GetMapping("/{id}")
     @PreAuthorize("@pms.hasPermission('admin_tagItem_get')")
-    public R selectOne(@PathVariable String id) {
+    @Operation(summary = "按 ID 查询标签项", description = "权限：admin_tagItem_get")
+    public R<SysTagItem> getTagItemById(@PathVariable String id) {
         return R.ok(this.sysTagItemService.getById(id));
     }
 
-    @PostMapping
     @SysLog("新增标签项")
-    @Operation(summary = "新增标签项", description = "新增标签项 权限:admin_tagItem_add")
+    @PostMapping
     @PreAuthorize("@pms.hasPermission('admin_tagItem_add')")
-    public R<SysTagItem> insert(@RequestBody @Validated SysTagItem sysTagItem) {
+    @Operation(summary = "新增标签项", description = "权限：admin_tagItem_add")
+    public R<SysTagItem> saveTagItem(@RequestBody @Validated SysTagItem sysTagItem) {
         return R.ok(this.sysTagItemService.saveTagItem(sysTagItem));
     }
 
-    @PutMapping
     @SysLog("修改标签项")
-    @Operation(summary = "修改标签项", description = "修改标签项,权限admin_tagItem_edit ")
+    @PutMapping
     @PreAuthorize("@pms.hasPermission('admin_tagItem_edit')")
-    public R update(@RequestBody @Validated SysTagItem sysTagItem) {
+    @Operation(summary = "修改标签项", description = "权限：admin_tagItem_edit")
+    public R<Void> updateTagItem(@RequestBody @Validated SysTagItem sysTagItem) {
         this.sysTagItemService.updateTagItem(sysTagItem);
         return R.ok();
     }
 
-    @DeleteMapping({"{id}"})
     @SysLog("通过id删除标签项")
     @CacheEvict(value = CacheConstants.TAG_ITEMS, allEntries = true)
-    @Operation(summary = "通过ID删除标签项", description = "通过ID删除标签项 权限：admin_tagItem_del")
+    @DeleteMapping("{id}")
     @PreAuthorize("@pms.hasPermission('admin_tagItem_del')")
-    public R delete(@PathVariable String id) {
+    @Operation(summary = "删除标签项", description = "权限：admin_tagItem_del")
+    public R<Void> removeTagItemById(@PathVariable String id) {
         this.sysTagItemService.removeById(id);
         return R.ok();
     }

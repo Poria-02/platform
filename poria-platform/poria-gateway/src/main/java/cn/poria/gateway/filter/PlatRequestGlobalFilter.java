@@ -33,12 +33,10 @@ import static org.springframework.cloud.gateway.support.ServerWebExchangeUtils.G
 import static org.springframework.cloud.gateway.support.ServerWebExchangeUtils.addOriginalRequestUrl;
 
 /**
+ * 转发前移除内部来源标识和路径中的服务前缀，并记录请求开始时间。
+ *
  * @author lengleng
  * @date 2019/2/1
- * <p>
- * 全局拦截器，作用所有的微服务
- * <p>
- * 网关转发前清除外部请求的内部来源标识，记录开始时间并去掉第一段服务前缀。
  */
 public class PlatRequestGlobalFilter implements GlobalFilter, Ordered {
 
@@ -61,5 +59,4 @@ public class PlatRequestGlobalFilter implements GlobalFilter, Ordered {
     public int getOrder() {
         return 10;
     }
-
 }

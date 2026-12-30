@@ -10,9 +10,6 @@ import java.lang.annotation.*;
 @Documented
 public @interface SysLog {
 
-	/**
-	 * 描述
-	 * @return {String}
-	 */
-	String value();
+    /** 操作日志中显示的业务名称。 */
+    String value();
 }

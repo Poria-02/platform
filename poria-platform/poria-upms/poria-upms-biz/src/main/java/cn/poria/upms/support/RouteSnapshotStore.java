@@ -21,10 +21,12 @@ import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
+/** 在发布锁内读取并校验路由，原子替换 Redis 快照后通知网关重新加载。 */
 @Component
 @RequiredArgsConstructor
 public class RouteSnapshotStore {
 
+    /** 空列表会清除旧快照，非空列表先写临时键，完整写入后再替换正式键。 */
     private static final DefaultRedisScript<Long> REPLACE = new DefaultRedisScript<>("""
             if #ARGV > 1 then
                 for i = 2, #ARGV, 2 do

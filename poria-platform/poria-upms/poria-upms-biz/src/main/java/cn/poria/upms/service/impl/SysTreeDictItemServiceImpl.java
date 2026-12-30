@@ -5,9 +5,9 @@ import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.core.util.Assert;
+import cn.poria.upms.api.constant.DictionaryType;
 import cn.poria.upms.api.entity.SysTreeDict;
 import cn.poria.upms.api.entity.SysTreeDictItem;
-import cn.poria.upms.api.constant.DictionaryType;
 import cn.poria.upms.api.vo.request.dict.ExportDictModel;
 import cn.poria.upms.api.vo.response.treeDict.SysTreeDictVO;
 import cn.poria.upms.mapper.SysTreeDictItemMapper;
@@ -31,11 +31,13 @@ import java.util.stream.Collectors;
 
 @Service
 @Slf4j
-public class SysTreeDictItemServiceImpl extends ServiceImpl<SysTreeDictItemMapper, SysTreeDictItem> implements SysTreeDictItemService {
+public class SysTreeDictItemServiceImpl extends ServiceImpl<SysTreeDictItemMapper, SysTreeDictItem>
+        implements SysTreeDictItemService {
 
     @Resource
     private SysTreeDictService treeDictService;
 
+    @Override
     public SysTreeDictItem getParentDictItem(String dictCode, String value) {
         Optional<SysTreeDict> optional = this.treeDictService.findByCode(dictCode);
         Assert.isTrue(optional.isPresent(), "字典不存在{}", dictCode);
@@ -51,6 +53,7 @@ public class SysTreeDictItemServiceImpl extends ServiceImpl<SysTreeDictItemMappe
         return parentItem;
     }
 
+    @Override
     @Transactional(rollbackFor = {Exception.class})
     public boolean removeTreeItemsById(String itemId) {
         SysTreeDictItem root = this.getById(itemId);
@@ -82,6 +85,7 @@ public class SysTreeDictItemServiceImpl extends ServiceImpl<SysTreeDictItemMappe
         return this.removeByIds(itemIds);
     }
 
+    @Override
     public SysTreeDictItem getPeerDictItem(String dictCode, String value) {
         Optional<SysTreeDict> optional = this.treeDictService.findByCode(dictCode);
         Assert.isTrue(optional.isPresent(), "字典不存在{}", dictCode);
@@ -93,23 +97,27 @@ public class SysTreeDictItemServiceImpl extends ServiceImpl<SysTreeDictItemMappe
         return sysTreeDictItem;
     }
 
+    @Override
     public void exportDict(ExportDictModel exportDictModel, HttpServletResponse response) throws IOException {
         List<String> codes = exportDictModel.getDictTreeCode();
         List<SysTreeDict> dict = this.treeDictService.list(new LambdaQueryWrapper<SysTreeDict>()
                 .in(codes != null && !codes.isEmpty(), SysTreeDict::getCode, codes)
-                .eq(SysTreeDict::getIsDelete, 0).orderByAsc(SysTreeDict::getCode));
+                .eq(SysTreeDict::getIsDelete, 0)
+                .orderByAsc(SysTreeDict::getCode));
         List<String> ids = dict.stream().map(SysTreeDict::getId).toList();
         List<SysTreeDictItem> dictItem = ids.isEmpty() ? List.of() : this.list(
-                new LambdaQueryWrapper<SysTreeDictItem>().in(SysTreeDictItem::getDictId, ids)
+                new LambdaQueryWrapper<SysTreeDictItem>()
+                        .in(SysTreeDictItem::getDictId, ids)
                         .eq(SysTreeDictItem::getIsDelete, 0)
                         .orderByAsc(SysTreeDictItem::getSort, SysTreeDictItem::getId));
         this.getFile(dict, dictItem, response);
     }
 
-    private void getFile(List<SysTreeDict> dict, List<SysTreeDictItem> dictItem, HttpServletResponse response) throws IOException {
+    private void getFile(List<SysTreeDict> dict, List<SysTreeDictItem> dictItem,
+            HttpServletResponse response) throws IOException {
         List<SysTreeDictVO> vos = dict.stream().map((info) -> {
-            SysTreeDictVO sysTreeDictVO = new SysTreeDictVO();
-            BeanUtil.copyProperties(info, sysTreeDictVO);
+            SysTreeDictVO sysTreeDictVo = new SysTreeDictVO();
+            BeanUtil.copyProperties(info, sysTreeDictVo);
             ArrayList<SysTreeDictItem> list = new ArrayList<>();
 
             for (SysTreeDictItem item : dictItem) {
@@ -118,12 +126,13 @@ public class SysTreeDictItemServiceImpl extends ServiceImpl<SysTreeDictItemMappe
                 }
             }
 
-            sysTreeDictVO.setTreeItems(list);
-            return sysTreeDictVO;
+            sysTreeDictVo.setTreeItems(list);
+            return sysTreeDictVo;
         }).collect(Collectors.toList());
         DictFileUtil.write(vos, "treedict", response);
     }
 
+    @Override
     @Transactional(rollbackFor = {Exception.class})
     @CacheEvict(value = {CacheConstants.TREE_DICT_DETAILS_LIST, CacheConstants.TREE_DICT_DETAILS_TREE,
             CacheConstants.TREE_DICT_DETAILS_CITY}, allEntries = true)

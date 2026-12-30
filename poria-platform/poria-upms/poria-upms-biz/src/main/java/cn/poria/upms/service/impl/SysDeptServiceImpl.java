@@ -1,6 +1,5 @@
 package cn.poria.upms.service.impl;
 
-import cn.hutool.core.collection.CollectionUtil;
 import cn.poria.common.core.constant.CommonConstants;
 import cn.poria.common.core.exception.ServiceException;
 import cn.poria.common.data.datascope.DataScope;
@@ -44,17 +43,13 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept> impl
     public List<DeptTree> selectParentOptions() {
         DataScope scope = new DataScope();
         List<SysDept> departments = this.baseMapper.listDepts(scope);
-        if (!scope.isAllDepartments() && scope.getResolvedDeptList().isEmpty()) {
-            return List.of();
-        }
-        List<DeptTree> tree = getDeptTree(departments);
         if (!scope.isAllDepartments()) {
-            return tree;
+            return scope.getResolvedDeptList().isEmpty() ? List.of() : getDeptTree(departments);
         }
         DeptTree root = new DeptTree();
         root.setId(0L);
         root.setName("顶级部门");
-        tree.forEach(root::add);
+        getDeptTree(departments).forEach(root::add);
         return List.of(root);
     }
 
@@ -105,7 +100,7 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept> impl
         if (!this.removeById(id)) {
             throw new ServiceException("部门删除失败");
         }
-        this.sysDeptRelationService.deleteAllDeptRealtion(id);
+        this.sysDeptRelationService.deleteAllDeptRelation(id);
         return Boolean.TRUE;
     }
 
@@ -140,7 +135,7 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept> impl
             SysDeptRelation relation = new SysDeptRelation();
             relation.setAncestor(parentId);
             relation.setDescendant(dept.getDeptId());
-            this.sysDeptRelationService.updateDeptRealtion(relation);
+            this.sysDeptRelationService.updateDeptRelation(relation);
         }
         return Boolean.TRUE;
     }
@@ -164,12 +159,13 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept> impl
             lockDepartment(parentId, scope);
             return;
         }
+        if (scope == null) {
+            return;
+        }
         // 顶级是虚拟节点，没有可加锁的部门行，直接复用拦截器的数据范围处理器。
-        if (scope != null) {
-            this.dataScopeHandle.calcScope(scope);
-            if (!scope.isAllDepartments()) {
-                throw new AccessDeniedException("只有全部数据权限可以设置顶级部门");
-            }
+        this.dataScopeHandle.calcScope(scope);
+        if (!scope.isAllDepartments()) {
+            throw new AccessDeniedException("只有全部数据权限可以设置顶级部门");
         }
     }
 
@@ -187,18 +183,22 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept> impl
                 }
             }
             List<SysDept> children = this.list(Wrappers.<SysDept>lambdaQuery()
-                    .select(SysDept::getDeptId).in(SysDept::getParentId, level)
-                    .orderByAsc(SysDept::getDeptId).last("FOR UPDATE"));
+                    .select(SysDept::getDeptId)
+                    .in(SysDept::getParentId, level)
+                    .orderByAsc(SysDept::getDeptId)
+                    .last("FOR UPDATE"));
             level = children.stream().map(SysDept::getDeptId).toList();
         }
         List<SysDeptRelation> relations = this.sysDeptRelationService.list(Wrappers.<SysDeptRelation>lambdaQuery()
-                .eq(SysDeptRelation::getAncestor, deptId).last("FOR UPDATE"));
+                .eq(SysDeptRelation::getAncestor, deptId)
+                .last("FOR UPDATE"));
         Set<Long> descendants = relations.stream().map(SysDeptRelation::getDescendant).collect(Collectors.toSet());
         if (!branch.equals(descendants)) {
             throw new ServiceException("部门层级与关联记录不一致，无法移动");
         }
     }
 
+    @Override
     public SysDept getOrgByDeptId(Long deptId) {
         return this.baseMapper.getOrgByDeptId(deptId);
     }
@@ -211,34 +211,34 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept> impl
         return this.baseMapper.listDeptIdsWithChildren(deptId);
     }
 
+    @Override
     public List<DeptTree> selectTree() {
         return this.getDeptTree(this.baseMapper.listDepts(new DataScope()));
     }
 
+    @Override
     public List<DeptTree> selectTree(Long departId) {
-        DataScope dataScope = new DataScope();
-        dataScope.getDeptList().add(departId);
-        List<SysDeptRelation> list = this.sysDeptRelationService.list(Wrappers.<SysDeptRelation>lambdaQuery()
+        DataScope scope = new DataScope();
+        scope.getDeptList().add(departId);
+        List<SysDeptRelation> relations = this.sysDeptRelationService.list(Wrappers.<SysDeptRelation>lambdaQuery()
+                .select(SysDeptRelation::getDescendant)
                 .eq(SysDeptRelation::getAncestor, departId));
-        if (CollectionUtil.isNotEmpty(list)) {
-            dataScope.getDeptList().addAll(list.stream().map(SysDeptRelation::getDescendant).toList());
-        }
-
-        return this.getDeptTree(this.baseMapper.listDepts(dataScope));
+        relations.forEach(relation -> scope.getDeptList().add(relation.getDescendant()));
+        return this.getDeptTree(this.baseMapper.listDepts(scope));
     }
 
     private List<DeptTree> getDeptTree(List<SysDept> depts) {
         List<DeptTree> treeList = depts.stream()
-                .filter((dept) -> !dept.getDeptId().equals(dept.getParentId()))
+                .filter(dept -> !dept.getDeptId().equals(dept.getParentId()))
                 .sorted(Comparator.comparingInt(SysDept::getSort))
-                .map((dept) -> {
+                .map(dept -> {
                     DeptTree node = new DeptTree();
                     node.setId(dept.getDeptId());
                     node.setParentId(dept.getParentId());
                     node.setName(dept.getName());
                     return node;
                 })
-                .collect(Collectors.toList());
+                .toList();
         log.info("treeList:{}", treeList);
         return TreeUtil.build(treeList);
     }

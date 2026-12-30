@@ -16,24 +16,15 @@ import java.lang.annotation.*;
 @Retention(RetentionPolicy.RUNTIME)
 public @interface RequestExcel {
 
-	/**
-	 * 上传文件的表单字段名。
-	 */
-	String fileName() default "file";
+    /** 上传文件的表单字段名。 */
+    String fileName() default "file";
 
-	/**
-	 * 每次导入使用的读取监听器。
-	 */
-	Class<? extends ListAnalysisEventListener<?>> readListener() default DefaultAnalysisEventListener.class;
+    /** 每次导入使用的读取监听器。 */
+    Class<? extends ListAnalysisEventListener<?>> readListener() default DefaultAnalysisEventListener.class;
 
-	/**
-	 * 是否跳过空行，默认保留。
-	 */
-	boolean ignoreEmptyRow() default false;
+    /** 是否跳过空行，默认保留。 */
+    boolean ignoreEmptyRow() default false;
 
-	/**
-	 * 表头占用的行数，设为 0 时从第一行开始读取数据。
-	 */
-	int headRowNumber() default 1;
-
+    /** 表头行数，设为 0 时从第一行读取数据。 */
+    int headRowNumber() default 1;
 }

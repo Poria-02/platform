@@ -2,13 +2,13 @@ package cn.poria.upms.service.impl;
 
 import cn.poria.common.core.constant.enums.DataScopeTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
-import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
+import cn.poria.common.security.service.PlatAuthorizationVersionService;
 import cn.poria.upms.api.entity.SysRole;
 import cn.poria.upms.api.entity.SysRoleMenu;
 import cn.poria.upms.mapper.SysRoleMapper;
 import cn.poria.upms.mapper.SysRoleMenuMapper;
-import cn.poria.upms.service.SysRoleService;
 import cn.poria.upms.service.SysRoleMenuService;
+import cn.poria.upms.service.SysRoleService;
 import cn.poria.upms.support.AdminRoleGuard;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
@@ -31,11 +31,12 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
 
     private final SysRoleMenuService sysRoleMenuService;
 
-    private final PlatRedisOAuth2AuthorizationService authorizationService;
+    private final PlatAuthorizationVersionService versionService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean save(SysRole role) {
+        checkRoleUnique(role);
         if (AdminRoleGuard.isReservedCode(role.getRoleCode())) {
             throw new ServiceException("系统管理员角色编码为保留编码");
         }
@@ -43,8 +44,7 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
         if (!super.save(role)) {
             return false;
         }
-        if (!Boolean.TRUE.equals(this.sysRoleMenuService.saveRoleMenus(
-                role.getRoleCode(), Math.toIntExact(role.getRoleId()), ""))) {
+        if (!Boolean.TRUE.equals(this.sysRoleMenuService.saveRoleMenus(Math.toIntExact(role.getRoleId()), ""))) {
             throw new ServiceException("角色默认个人中心权限保存失败");
         }
         return true;
@@ -53,16 +53,18 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
     @Override
     @Transactional(rollbackFor = Exception.class)
     public boolean updateById(SysRole role) {
+        checkRoleUnique(role);
         SysRole current = getOne(Wrappers.<SysRole>lambdaQuery()
-                .eq(SysRole::getRoleId, role.getRoleId()).last("FOR UPDATE"));
+                .eq(SysRole::getRoleId, role.getRoleId())
+                .last("FOR UPDATE"));
         if (current == null) {
             throw new ServiceException("角色不存在或已删除");
         }
-        if (AdminRoleGuard.isReservedCode(current.getRoleCode())) {
-            if (!current.getRoleCode().equals(role.getRoleCode())) {
-                throw new ServiceException("不能修改系统管理员角色编码");
-            }
-        } else if (AdminRoleGuard.isReservedCode(role.getRoleCode())) {
+        boolean codeChanged = !Objects.equals(current.getRoleCode(), role.getRoleCode());
+        if (codeChanged && AdminRoleGuard.isReservedCode(current.getRoleCode())) {
+            throw new ServiceException("不能修改系统管理员角色编码");
+        }
+        if (codeChanged && AdminRoleGuard.isReservedCode(role.getRoleCode())) {
             throw new ServiceException("系统管理员角色编码为保留编码");
         }
         role.setDelFlag(null);
@@ -73,9 +75,15 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
         if (!Objects.equals(current.getRoleCode(), saved.getRoleCode())
                 || !Objects.equals(current.getDsType(), saved.getDsType())
                 || !customScope(current).equals(customScope(saved))) {
-            authorizationService.changeRolePermissions(List.of(current.getRoleId()));
+            versionService.changeRolePermissions(List.of(current.getRoleId()));
         }
         return true;
+    }
+
+    private void checkRoleUnique(SysRole role) {
+        if (this.baseMapper.existSysRole(role) > 0) {
+            throw new ServiceException("已存在相同名称、相同标识的角色");
+        }
     }
 
     /** 自定义部门按集合比较，调整排列顺序不改变数据权限。 */
@@ -89,14 +97,17 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
                 .collect(Collectors.toSet());
     }
 
+    @Override
     public List<SysRole> findRolesByUserId(Long userId) {
         return this.baseMapper.listRolesByUserId(userId);
     }
 
+    @Override
     @Transactional(rollbackFor = {Exception.class})
     public Boolean removeRoleById(Integer id) {
         SysRole role = getOne(Wrappers.<SysRole>lambdaQuery()
-                .eq(SysRole::getRoleId, id).last("FOR UPDATE"));
+                .eq(SysRole::getRoleId, id)
+                .last("FOR UPDATE"));
         if (role == null) {
             throw new ServiceException("角色不存在或已删除");
         }
@@ -107,11 +118,7 @@ public class SysRoleServiceImpl extends ServiceImpl<SysRoleMapper, SysRole> impl
         if (!this.removeById(id)) {
             throw new ServiceException("角色删除失败");
         }
-        authorizationService.changeRolePermissions(List.of(role.getRoleId()));
+        versionService.changeRolePermissions(List.of(role.getRoleId()));
         return true;
-    }
-
-    public Boolean existSysRole(SysRole sysRole) {
-        return this.getBaseMapper().existSysRole(sysRole) > 0;
     }
 }

@@ -10,8 +10,10 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import org.springframework.stereotype.Service;
 
 @Service
-public class SysSensitiveLogServiceImpl extends ServiceImpl<SysSensitiveLogDao, SysSensitiveLog> implements SysSensitiveLogService {
+public class SysSensitiveLogServiceImpl extends ServiceImpl<SysSensitiveLogDao, SysSensitiveLog>
+        implements SysSensitiveLogService {
 
+    @Override
     public void saveSensitiveLog(SensitiveInfo sensitiveInfo) {
         SysSensitiveLog sysSensitiveLog = new SysSensitiveLog();
         sysSensitiveLog.setCreateName(SecurityUtils.getUser().getUsername());

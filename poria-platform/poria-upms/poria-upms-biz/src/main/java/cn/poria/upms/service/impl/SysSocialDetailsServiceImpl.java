@@ -21,36 +21,43 @@ import java.time.LocalDateTime;
 import java.util.List;
 
 @Service
-public class SysSocialDetailsServiceImpl extends ServiceImpl<SysSocialDetailsMapper, SysSocialDetails> implements SysSocialDetailsService {
+public class SysSocialDetailsServiceImpl extends ServiceImpl<SysSocialDetailsMapper, SysSocialDetails>
+        implements SysSocialDetailsService {
 
     @Override
     public IPage<SocialDetailsVo> pageAccounts(SocialDetailsQueryModel model) {
-        return this.page(new Page<>(model.getCurrent(), model.getSize()), new LambdaQueryWrapper<SysSocialDetails>()
-                .in(CollectionUtil.isNotEmpty(model.getTypes()), SysSocialDetails::getType, model.getTypes())
-                .eq(StrUtil.isNotBlank(model.getType()), SysSocialDetails::getType, model.getType())
-                .eq(StrUtil.isNotBlank(model.getAppId()), SysSocialDetails::getAppId, model.getAppId())
-                .like(StrUtil.isNotBlank(model.getKeywords()), SysSocialDetails::getRemark, model.getKeywords())
-                .orderByDesc(SysSocialDetails::getCreateTime).orderByDesc(SysSocialDetails::getId)).convert(account -> {
-            SocialDetailsVo vo = new SocialDetailsVo();
-            BeanUtils.copyProperties(account, vo);
-            vo.setSecretConfigured(StrUtil.isNotBlank(account.getAppSecret()));
-            return vo;
-        });
+        return this.page(new Page<>(model.getCurrent(), model.getSize()),
+                new LambdaQueryWrapper<SysSocialDetails>()
+                        .in(CollectionUtil.isNotEmpty(model.getTypes()), SysSocialDetails::getType, model.getTypes())
+                        .eq(StrUtil.isNotBlank(model.getType()), SysSocialDetails::getType, model.getType())
+                        .eq(StrUtil.isNotBlank(model.getAppId()), SysSocialDetails::getAppId, model.getAppId())
+                        .like(StrUtil.isNotBlank(model.getKeywords()), SysSocialDetails::getRemark, model.getKeywords())
+                        .orderByDesc(SysSocialDetails::getCreateTime)
+                        .orderByDesc(SysSocialDetails::getId))
+                .convert(account -> {
+                    SocialDetailsVo vo = new SocialDetailsVo();
+                    BeanUtils.copyProperties(account, vo);
+                    vo.setSecretConfigured(StrUtil.isNotBlank(account.getAppSecret()));
+                    return vo;
+                });
     }
 
     @Override
     public List<SocialDetailsVo> listAccounts(SocialDetailsQueryModel model) {
         return this.list(new LambdaQueryWrapper<SysSocialDetails>()
-                .in(CollectionUtil.isNotEmpty(model.getTypes()), SysSocialDetails::getType, model.getTypes())
-                .eq(StrUtil.isNotBlank(model.getType()), SysSocialDetails::getType, model.getType())
-                .eq(StrUtil.isNotBlank(model.getAppId()), SysSocialDetails::getAppId, model.getAppId())
-                .like(StrUtil.isNotBlank(model.getKeywords()), SysSocialDetails::getRemark, model.getKeywords())
-                .orderByAsc(SysSocialDetails::getId)).stream().map(account -> {
-            SocialDetailsVo vo = new SocialDetailsVo();
-            BeanUtils.copyProperties(account, vo);
-            vo.setSecretConfigured(StrUtil.isNotBlank(account.getAppSecret()));
-            return vo;
-        }).toList();
+                        .in(CollectionUtil.isNotEmpty(model.getTypes()), SysSocialDetails::getType, model.getTypes())
+                        .eq(StrUtil.isNotBlank(model.getType()), SysSocialDetails::getType, model.getType())
+                        .eq(StrUtil.isNotBlank(model.getAppId()), SysSocialDetails::getAppId, model.getAppId())
+                        .like(StrUtil.isNotBlank(model.getKeywords()), SysSocialDetails::getRemark, model.getKeywords())
+                        .orderByAsc(SysSocialDetails::getId))
+                .stream()
+                .map(account -> {
+                    SocialDetailsVo vo = new SocialDetailsVo();
+                    BeanUtils.copyProperties(account, vo);
+                    vo.setSecretConfigured(StrUtil.isNotBlank(account.getAppSecret()));
+                    return vo;
+                })
+                .toList();
     }
 
     @Override
@@ -101,5 +108,4 @@ public class SysSocialDetailsServiceImpl extends ServiceImpl<SysSocialDetailsMap
         account.setUpdateTime(LocalDateTime.now());
         return this.updateById(account);
     }
-
 }

@@ -11,43 +11,18 @@ import java.util.List;
 
 public interface SysSocialDetailsService extends IService<SysSocialDetails> {
 
-    /**
-     * 分页查询第三方账号
-     *
-     * @param model 分页及筛选条件
-     * @return 账号分页数据
-     */
+    /** 分页查询第三方账号，密钥仅返回是否已配置。 */
     IPage<SocialDetailsVo> pageAccounts(SocialDetailsQueryModel model);
 
-    /**
-     * 查询第三方账号列表
-     *
-     * @param model 账号筛选条件
-     * @return 账号列表
-     */
+    /** 按账号类型、AppId 和备注筛选账号，按 ID 升序返回。 */
     List<SocialDetailsVo> listAccounts(SocialDetailsQueryModel model);
 
-    /**
-     * 选择唯一账号，多账号时须指定AppId
-     *
-     * @param model 账号类型及可选AppId
-     * @return 唯一匹配的账号
-     */
+    /** 按类型和可选的 AppId 查询账号。未匹配或匹配到多个账号时抛出业务异常。 */
     SocialDetailsVo selectAccount(SocialDetailsQueryModel model);
 
-    /**
-     * 新增第三方账号
-     *
-     * @param model 账号配置
-     * @return 新增结果
-     */
+    /** 新增账号时，同一类型下的 AppId 必须唯一。 */
     boolean addAccount(SocialDetailsModel model);
 
-    /**
-     * 修改第三方账号，空密钥保留原值
-     *
-     * @param model 账号配置
-     * @return 修改结果
-     */
+    /** 修改账号配置，密钥留空时保留原值。 */
     boolean updateAccount(SocialDetailsModel model);
 }

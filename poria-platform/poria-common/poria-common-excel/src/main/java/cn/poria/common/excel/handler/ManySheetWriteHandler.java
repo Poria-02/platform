@@ -25,7 +25,7 @@ import java.util.TreeSet;
 public class ManySheetWriteHandler extends AbstractSheetWriteHandler {
 
     public ManySheetWriteHandler(ExcelConfigProperties configProperties,
-                                 ObjectProvider<List<Converter<?>>> converterProvider, WriterBuilderEnhancer enhancer) {
+            ObjectProvider<List<Converter<?>>> converterProvider, WriterBuilderEnhancer enhancer) {
         super(configProperties, converterProvider, enhancer);
     }
 
@@ -91,5 +91,4 @@ public class ManySheetWriteHandler extends AbstractSheetWriteHandler {
             }
         }
     }
-
 }

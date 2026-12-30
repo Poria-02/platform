@@ -63,6 +63,7 @@ public class AdminRoleGuard {
     }
 
     public record Access(boolean administrator, List<Long> roleIds, Set<Long> users, Long lastUserId) {
+
         public boolean canEdit(Long userId) {
             return administrator || !users.contains(userId);
         }

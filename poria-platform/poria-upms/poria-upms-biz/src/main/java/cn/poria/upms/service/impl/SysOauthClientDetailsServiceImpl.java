@@ -2,7 +2,7 @@ package cn.poria.upms.service.impl;
 
 import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.exception.ServiceException;
-import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
+import cn.poria.common.security.service.PlatAuthorizationVersionService;
 import cn.poria.upms.api.dto.OAuthClientPolicy;
 import cn.poria.upms.api.entity.SysOauthClientDetails;
 import cn.poria.upms.api.vo.response.client.OAuthClientVO;
@@ -35,7 +35,7 @@ public class SysOauthClientDetailsServiceImpl extends ServiceImpl<SysOauthClient
 
     private static final BCryptPasswordEncoder ENCODER = new BCryptPasswordEncoder();
 
-    private final PlatRedisOAuth2AuthorizationService authorizationService;
+    private final PlatAuthorizationVersionService versionService;
 
     /** MySQL 共享锁允许并发鉴权，阻止配置在读取版本前被修改。未知 ID 和无效配置不创建版本键。 */
     @Override
@@ -45,7 +45,8 @@ public class SysOauthClientDetailsServiceImpl extends ServiceImpl<SysOauthClient
             return null;
         }
         SysOauthClientDetails client = getOne(Wrappers.<SysOauthClientDetails>lambdaQuery()
-                .eq(SysOauthClientDetails::getClientId, clientId).last("LOCK IN SHARE MODE"));
+                .eq(SysOauthClientDetails::getClientId, clientId)
+                .last("LOCK IN SHARE MODE"));
         // 数据库排序规则可能忽略大小写，OAuth 的客户端标识必须精确匹配。
         if (client == null || !clientId.equals(client.getClientId())) {
             return null;
@@ -58,7 +59,7 @@ public class SysOauthClientDetailsServiceImpl extends ServiceImpl<SysOauthClient
         } catch (ServiceException e) {
             return null;
         }
-        String version = authorizationService.getClientVersion(clientId);
+        String version = versionService.getClientVersion(clientId);
         if (StrUtil.isBlank(version)) {
             return null;
         }
@@ -100,7 +101,7 @@ public class SysOauthClientDetailsServiceImpl extends ServiceImpl<SysOauthClient
         } catch (DuplicateKeyException e) {
             throw new ServiceException("客户端 ID 已被使用，请更换其他 ID");
         }
-        authorizationService.changeClientVersion(record.getClientId());
+        versionService.changeClientVersion(record.getClientId());
         return true;
     }
 
@@ -108,14 +109,15 @@ public class SysOauthClientDetailsServiceImpl extends ServiceImpl<SysOauthClient
     @Transactional(rollbackFor = Exception.class)
     public Boolean removeByClientId(String clientId) {
         SysOauthClientDetails existing = getOne(Wrappers.<SysOauthClientDetails>lambdaQuery()
-                .eq(SysOauthClientDetails::getClientId, clientId).last("FOR UPDATE"));
+                .eq(SysOauthClientDetails::getClientId, clientId)
+                .last("FOR UPDATE"));
         if (existing == null || !existing.getClientId().equals(clientId)) {
             throw new ServiceException("客户端不存在");
         }
         if (!removeById(existing.getId())) {
             return false;
         }
-        authorizationService.changeClientVersion(existing.getClientId());
+        versionService.changeClientVersion(existing.getClientId());
         return true;
     }
 
@@ -126,7 +128,8 @@ public class SysOauthClientDetailsServiceImpl extends ServiceImpl<SysOauthClient
             throw new ServiceException("缺少客户端主键");
         }
         SysOauthClientDetails existing = getOne(Wrappers.<SysOauthClientDetails>lambdaQuery()
-                .eq(SysOauthClientDetails::getId, clientDetails.getId()).last("FOR UPDATE"));
+                .eq(SysOauthClientDetails::getId, clientDetails.getId())
+                .last("FOR UPDATE"));
         if (existing == null || !existing.getClientId().equals(clientDetails.getClientId())) {
             throw new ServiceException("客户端不存在或客户端 ID 已改变，请刷新后重试");
         }
@@ -135,7 +138,7 @@ public class SysOauthClientDetailsServiceImpl extends ServiceImpl<SysOauthClient
                 .eq(SysOauthClientDetails::getId, existing.getId())
                 .set(record.getRefreshTokenValidity() == null, SysOauthClientDetails::getRefreshTokenValidity, null));
         if (updated && securityChanged(existing, record)) {
-            authorizationService.changeClientVersion(existing.getClientId());
+            versionService.changeClientVersion(existing.getClientId());
         }
         return updated;
     }
@@ -153,9 +156,11 @@ public class SysOauthClientDetailsServiceImpl extends ServiceImpl<SysOauthClient
         Set<String> grants = csvValues(current.getAuthorizedGrantTypes());
         if (!grants.equals(csvValues(previous.getAuthorizedGrantTypes()))
                 || !csvValues(previous.getScope()).equals(csvValues(current.getScope()))
-                || !Objects.equals(Objects.requireNonNullElse(previous.getAccessTokenValidity(), 900), current.getAccessTokenValidity())
+                || !Objects.equals(Objects.requireNonNullElse(previous.getAccessTokenValidity(), 900),
+                        current.getAccessTokenValidity())
                 || !before.clientType().equals(after.clientType())
-                || (!after.isPublicClient() && !Objects.equals(previous.getClientSecret(), current.getClientSecret()))) {
+                || (!after.isPublicClient()
+                        && !Objects.equals(previous.getClientSecret(), current.getClientSecret()))) {
             return true;
         }
         if (grants.contains("client_credentials")) {
@@ -164,7 +169,8 @@ public class SysOauthClientDetailsServiceImpl extends ServiceImpl<SysOauthClient
         return !csvValues(previous.getWebServerRedirectUri()).equals(csvValues(current.getWebServerRedirectUri()))
                 || !Objects.equals(previous.getAutoapprove(), current.getAutoapprove())
                 || (grants.contains("refresh_token") && !Objects.equals(
-                        Objects.requireNonNullElse(previous.getRefreshTokenValidity(), 604800), current.getRefreshTokenValidity()))
+                        Objects.requireNonNullElse(previous.getRefreshTokenValidity(), 604800),
+                        current.getRefreshTokenValidity()))
                 || !before.allowedLoginTypes().equals(after.allowedLoginTypes())
                 || !before.loginPolicy().equals(after.loginPolicy())
                 || ("LIMITED".equals(after.loginPolicy()) && before.maxSessions() != after.maxSessions())
@@ -189,9 +195,11 @@ public class SysOauthClientDetailsServiceImpl extends ServiceImpl<SysOauthClient
         record.setAutoapprove("true".equals(input.getAutoapprove()) ? "true" : "false");
         record.setAccessTokenValidity(input.getAccessTokenValidity() == null ? 900 : input.getAccessTokenValidity());
         if (input.getAuthorizedGrantTypes().contains("refresh_token")) {
-            record.setRefreshTokenValidity(input.getRefreshTokenValidity() == null ? 604800 : input.getRefreshTokenValidity());
+            record.setRefreshTokenValidity(
+                    input.getRefreshTokenValidity() == null ? 604800 : input.getRefreshTokenValidity());
         }
-        record.setAdditionalInformation(policy.mergeWith(existing == null ? null : existing.getAdditionalInformation()));
+        record.setAdditionalInformation(
+                policy.mergeWith(existing == null ? null : existing.getAdditionalInformation()));
         record.setClientSecret(resolveSecret(policy, input.getClientSecret(), existing));
         return record;
     }

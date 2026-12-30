@@ -72,8 +72,5 @@ public class SysUser implements Serializable {
     @Schema(description = "开源中国唯一标识")
     private String oscId;
 
-    @Schema(description = "网易云信Token")
-    private String yxToken;
-
     private Date lastPwdUpdateTime;
 }

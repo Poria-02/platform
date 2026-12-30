@@ -16,14 +16,18 @@ import java.util.stream.Collectors;
 
 @RequiredArgsConstructor
 @Service
-public class SysDeptRelationServiceImpl extends ServiceImpl<SysDeptRelationMapper, SysDeptRelation> implements SysDeptRelationService {
+public class SysDeptRelationServiceImpl extends ServiceImpl<SysDeptRelationMapper, SysDeptRelation>
+        implements SysDeptRelationService {
 
     private final SysDeptRelationMapper sysDeptRelationMapper;
 
+    @Override
     @Transactional(rollbackFor = {Exception.class})
     public void insertDeptRelation(SysDept sysDept) {
-        List<SysDeptRelation> relationList = this.sysDeptRelationMapper.selectList(Wrappers.<SysDeptRelation>lambdaQuery()
-                        .eq(SysDeptRelation::getDescendant, sysDept.getParentId())).stream()
+        List<SysDeptRelation> relationList = this.sysDeptRelationMapper
+                .selectList(Wrappers.<SysDeptRelation>lambdaQuery()
+                        .eq(SysDeptRelation::getDescendant, sysDept.getParentId()))
+                .stream()
                 .peek((relation) -> relation.setDescendant(sysDept.getDeptId()))
                 .collect(Collectors.toList());
         if (CollUtil.isNotEmpty(relationList)) {
@@ -36,11 +40,13 @@ public class SysDeptRelationServiceImpl extends ServiceImpl<SysDeptRelationMappe
         this.sysDeptRelationMapper.insert(own);
     }
 
-    public void deleteAllDeptRealtion(Long id) {
+    @Override
+    public void deleteAllDeptRelation(Long id) {
         this.baseMapper.deleteDeptRelationsById(id);
     }
 
-    public void updateDeptRealtion(SysDeptRelation relation) {
+    @Override
+    public void updateDeptRelation(SysDeptRelation relation) {
         this.baseMapper.updateDeptRelations(relation);
     }
 }

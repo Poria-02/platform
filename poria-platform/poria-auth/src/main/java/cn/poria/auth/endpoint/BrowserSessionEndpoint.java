@@ -6,7 +6,7 @@ import cn.poria.auth.support.plat.BrowserAuthorizationFilter;
 import cn.poria.auth.support.plat.PlatUserServiceContext;
 import cn.poria.common.core.util.R;
 import cn.poria.common.security.service.PlatLoginModel;
-import cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService;
+import cn.poria.common.security.service.PlatSessionRegistry;
 import cn.poria.common.security.service.PlatUser;
 import cn.poria.common.security.util.SecurityUtils;
 import cn.poria.upms.api.dto.OAuthClientPolicy;
@@ -25,6 +25,7 @@ import org.springframework.security.core.AuthenticationException;
 import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.server.authorization.OAuth2Authorization;
+import org.springframework.security.oauth2.server.authorization.OAuth2AuthorizationService;
 import org.springframework.security.oauth2.server.authorization.OAuth2TokenType;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClient;
 import org.springframework.security.oauth2.server.authorization.client.RegisteredClientRepository;
@@ -53,12 +54,14 @@ public class BrowserSessionEndpoint {
 
     private final RegisteredClientRepository clients;
     private final PlatUserServiceContext channels;
-    private final PlatRedisOAuth2AuthorizationService sessions;
+    private final PlatSessionRegistry sessions;
+    private final OAuth2AuthorizationService authorizations;
     private final SecurityContextRepository contexts;
 
     @GetMapping("/context")
     @Operation(summary = "读取本次登录或授权确认所需的公开信息")
-    public R<Map<String, Object>> context(@RequestParam(required = false) String flow, HttpSession session, CsrfToken csrf) {
+    public R<Map<String, Object>> context(@RequestParam(required = false) String flow,
+            HttpSession session, CsrfToken csrf) {
         Map<String, Object> data = new HashMap<>();
         data.put("csrfToken", csrf.getToken());
         if (flow == null) {
@@ -81,9 +84,10 @@ public class BrowserSessionEndpoint {
 
     @PostMapping("/login")
     @Operation(summary = "校验渠道凭据并建立浏览器会话")
-    public R<Boolean> login(@RequestBody PlatLoginModel model,
-                            @CookieValue(name = LOGOUT_COOKIE, required = false) String logoutCookie,
-                            HttpServletRequest request, HttpServletResponse response) {
+    public R<Boolean> login(
+            @RequestBody PlatLoginModel model,
+            @CookieValue(name = LOGOUT_COOKIE, required = false) String logoutCookie,
+            HttpServletRequest request, HttpServletResponse response) {
         HttpSession session = request.getSession();
         BrowserAuthorization pending = BrowserAuthorization.get(session, model.getFlow());
         if (pending == null || pending.query() == null) {
@@ -135,7 +139,7 @@ public class BrowserSessionEndpoint {
     @PostMapping("/activity")
     @Operation(summary = "用户操作后更新空闲时间，静默换码不延长空闲时间")
     public R<Boolean> activity(@RequestHeader(value = "Authorization", required = false) String bearer,
-                               Authentication identity) {
+            Authentication identity) {
         PlatUser owner = owner(bearer);
         PlatUser current = SecurityUtils.getUser(identity);
         if (owner == null || current == null || current.getSessionId() == null
@@ -148,10 +152,11 @@ public class BrowserSessionEndpoint {
 
     @PostMapping("/logout")
     @Operation(summary = "注销当前浏览器及其关联的应用授权")
-    public R<Boolean> logout(@RequestHeader(value = "Authorization", required = false) String bearer,
-                             @RequestHeader(value = "X-Expected-Session-Id", required = false) String expected,
-                             @CookieValue(name = LOGOUT_COOKIE, required = false) String logoutCookie,
-                             Authentication identity, HttpSession session) {
+    public R<Boolean> logout(
+            @RequestHeader(value = "Authorization", required = false) String bearer,
+            @RequestHeader(value = "X-Expected-Session-Id", required = false) String expected,
+            @CookieValue(name = LOGOUT_COOKIE, required = false) String logoutCookie,
+            Authentication identity, HttpSession session) {
         PlatUser owner = owner(bearer);
         PlatUser current = SecurityUtils.getUser(identity);
         String target = expected;
@@ -184,7 +189,7 @@ public class BrowserSessionEndpoint {
         if (token.isBlank()) {
             return null;
         }
-        OAuth2Authorization grant = sessions.findByToken(token, OAuth2TokenType.ACCESS_TOKEN);
+        OAuth2Authorization grant = authorizations.findByToken(token, OAuth2TokenType.ACCESS_TOKEN);
         if (grant == null || grant.getAccessToken() == null || !grant.getAccessToken().isActive()) {
             return null;
         }

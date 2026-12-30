@@ -3,9 +3,9 @@ package cn.poria.upms.service.impl;
 import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.data.datascope.DataScope;
+import cn.poria.upms.api.constant.DictionaryType;
 import cn.poria.upms.api.entity.SysTreeDict;
 import cn.poria.upms.api.entity.SysTreeDictItem;
-import cn.poria.upms.api.constant.DictionaryType;
 import cn.poria.upms.api.vo.request.treeDict.DictQueryModel;
 import cn.poria.upms.mapper.SysTreeDictItemMapper;
 import cn.poria.upms.mapper.SysTreeDictMapper;
@@ -33,14 +33,17 @@ public class SysTreeDictServiceImpl extends ServiceImpl<SysTreeDictMapper, SysTr
     @Autowired
     private SysTreeDictItemMapper treeDictItemMapper;
 
+    @Override
     public Optional<SysTreeDict> findById(String id) {
         return Optional.ofNullable(this.treeDictMapper.selectById(id));
     }
 
+    @Override
     public Optional<SysTreeDict> findUserDictById(String id) {
         return Optional.ofNullable(this.treeDictMapper.findById(id, new DataScope()));
     }
 
+    @Override
     public Optional<SysTreeDict> findByCode(String code) {
         LambdaQueryWrapper<SysTreeDict> where = Wrappers.lambdaQuery();
         where.eq(SysTreeDict::getCode, code);
@@ -48,6 +51,7 @@ public class SysTreeDictServiceImpl extends ServiceImpl<SysTreeDictMapper, SysTr
         return Optional.ofNullable(this.treeDictMapper.selectOne(where));
     }
 
+    @Override
     public IPage<SysTreeDict> page(DictQueryModel queryModel) {
         LambdaQueryWrapper<SysTreeDict> where = Wrappers.lambdaQuery();
         where.like(StrUtil.isNotBlank(queryModel.getCode()), SysTreeDict::getCode, queryModel.getCode());
@@ -57,6 +61,7 @@ public class SysTreeDictServiceImpl extends ServiceImpl<SysTreeDictMapper, SysTr
         return this.page(page, where);
     }
 
+    @Override
     @Transactional(rollbackFor = {Exception.class})
     @CacheEvict(value = {CacheConstants.TREE_DICT_DETAILS_LIST, CacheConstants.TREE_DICT_DETAILS_TREE,
             CacheConstants.TREE_DICT_DETAILS_CITY}, allEntries = true)
@@ -65,13 +70,16 @@ public class SysTreeDictServiceImpl extends ServiceImpl<SysTreeDictMapper, SysTr
         return this.removeById(id);
     }
 
+    @Override
     public List<DictionaryType> getAllType() {
         return DictionaryType.ALL;
     }
 
+    @Override
     public List<SysTreeDictItem> findItems(String dictId, String name) {
         LambdaQueryWrapper<SysTreeDictItem> where = Wrappers.lambdaQuery();
-        where.eq(SysTreeDictItem::getDictId, dictId).orderByAsc(SysTreeDictItem::getSort);
+        where.eq(SysTreeDictItem::getDictId, dictId)
+                .orderByAsc(SysTreeDictItem::getSort);
         if (!StrUtil.isEmpty(name)) {
             where.likeRight(SysTreeDictItem::getName, name);
         }
@@ -79,6 +87,7 @@ public class SysTreeDictServiceImpl extends ServiceImpl<SysTreeDictMapper, SysTr
         return this.treeDictItemMapper.selectList(where);
     }
 
+    @Override
     public List<SysTreeDictItem> findItemsByPid(String dictId, String pid) {
         LambdaQueryWrapper<SysTreeDictItem> where = Wrappers.lambdaQuery();
         where.eq(SysTreeDictItem::getDictId, dictId);
@@ -87,10 +96,12 @@ public class SysTreeDictServiceImpl extends ServiceImpl<SysTreeDictMapper, SysTr
         return this.treeDictItemMapper.selectList(where);
     }
 
+    @Override
     public Optional<SysTreeDictItem> findItem(String id) {
         return Optional.ofNullable(this.treeDictItemMapper.selectById(id));
     }
 
+    @Override
     public SysTreeDictItem saveItem(SysTreeDictItem item) {
         item.setIsDelete(0);
         item.setCreateTime(new Date());
@@ -99,6 +110,7 @@ public class SysTreeDictServiceImpl extends ServiceImpl<SysTreeDictMapper, SysTr
         return item;
     }
 
+    @Override
     public SysTreeDictItem updateItem(SysTreeDictItem item) {
         item.setUpdateTime(new Date());
         this.treeDictItemMapper.updateById(item);

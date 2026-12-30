@@ -18,6 +18,7 @@ import java.util.List;
 
 @FeignClient(name = "remoteDeptService", url = ServiceNameConstants.UPMS_SERVICE)
 public interface RemoteDeptService {
+
     @PostMapping("/dept")
     R<SysDept> save(@RequestBody @Valid SysDept sysDept);
 

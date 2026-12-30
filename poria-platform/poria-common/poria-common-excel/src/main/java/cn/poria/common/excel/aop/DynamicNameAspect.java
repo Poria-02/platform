@@ -20,19 +20,18 @@ import org.springframework.web.context.request.RequestContextHolder;
 @RequiredArgsConstructor
 public class DynamicNameAspect {
 
-	public static final String EXCEL_NAME_KEY = "__EXCEL_NAME_KEY__";
+    public static final String EXCEL_NAME_KEY = "__EXCEL_NAME_KEY__";
 
-	private final NameProcessor processor;
+    private final NameProcessor processor;
 
-	@Before("@annotation(excel)")
-	public void around(JoinPoint point, ResponseExcel excel) {
-		RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
-		if (attributes == null || !StringUtils.hasText(excel.name())) {
-			return;
-		}
-		MethodSignature signature = (MethodSignature) point.getSignature();
-		String name = processor.doDetermineName(point.getArgs(), signature.getMethod(), excel.name());
-		attributes.setAttribute(EXCEL_NAME_KEY, name, RequestAttributes.SCOPE_REQUEST);
-	}
-
+    @Before("@annotation(excel)")
+    public void around(JoinPoint point, ResponseExcel excel) {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        if (attributes == null || !StringUtils.hasText(excel.name())) {
+            return;
+        }
+        MethodSignature signature = (MethodSignature) point.getSignature();
+        String name = processor.doDetermineName(point.getArgs(), signature.getMethod(), excel.name());
+        attributes.setAttribute(EXCEL_NAME_KEY, name, RequestAttributes.SCOPE_REQUEST);
+    }
 }

@@ -6,121 +6,86 @@ import cn.hutool.core.util.StrUtil;
  * 按姓名、证件号和手机号等规则生成带掩码的字符串。
  */
 public class DesensitizedUtils {
-	/**
-	 * 对字符串进行脱敏操作
-	 * @param origin          原始字符串
-	 * @param prefixNoMaskLen 左侧需要保留几位明文字段
-	 * @param suffixNoMaskLen 右侧需要保留几位明文字段
-	 * @param maskStr         用于遮罩的字符串, 如'*'
-	 * @return 脱敏后结果
-	 */
-	public static String desValue(String origin, int prefixNoMaskLen, int suffixNoMaskLen, String maskStr) {
-		if (origin == null) {
-			return null;
-		}
 
-		int start = Math.max(0, prefixNoMaskLen);
-		int end = origin.length() - Math.max(0, suffixNoMaskLen);
-		if (start >= end) {
-			return origin;
-		}
-		String mask = String.valueOf(maskStr).repeat(end - start);
-		return origin.substring(0, start) + mask + origin.substring(end);
-	}
+    /**
+     * 保留指定长度的前后缀，对中间每个字符重复一次掩码。
+     *
+     * @param origin 原文，可以为空
+     * @param prefixNoMaskLen 保留的前缀长度，负数按 0 处理
+     * @param suffixNoMaskLen 保留的后缀长度，负数按 0 处理
+     * @param maskStr 每个被遮盖字符使用的替换文本
+     * @return 前后缀覆盖全文时返回原文，否则返回脱敏后的文本
+     */
+    public static String desValue(String origin, int prefixNoMaskLen, int suffixNoMaskLen, String maskStr) {
+        if (origin == null) {
+            return null;
+        }
 
-	/**
-	 * 【中文姓名】只显示最后一个汉字，其他隐藏为星号，比如：**梦
-	 * @param fullName 姓名
-	 * @return 结果
-	 */
-	public static String chineseName(String fullName) {
-		return desValue(fullName, 0, 1, "*");
-	}
+        int start = Math.max(0, prefixNoMaskLen);
+        int end = origin.length() - Math.max(0, suffixNoMaskLen);
+        if (start >= end) {
+            return origin;
+        }
+        String mask = String.valueOf(maskStr).repeat(end - start);
+        return origin.substring(0, start) + mask + origin.substring(end);
+    }
 
-	/**
-	 * 【身份证号】显示前六位, 四位，其他隐藏。共计18位或者15位，比如：340304*******1234
-	 * @param id 身份证号码
-	 * @return 结果
-	 */
-	public static String idCardNum(String id) {
-		return desValue(id, 6, 4, "*");
-	}
+    /** 姓名只保留最后一位。 */
+    public static String chineseName(String fullName) {
+        return desValue(fullName, 0, 1, "*");
+    }
 
-	/**
-	 * 【固定电话】后四位，其他隐藏，比如 ****1234
-	 * @param num 固定电话
-	 * @return 结果
-	 */
-	public static String fixedPhone(String num) {
-		return desValue(num, 0, 4, "*");
-	}
+    /** 身份证号保留前六位和后四位。 */
+    public static String idCardNum(String id) {
+        return desValue(id, 6, 4, "*");
+    }
 
-	/**
-	 * 【手机号码】前三位，后四位，其他隐藏，比如135****6810
-	 * @param num 手机号码
-	 * @return 结果
-	 */
-	public static String mobilePhone(String num) {
-		return desValue(num, 3, 4, "*");
-	}
+    /** 固定电话保留后四位。 */
+    public static String fixedPhone(String num) {
+        return desValue(num, 0, 4, "*");
+    }
 
-	/**
-	 * 【地址】只显示到地区，不显示详细地址，比如：北京市海淀区****
-	 * @param address 地址
-	 * @return 结果
-	 */
-	public static String address(String address) {
-		return desValue(address, 6, 0, "*");
-	}
+    /** 手机号保留前三位和后四位。 */
+    public static String mobilePhone(String num) {
+        return desValue(num, 3, 4, "*");
+    }
 
-	/**
-	 * 【电子邮箱 邮箱前缀仅显示第一个字母，前缀其他隐藏，用星号代替，@及后面的地址显示，比如：d**@126.com
-	 * @param email 电子邮箱
-	 * @return 结果
-	 */
-	public static String email(String email) {
-		if (email == null) {
-			return null;
-		}
+    /** 地址固定保留前六个字符，其余用星号替换。 */
+    public static String address(String address) {
+        return desValue(address, 6, 0, "*");
+    }
 
-		int index = StrUtil.indexOf(email, '@');
-		if (index <= 1) {
-			return email;
-		}
+    /** 邮箱保留首字符和域名，缺少分隔符或前缀不足两位时返回原文。 */
+    public static String email(String email) {
+        if (email == null) {
+            return null;
+        }
 
-		String preEmail = desValue(email.substring(0, index), 1, 0, "*");
-		return preEmail + email.substring(index);
-	}
+        int index = StrUtil.indexOf(email, '@');
+        if (index <= 1) {
+            return email;
+        }
 
-	/**
-	 * 【银行卡号】前六位，后四位，其他用星号隐藏每位1个星号，比如：622260**********1234
-	 * @param cardNum 银行卡号
-	 * @return 结果
-	 */
-	public static String bankCard(String cardNum) {
-		return desValue(cardNum, 6, 4, "*");
-	}
+        String preEmail = desValue(email.substring(0, index), 1, 0, "*");
+        return preEmail + email.substring(index);
+    }
 
-	/**
-	 * 【密码】密码的全部字符都用*代替，比如：******
-	 * @param password 密码
-	 * @return 结果
-	 */
-	public static String password(String password) {
-		return password == null ? null : "******";
-	}
+    /** 银行卡号保留前六位和后四位。 */
+    public static String bankCard(String cardNum) {
+        return desValue(cardNum, 6, 4, "*");
+    }
 
-	/**
-	 *【密钥】密钥除了最后三位，全部都用*代替，比如：***xdS
-	 * 脱敏后长度为6，如果明文长度不足三位，则按实际长度显示，剩余位置补*
-	 * @param key 密钥
-	 * @return 结果
-	 */
-	public static String key(String key) {
-		if (key == null) {
-			return null;
-		}
-		String suffix = key.substring(Math.max(0, key.length() - 3));
-		return "*".repeat(6 - suffix.length()) + suffix;
-	}
+    /** 密码有值时统一显示为六个星号，隐藏实际长度。 */
+    public static String password(String password) {
+        return password == null ? null : "******";
+    }
+
+    /** 密钥最多保留末三位，左侧用星号补足六位。 */
+    public static String key(String key) {
+        if (key == null) {
+            return null;
+        }
+        String suffix = key.substring(Math.max(0, key.length() - 3));
+        return "*".repeat(6 - suffix.length()) + suffix;
+    }
 }

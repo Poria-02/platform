@@ -7,12 +7,13 @@ import java.io.Serial;
  */
 public class ValidateCodeException extends RuntimeException {
 
-	@Serial
-	private static final long serialVersionUID = -7285211528095468156L;
+    @Serial
+    private static final long serialVersionUID = -7285211528095468156L;
 
-	public ValidateCodeException() {}
+    public ValidateCodeException() {
+    }
 
-	public ValidateCodeException(String msg) {
-		super(msg);
-	}
+    public ValidateCodeException(String msg) {
+        super(msg);
+    }
 }

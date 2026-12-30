@@ -27,7 +27,7 @@ public class SqlFilterArgumentResolver implements HandlerMethodArgumentResolver 
 
     @Override
     public Page<?> resolveArgument(MethodParameter parameter, ModelAndViewContainer mavContainer,
-                                   NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
+            NativeWebRequest webRequest, WebDataBinderFactory binderFactory) {
         Page<?> page = new Page<>();
         String current = webRequest.getParameter("current");
         if (StrUtil.isNotBlank(current)) {

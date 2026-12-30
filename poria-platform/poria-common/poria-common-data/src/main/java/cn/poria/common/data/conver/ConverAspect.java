@@ -2,14 +2,14 @@ package cn.poria.common.data.conver;
 
 import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.util.R;
+import cn.poria.common.core.util.WebUtils;
 import cn.poria.common.data.conver.annotation.ConverData;
 import cn.poria.common.data.conver.annotation.ConverDatas;
 import cn.poria.common.data.conver.dao.ConverDao;
 import cn.poria.common.data.conver.model.ConverReq;
-import cn.poria.common.data.conver.model.ConverResult;
-import cn.poria.common.data.util.EncryptTypeUtil;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import jakarta.annotation.Resource;
+import jakarta.servlet.http.HttpServletRequest;
 import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.annotation.AfterReturning;
 import org.aspectj.lang.annotation.Aspect;
@@ -23,98 +23,127 @@ import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
 
 import java.net.URI;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 
-/** 每条转换规则按结果中的键批量查询一次，再将对应的值回填到目标字段。 */
+/** 按结果中的键批量查询本地或远程数据，再回填目标字段。 */
 @Aspect
 @Component
 @Slf4j
 public class ConverAspect {
 
-	private final ExpressionParser parser = new SpelExpressionParser();
+    private final ExpressionParser parser = new SpelExpressionParser();
 
-	@Resource
-	private Environment environment;
+    @Resource
+    private Environment environment;
 
-	@Autowired(required = false)
-	private ConverDao converDao;
+    @Autowired(required = false)
+    private ConverDao converDao;
 
-	@Lazy
-	@Resource
-	private RemoteConverService remoteConverService;
+    @Lazy
+    @Resource
+    private RemoteConverService remoteConverService;
 
-	@AfterReturning(pointcut = "@annotation(rules)", returning = "result")
-	public void fillFields(Object result, ConverDatas rules) {
-		for (ConverData rule : rules.value()) {
-			fillField(result, rule);
-		}
-	}
+    @AfterReturning(pointcut = "@annotation(rules)", returning = "result")
+    public void fillFields(Object result, ConverDatas rules) {
+        List<?> rows = rows(result);
+        for (ConverData rule : rules.value()) {
+            fill(rows, rule);
+        }
+    }
 
-	@AfterReturning(pointcut = "@annotation(rule)", returning = "result")
-	public void fillField(Object result, ConverData rule) {
-		Object data = result instanceof R<?> response ? response.getData() : result;
-		if (data instanceof IPage<?> page) {
-			data = page.getRecords();
-		}
-		if (data == null) {
-			return;
-		}
+    @AfterReturning(pointcut = "@annotation(rule)", returning = "result")
+    public void fillField(Object result, ConverData rule) {
+        fill(rows(result), rule);
+    }
 
-		List<?> rows = data instanceof List<?> list ? list : List.of(data);
-		Expression key = parser.parseExpression(rule.key());
-		Set<String> keys = new HashSet<>();
-		for (Object row : rows) {
-			String value = key.getValue(row, String.class);
-			if (value != null) {
-				keys.add(value);
-			}
-		}
-		if (keys.isEmpty()) {
-			return;
-		}
+    private void fill(List<?> rows, ConverData rule) {
+        if (rows.isEmpty()) {
+            return;
+        }
 
-		String fieldName = StrUtil.blankToDefault(rule.value(), rule.key().replace("Id", "Name"));
-		String dbKey = StrUtil.isBlank(rule.dbKey()) ? columnName(rule.key()) : rule.dbKey();
-		String dbValue = StrUtil.isBlank(rule.dbValue()) ? columnName(fieldName) : rule.dbValue();
-		Map<String, String> values;
-		if (StrUtil.isBlank(rule.serviceId())) {
-			if (converDao == null) {
-				log.error("数据转换不支持本地查询，请配置 MapperScan");
-				return;
-			}
-			List<ConverResult> matches = converDao.convertData(keys, rule.table(), dbKey, dbValue, rule.condition());
-			if (CollectionUtils.isEmpty(matches)) {
-				return;
-			}
-			values = new HashMap<>();
-			for (ConverResult match : matches) {
-				values.putIfAbsent(match.getKey(), match.getValue());
-			}
-		} else {
-			URI serviceUri = URI.create(environment.resolveRequiredPlaceholders(rule.serviceId()));
-			ConverReq request = new ConverReq(dbKey, dbValue, rule.table(), keys, rule.condition());
-			R<Map<String, String>> response = remoteConverService.convert(serviceUri, request);
-			if (response == null || !response.isSuccess() || CollectionUtils.isEmpty(response.getData())) {
-				return;
-			}
-			values = response.getData();
-		}
+        Expression key = parser.parseExpression(rule.key());
+        Set<String> keys = new HashSet<>();
+        for (Object row : rows) {
+            String value = key.getValue(row, String.class);
+            if (StrUtil.isNotBlank(value)) {
+                keys.add(value);
+            }
+        }
+        if (keys.isEmpty()) {
+            return;
+        }
 
-		Expression field = parser.parseExpression(fieldName);
-		boolean decrypt = "cus_user_patient".equals(rule.table()) && "idcard".equals(rule.dbValue());
-		for (Object row : rows) {
-			String value = values.get(key.getValue(row, String.class));
-			if (value != null) {
-				field.setValue(row, decrypt ? EncryptTypeUtil.getResultDecrypt(value) : value);
-			}
-		}
-	}
+        String fieldName = StrUtil.isBlank(rule.value()) ? rule.key().replaceFirst("Id$", "Name") : rule.value();
+        String dbKey = StrUtil.isBlank(rule.dbKey()) ? columnName(rule.key()) : rule.dbKey();
+        String dbValue = StrUtil.isBlank(rule.dbValue()) ? columnName(fieldName) : rule.dbValue();
+        ConverReq request = new ConverReq(dbKey, dbValue, rule.table(), keys, rule.condition());
+        Map<String, String> values;
+        if (StrUtil.isBlank(rule.serviceId())) {
+            if (converDao == null) {
+                log.error("当前服务未配置本地查询，请检查 Mapper 扫描或指定 serviceId");
+                return;
+            }
+            values = converDao.convertData(request);
+        } else {
+            URI serviceUri = URI.create(environment.resolveRequiredPlaceholders(rule.serviceId()));
+            values = responseData(remoteConverService.convert(serviceUri, request));
+        }
+        if (CollectionUtils.isEmpty(values)) {
+            return;
+        }
 
-	private String columnName(String field) {
-		return StrUtil.toSymbolCase(field.substring(field.lastIndexOf('.') + 1), '_');
-	}
+        Expression field = parser.parseExpression(fieldName);
+        for (Object row : rows) {
+            String code = key.getValue(row, String.class);
+            String value = StrUtil.isBlank(code) ? null : values.get(code);
+            if (StrUtil.isNotBlank(value)) {
+                field.setValue(row, value);
+            }
+        }
+    }
+
+    private String columnName(String field) {
+        return StrUtil.toSymbolCase(field.substring(field.lastIndexOf('.') + 1), '_');
+    }
+
+    /** 失败响应不参与回填，包括原接口和回填使用的远程接口。 */
+    static <T> T responseData(R<T> response) {
+        return response != null && response.isSuccess() ? response.getData() : null;
+    }
+
+    /** 统一提取待回填记录，保留分页和响应对象本身。 */
+    static List<?> rows(Object result) {
+        if (result instanceof R<?> response) {
+            result = responseData(response);
+        }
+        if (result instanceof IPage<?> page) {
+            result = page.getRecords();
+        }
+        if (result instanceof Collection<?> records) {
+            return records.stream().filter(Objects::nonNull).toList();
+        }
+        return result == null ? List.of() : List.of(result);
+    }
+
+    /** 字典和标签按切面分开存放。没有 HTTP 请求时，仅在当前批次内复用。 */
+    @SuppressWarnings("unchecked")
+    static <T> Map<String, T> requestCache(Class<?> aspect) {
+        HttpServletRequest request = WebUtils.getRequest();
+        if (request == null) {
+            return new HashMap<>();
+        }
+        String name = aspect.getName();
+        Map<String, T> cache = (Map<String, T>) request.getAttribute(name);
+        if (cache == null) {
+            cache = new HashMap<>();
+            request.setAttribute(name, cache);
+        }
+        return cache;
+    }
 }

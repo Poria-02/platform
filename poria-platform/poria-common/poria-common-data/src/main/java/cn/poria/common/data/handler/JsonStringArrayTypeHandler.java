@@ -52,5 +52,4 @@ public class JsonStringArrayTypeHandler extends BaseTypeHandler<String[]> {
         String reString = cs.getString(columnIndex);
         return Convert.toStrArray(reString);
     }
-
 }

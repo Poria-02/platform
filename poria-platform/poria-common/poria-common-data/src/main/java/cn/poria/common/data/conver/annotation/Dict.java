@@ -12,30 +12,15 @@ import java.lang.annotation.*;
 @Documented
 public @interface Dict {
 
+    /** 普通列表字典或分级字典。 */
+    DictType dictType() default DictType.ITEM;
 
-	/**
-	 * 字典类型
-	 * @return
-	 */
-	DictType dictType() default DictType.ITEM;
+    /** 字典编码。 */
+    String dictCode();
 
-	/**
-	 * 字典编码
-	 * @return
-	 */
-	String dictCode();
+    /** 返回对象中保存字典值的字段路径。 */
+    String key();
 
-	/**
-	 * 字典code取值字段
-	 * @return
-	 */
-	String key();
-
-	/**
-	 * 字典值绑定字段
-	 * @return
-	 */
-	String value();
-
-
+    /** 回填字典名称的字段路径。 */
+    String value();
 }

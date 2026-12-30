@@ -7,118 +7,65 @@ import cn.poria.common.core.constant.enums.LoginTypeEnum;
  */
 public interface CacheConstants {
 
+    /** 访问令牌索引前缀，在线令牌列表按此前缀扫描。 */
+    String PROJECT_OAUTH_ACCESS = "token::access_token";
 
-	/**
-	 * oauth 缓存前缀
-	 */
-	String PROJECT_OAUTH_ACCESS = "token::access_token";
+    /** 添加此前缀的缓存由各租户共享。 */
+    String GLOBALLY = "gl:";
 
+    /** 图形验证码及短信验证码的公共键前缀。 */
+    String DEFAULT_CODE_KEY = "DEFAULT_CODE_KEY:";
 
-	/**
-	 * 全局缓存，在缓存名称上加上该前缀表示该缓存不区分租户，比如:
-	 */
-	String GLOBALLY = "gl:";
+    /** 按请求来源限制短信发送频率的键前缀。 */
+    String SMS_LIMIT_KEY = "black_limit:";
 
-	/**
-	 * 验证码前缀
-	 */
-	String DEFAULT_CODE_KEY = "DEFAULT_CODE_KEY:";
+    /** 短信发送与校验按业务类型和手机号使用同一个键。 */
+    static String smsCodeKey(String type, String mobile) {
+        return DEFAULT_CODE_KEY + LoginTypeEnum.SMS.getType() + "@" + type + "|" + mobile;
+    }
 
-	/**
-	 * 短信验证码发送频率限制
-	 */
-	String SMS_LIMIT_KEY = "black_limit:";
+    String MENU_DETAILS = "menu_details";
 
-	/**
-	 * 短信发送和登录校验共用的验证码键。
-	 */
-	static String smsCodeKey(String type, String mobile) {
-		return DEFAULT_CODE_KEY + LoginTypeEnum.SMS.getType() + "@" + type + "|" + mobile;
-	}
+    String USER_DETAILS = "user_details";
 
-	/**
-	 * 菜单信息缓存
-	 */
-	String MENU_DETAILS = "menu_details";
+    /** 按客户端 ID 保存扩展配置的键前缀。 */
+    String CLIENT_FLAG = "client_config_flag";
 
-	/**
-	 * 用户信息缓存
-	 */
-	String USER_DETAILS = "user_details";
+    /** 通知 UPMS 重新加载客户端配置。 */
+    String CLIENT_REDIS_RELOAD_TOPIC = "upms_redis_client_reload_topic";
 
-	/**
-	 * 客户端配置缓存
-	 */
-	String CLIENT_FLAG = "client_config_flag";
+    String DICT_DETAILS = "dict_details";
 
-	/**
-	 * redis 重新加载客户端信息
-	 */
-	String CLIENT_REDIS_RELOAD_TOPIC = "upms_redis_client_reload_topic";
+    String TAG_ITEMS = "tag_items";
 
+    String APP_VERSION = "app_version";
 
-	/**
-	 * 字典信息缓存
-	 */
-	String DICT_DETAILS = "dict_details";
+    String BANNER_ITEM = "banner_item";
 
-	/**
-	 * 标签信息缓存
-	 */
-	String TAG_ITEMS = "tag_items";
+    /** 分级字典的树、列表和城市列表分别缓存。 */
+    String TREE_DICT_DETAILS_TREE = "tree_dict_details_tree";
+    String TREE_DICT_DETAILS_LIST = "tree_dict_details_list";
+    String TREE_DICT_DETAILS_CITY = "tree_dict_details_city";
 
-	/**
-	 * app版本
-	 */
-	String APP_VERSION = "app_version";
+    /** Spring Boot Admin 的事件键。 */
+    String EVENT_KEY = "event_key";
 
-	/**
-	 * 广告
-	 */
-	String BANNER_ITEM = "banner_item";
+    /** 网关共用的路由快照，按路由 ID 存储。 */
+    String ROUTE_KEY = "gateway_route_key";
 
-	/**
-	 * 分级字典
-	 */
-	String TREE_DICT_DETAILS_TREE = "tree_dict_details_tree";
-	String TREE_DICT_DETAILS_LIST = "tree_dict_details_list";
-	String TREE_DICT_DETAILS_CITY = "tree_dict_details_city";
+    /** 通知 UPMS 从数据库重建 Redis 路由快照。 */
+    String ROUTE_REDIS_RELOAD_TOPIC = "gateway_redis_route_reload_topic";
 
-	/**
-	 * spring boot admin 事件key
-	 */
-	String EVENT_KEY = "event_key";
+    /** 通知网关从 Redis 重新加载本地路由。 */
+    String ROUTE_JVM_RELOAD_TOPIC = "gateway_jvm_route_reload_topic";
 
-	/**
-	 * 路由存放
-	 */
-	String ROUTE_KEY = "gateway_route_key";
+    String PARAMS_DETAILS = "params_details";
 
-	/**
-	 * redis reload 事件
-	 */
-	String ROUTE_REDIS_RELOAD_TOPIC = "gateway_redis_route_reload_topic";
+    /** 消息模板缓存，五分钟过期。 */
+    String MESSAGE_TEMPLATE = "message_template#5m";
 
-	/**
-	 * 内存reload 时间
-	 */
-	String ROUTE_JVM_RELOAD_TOPIC = "gateway_jvm_route_reload_topic";
+    /** 跨租户共享的租户信息。 */
+    String TENANT_DETAILS = GLOBALLY + "tenant_details";
 
-	/**
-	 * 参数缓存
-	 */
-	String PARAMS_DETAILS = "params_details";
-
-	/**
-	 * 通用消息模板缓存，五分钟过期
-	 */
-	String MESSAGE_TEMPLATE = "message_template#5m";
-
-	/**
-	 * 租户缓存 (不区分租户)
-	 */
-	String TENANT_DETAILS = GLOBALLY + "tenant_details";
-
-	String HIS_CONFIG_DETAILS = "hisConfig_details";
-
+    String HIS_CONFIG_DETAILS = "hisConfig_details";
 }

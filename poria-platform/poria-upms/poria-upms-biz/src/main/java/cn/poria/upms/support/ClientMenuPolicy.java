@@ -28,7 +28,8 @@ public final class ClientMenuPolicy {
             SysMenu current = menu;
             while (current != null && visited.add(current.getMenuId())) {
                 if (restricted.contains(current.getMenuId())
-                        || StrUtil.trimToEmpty(current.getPermission()).toLowerCase(Locale.ROOT).startsWith("sys_client_")
+                        || StrUtil.trimToEmpty(current.getPermission()).toLowerCase(Locale.ROOT)
+                                .startsWith("sys_client_")
                         || isClientPage(current, byId)) {
                     restricted.addAll(visited);
                     break;

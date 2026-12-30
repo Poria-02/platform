@@ -4,7 +4,6 @@ import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.config.RedissonConfig;
 import cn.poria.common.core.exception.ServiceException;
 import lombok.RequiredArgsConstructor;
-import lombok.extern.slf4j.Slf4j;
 import org.aspectj.lang.ProceedingJoinPoint;
 import org.aspectj.lang.annotation.Around;
 import org.aspectj.lang.annotation.Aspect;
@@ -26,7 +25,6 @@ import java.util.concurrent.TimeUnit;
 /**
  * 解析请求锁的键表达式，通过 Redisson 获取锁并在方法执行结束后释放。
  */
-@Slf4j
 @Aspect
 @Component
 @RequiredArgsConstructor
@@ -54,9 +52,6 @@ public class RequestLockAspect {
         }
         try {
             return point.proceed();
-        } catch (Exception e) {
-            log.info("请求锁内的方法执行失败", e);
-            throw new ServiceException(e.getMessage());
         } finally {
             // 业务耗时可能超过租期，此时锁可能已由其他请求持有。
             if (lock.isHeldByCurrentThread()) {

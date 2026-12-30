@@ -21,10 +21,7 @@ import cn.poria.common.core.exception.CheckedException;
 import jakarta.servlet.http.Cookie;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import jakarta.validation.constraints.NotNull;
-import lombok.SneakyThrows;
 import lombok.experimental.UtilityClass;
-import lombok.extern.slf4j.Slf4j;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.server.reactive.ServerHttpRequest;
 import org.springframework.util.Assert;
@@ -37,139 +34,79 @@ import org.springframework.web.method.HandlerMethod;
 import java.nio.charset.StandardCharsets;
 import java.util.Objects;
 
-/**
- * 提供请求和响应获取、Cookie 操作、客户端标识解析及 Web 方法注解判断。
- *
- * Miscellaneous utilities for web applications.
- *
- * @author L.cm
- */
-@Slf4j
+/** 提供请求上下文、Cookie、客户端标识和响应体注解相关操作。 */
 @UtilityClass
 public class WebUtils extends org.springframework.web.util.WebUtils {
 
-	private final String BASIC_ = "Basic ";
+    private final String BASIC_PREFIX = "Basic ";
 
-	private final String UNKNOWN = "unknown";
+    /** 方法或控制器声明了 @ResponseBody 时直接写入响应体。 */
+    public boolean isBody(HandlerMethod handlerMethod) {
+        return ClassUtils.getAnnotation(handlerMethod, ResponseBody.class) != null;
+    }
 
-	/**
-	 * 判断是否ajax请求 spring ajax 返回含有 ResponseBody 或者 RestController注解
-	 * @param handlerMethod HandlerMethod
-	 * @return 是否ajax请求
-	 */
-	public boolean isBody(HandlerMethod handlerMethod) {
-		ResponseBody responseBody = ClassUtils.getAnnotation(handlerMethod, ResponseBody.class);
-		return responseBody != null;
-	}
+    /** 从当前请求中读取 Cookie。 */
+    public String getCookieVal(String name) {
+        HttpServletRequest request = getRequest();
+        Assert.notNull(request, "request from RequestContextHolder is null");
+        return getCookieVal(request, name);
+    }
 
-	/**
-	 * 读取cookie
-	 * @param name cookie name
-	 * @return cookie value
-	 */
-	public String getCookieVal(String name) {
-		HttpServletRequest request = WebUtils.getRequest();
-		Assert.notNull(request, "request from RequestContextHolder is null");
-		return getCookieVal(request, name);
-	}
+    public String getCookieVal(HttpServletRequest request, String name) {
+        Cookie cookie = getCookie(request, name);
+        return cookie != null ? cookie.getValue() : null;
+    }
 
-	/**
-	 * 读取cookie
-	 * @param request HttpServletRequest
-	 * @param name cookie name
-	 * @return cookie value
-	 */
-	public String getCookieVal(HttpServletRequest request, String name) {
-		Cookie cookie = getCookie(request, name);
-		return cookie != null ? cookie.getValue() : null;
-	}
+    public void removeCookie(HttpServletResponse response, String key) {
+        setCookie(response, key, null, 0);
+    }
 
-	/**
-	 * 清除 某个指定的cookie
-	 * @param response HttpServletResponse
-	 * @param key cookie key
-	 */
-	public void removeCookie(HttpServletResponse response, String key) {
-		setCookie(response, key, null, 0);
-	}
+    /** Cookie 对整个站点生效，有效期单位为秒。 */
+    public void setCookie(HttpServletResponse response, String name, String value, int maxAgeInSeconds) {
+        Cookie cookie = new Cookie(name, value);
+        cookie.setPath("/");
+        cookie.setMaxAge(maxAgeInSeconds);
+        cookie.setHttpOnly(true);
+        response.addCookie(cookie);
+    }
 
-	/**
-	 * 设置cookie
-	 * @param response HttpServletResponse
-	 * @param name cookie name
-	 * @param value cookie value
-	 * @param maxAgeInSeconds maxage
-	 */
-	public void setCookie(HttpServletResponse response, String name, String value, int maxAgeInSeconds) {
-		Cookie cookie = new Cookie(name, value);
-		cookie.setPath("/");
-		cookie.setMaxAge(maxAgeInSeconds);
-		cookie.setHttpOnly(true);
-		response.addCookie(cookie);
-	}
+    /** 当前线程没有绑定 Servlet 请求时返回 null。 */
+    public HttpServletRequest getRequest() {
+        RequestAttributes attributes = RequestContextHolder.getRequestAttributes();
+        return attributes instanceof ServletRequestAttributes servlet ? servlet.getRequest() : null;
+    }
 
-	/**
-	 * 获取 HttpServletRequest
-	 * @return {HttpServletRequest}
-	 */
-	public HttpServletRequest getRequest() {
-		try {
-			RequestAttributes requestAttributes = RequestContextHolder.currentRequestAttributes();
-			return ((ServletRequestAttributes) requestAttributes).getRequest();
-		} catch (Exception e) {
-			return null;
-		}
-	}
+    /** 获取当前 Servlet 请求关联的响应。 */
+    public HttpServletResponse getResponse() {
+        ServletRequestAttributes attributes = (ServletRequestAttributes) RequestContextHolder.getRequestAttributes();
+        return Objects.requireNonNull(attributes).getResponse();
+    }
 
-	/**
-	 * 获取 HttpServletResponse
-	 * @return {HttpServletResponse}
-	 */
-	public HttpServletResponse getResponse() {
-		return ((ServletRequestAttributes) Objects.requireNonNull(RequestContextHolder.getRequestAttributes())).getResponse();
-	}
+    public String getClientId(ServerHttpRequest request) {
+        return parseClientId(request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION));
+    }
 
-	/**
-	 * 从request 获取CLIENT_ID
-	 * @return
-	 */
-	@SneakyThrows
-	public String getClientId(ServerHttpRequest request) {
-		String header = request.getHeaders().getFirst(HttpHeaders.AUTHORIZATION);
-		return splitClient(header)[0];
-	}
+    public String getClientId() {
+        HttpServletRequest request = getRequest();
+        return request == null ? null : parseClientId(request.getHeader(HttpHeaders.AUTHORIZATION));
+    }
 
-	@SneakyThrows
-	public String getClientId() {
-		if (WebUtils.getRequest() != null) {
-			String header = WebUtils.getRequest().getHeader(HttpHeaders.AUTHORIZATION);
-			return splitClient(header)[0];
-		}
-		return null;
-	}
+    /** Basic 凭据以第一个冒号分隔，只读取客户端标识。 */
+    private String parseClientId(String header) {
+        if (header == null || !header.startsWith(BASIC_PREFIX)) {
+            throw new CheckedException("请求头中client信息为空");
+        }
+        String credentials;
+        try {
+            credentials = Base64.decodeStr(header.substring(BASIC_PREFIX.length()), StandardCharsets.UTF_8);
+        } catch (IllegalArgumentException e) {
+            throw new CheckedException("Failed to decode basic authentication token");
+        }
 
-	@NotNull
-	private static String[] splitClient(String header) {
-		if (header == null || !header.startsWith(BASIC_)) {
-			throw new CheckedException("请求头中client信息为空");
-		}
-		byte[] base64Token = header.substring(6).getBytes(StandardCharsets.UTF_8);
-		byte[] decoded;
-		try {
-			decoded = Base64.decode(base64Token);
-		}
-		catch (IllegalArgumentException e) {
-			throw new CheckedException("Failed to decode basic authentication token");
-		}
-
-		String token = new String(decoded, StandardCharsets.UTF_8);
-
-		int delim = token.indexOf(":");
-
-		if (delim == -1) {
-			throw new CheckedException("Invalid basic authentication token");
-		}
-		return new String[] { token.substring(0, delim), token.substring(delim + 1) };
-	}
-
+        int separator = credentials.indexOf(':');
+        if (separator < 0) {
+            throw new CheckedException("Invalid basic authentication token");
+        }
+        return credentials.substring(0, separator);
+    }
 }

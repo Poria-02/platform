@@ -5,6 +5,7 @@ import cn.poria.upms.api.dto.SensitiveInfo;
 import cn.poria.upms.api.entity.SysSensitiveLog;
 import cn.poria.upms.service.SysSensitiveLogService;
 import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import io.swagger.v3.oas.annotations.Hidden;
 import io.swagger.v3.oas.annotations.Operation;
@@ -16,30 +17,30 @@ import org.springframework.web.bind.annotation.*;
 
 @RestController
 @Tag(name = "敏感信息查询日志")
-@RequestMapping({"/sensitive/log"})
+@RequestMapping("/sensitive/log")
 public class SysSensitiveLogController {
 
     @Resource
     private SysSensitiveLogService sysSensitiveLogService;
 
-    @Operation(summary = "分页查询", description = "分页查询(sys_sensitive_page)")
-    @GetMapping({"/page"})
+    @GetMapping("/page")
     @PreAuthorize("@pms.hasPermission('sys_sensitive_page')")
-    public R selectAll(Page<SysSensitiveLog> page, SysSensitiveLog sysSensitiveLog) {
-        return R.ok(this.sysSensitiveLogService.page(page, new QueryWrapper(sysSensitiveLog)));
+    @Operation(summary = "分页查询敏感信息访问日志", description = "权限：sys_sensitive_page")
+    public R<IPage<SysSensitiveLog>> getSensitiveLogPage(Page<SysSensitiveLog> page, SysSensitiveLog sysSensitiveLog) {
+        return R.ok(this.sysSensitiveLogService.page(page, new QueryWrapper<>(sysSensitiveLog)));
     }
 
-    @Operation(summary = "通过id查询", description = "通过id查询(sys_sensitive_get)")
-    @GetMapping({"/{id}"})
+    @GetMapping("/{id}")
     @PreAuthorize("@pms.hasPermission('sys_sensitive_get')")
-    public R selectOne(@PathVariable String id) {
+    @Operation(summary = "按 ID 查询敏感信息访问日志", description = "权限：sys_sensitive_get")
+    public R<SysSensitiveLog> getSensitiveLogById(@PathVariable String id) {
         return R.ok(this.sysSensitiveLogService.getById(id));
     }
 
-    @PostMapping
     @Hidden
-    @Operation(summary = "新增敏感信息查询日志", description = "新增敏感信息查询日志(sys_sensitive_insert)")
-    public R saveSensitiveLog(@RequestBody @Validated SensitiveInfo sensitiveInfo) {
+    @PostMapping
+    @Operation(summary = "记录敏感信息访问日志")
+    public R<Void> saveSensitiveLog(@RequestBody @Validated SensitiveInfo sensitiveInfo) {
         this.sysSensitiveLogService.saveSensitiveLog(sensitiveInfo);
         return R.ok();
     }

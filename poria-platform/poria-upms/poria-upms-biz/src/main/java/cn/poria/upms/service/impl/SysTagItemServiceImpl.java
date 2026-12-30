@@ -22,31 +22,38 @@ public class SysTagItemServiceImpl extends ServiceImpl<SysTagItemMapper, SysTagI
     @Resource
     private SysTagService tagService;
 
+    @Override
     public List<SysTagItem> selectByKeys(String tagKey) {
         SysTag tag = this.tagService.selectByKey(tagKey);
         Assert.notNull(tag, "标签{}分类不存在", tagKey);
         return this.list(new LambdaQueryWrapper<SysTagItem>().eq(SysTagItem::getTagId, tag.getId()));
     }
 
+    @Override
     @CacheEvict(value = CacheConstants.TAG_ITEMS, allEntries = true)
     public SysTagItem saveTagItem(SysTagItem sysTagItem) {
-        Assert.isNull(this.selectByTagIdAndValue(sysTagItem.getTagId(), sysTagItem.getValue()), "标签值:{}已存在", sysTagItem.getValue());
+        Assert.isNull(this.selectByTagIdAndValue(sysTagItem.getTagId(), sysTagItem.getValue()),
+                "标签值:{}已存在", sysTagItem.getValue());
         this.save(sysTagItem);
         return sysTagItem;
     }
 
+    @Override
     @CacheEvict(value = CacheConstants.TAG_ITEMS, allEntries = true)
     public void updateTagItem(SysTagItem sysTagItem) {
         SysTagItem local = this.getById(sysTagItem.getId());
         Assert.notNull(local, "标签不存在");
         if (!StrUtil.equals(sysTagItem.getValue(), local.getValue())) {
-            Assert.isNull(this.selectByTagIdAndValue(sysTagItem.getTagId(), sysTagItem.getValue()), "标签值:{}已存在", sysTagItem.getValue());
+            Assert.isNull(this.selectByTagIdAndValue(sysTagItem.getTagId(), sysTagItem.getValue()),
+                    "标签值:{}已存在", sysTagItem.getValue());
         }
 
         this.updateById(sysTagItem);
     }
 
     public SysTagItem selectByTagIdAndValue(String tagId, String value) {
-        return this.getOne(new LambdaQueryWrapper<SysTagItem>().eq(SysTagItem::getTagId, tagId).eq(SysTagItem::getValue, value));
+        return this.getOne(new LambdaQueryWrapper<SysTagItem>()
+                .eq(SysTagItem::getTagId, tagId)
+                .eq(SysTagItem::getValue, value));
     }
 }

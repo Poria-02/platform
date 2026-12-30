@@ -41,38 +41,39 @@ import org.springframework.security.web.servlet.util.matcher.PathPatternRequestM
 @RequiredArgsConstructor
 public class PlatResourceServerConfiguration {
 
-	protected final ResourceAuthExceptionEntryPoint resourceAuthExceptionEntryPoint;
+    protected final ResourceAuthExceptionEntryPoint resourceAuthExceptionEntryPoint;
 
-	private final PermitAllUrlProperties permitAllUrl;
+    private final PermitAllUrlProperties permitAllUrl;
 
-	private final PlatBearerTokenExtractor platBearerTokenExtractor;
+    private final PlatBearerTokenExtractor platBearerTokenExtractor;
 
-	private final OpaqueTokenIntrospector customOpaqueTokenIntrospector;
+    private final OpaqueTokenIntrospector customOpaqueTokenIntrospector;
 
-	public static boolean isLoginUser(Authentication authentication) {
-		return SecurityUtils.getUser(authentication) != null;
-	}
+    public static boolean isLoginUser(Authentication authentication) {
+        return SecurityUtils.getUser(authentication) != null;
+    }
 
-	@Bean
-	@Order(Ordered.HIGHEST_PRECEDENCE)
-	SecurityFilterChain securityFilterChain(HttpSecurity http, ObjectProvider<PlatServiceEndpoint> endpoints) throws Exception {
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    SecurityFilterChain securityFilterChain(HttpSecurity http,
+            ObjectProvider<PlatServiceEndpoint> endpoints) throws Exception {
+        PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
+        http.authorizeHttpRequests(requests -> {
+                    requests.requestMatchers(permitAllUrl.getRequestMatcher()).permitAll();
+                    endpoints.orderedStream().forEach(endpoint -> requests
+                            .requestMatchers(paths.matcher(endpoint.method(), endpoint.path()))
+                            .access((authentication, context) ->
+                                    new AuthorizationDecision(endpoint.allows(authentication.get()))));
+                    requests.anyRequest().access((authentication, context) ->
+                            new AuthorizationDecision(isLoginUser(authentication.get())));
+                })
+                .oauth2ResourceServer(
+                        oauth2 -> oauth2.opaqueToken(token -> token.introspector(customOpaqueTokenIntrospector))
+                                .authenticationEntryPoint(resourceAuthExceptionEntryPoint)
+                                .bearerTokenResolver(platBearerTokenExtractor))
+                .headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::disable))
+                .csrf(AbstractHttpConfigurer::disable);
 
-		PathPatternRequestMatcher.Builder paths = PathPatternRequestMatcher.withDefaults();
-		http.authorizeHttpRequests(requests -> {
-					requests.requestMatchers(permitAllUrl.getRequestMatcher()).permitAll();
-					endpoints.orderedStream().forEach(endpoint -> requests
-							.requestMatchers(paths.matcher(endpoint.method(), endpoint.path()))
-							.access((authentication, context) -> new AuthorizationDecision(endpoint.allows(authentication.get()))));
-					requests.anyRequest().access((authentication, context) -> new AuthorizationDecision(isLoginUser(authentication.get())));
-				})
-				.oauth2ResourceServer(
-						oauth2 -> oauth2.opaqueToken(token -> token.introspector(customOpaqueTokenIntrospector))
-								.authenticationEntryPoint(resourceAuthExceptionEntryPoint)
-								.bearerTokenResolver(platBearerTokenExtractor))
-				.headers(headers -> headers.frameOptions(HeadersConfigurer.FrameOptionsConfig::disable))
-				.csrf(AbstractHttpConfigurer::disable);
-
-		return http.build();
-	}
-
+        return http.build();
+    }
 }

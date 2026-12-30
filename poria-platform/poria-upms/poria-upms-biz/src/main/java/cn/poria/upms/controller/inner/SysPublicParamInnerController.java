@@ -17,9 +17,9 @@ public class SysPublicParamInnerController {
     private final SysPublicParamService sysPublicParamService;
 
     @Inner(false)
-    @Operation(summary = "查询公共参数值", description = "根据key查询公共参数值")
-    @GetMapping({"/publicValue/{publicKey}"})
-    public R publicKey(@PathVariable("publicKey") String publicKey) {
+    @GetMapping("/publicValue/{publicKey}")
+    @Operation(summary = "按键查询公共参数值")
+    public R<String> getValueByKey(@PathVariable("publicKey") String publicKey) {
         return R.ok(this.sysPublicParamService.getSysPublicParamKeyToValue(publicKey));
     }
 }

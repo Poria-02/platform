@@ -11,6 +11,7 @@ import java.util.List;
 @Data
 @Schema(description = "当前登录用户的个人资料")
 public class UserProfileVO {
+
     @Schema(description = "账号编号")
     private Long userId;
 

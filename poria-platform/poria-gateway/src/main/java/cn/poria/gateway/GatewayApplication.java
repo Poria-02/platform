@@ -1,6 +1,5 @@
 package cn.poria.gateway;
 
-
 import cn.poria.common.gateway.annotation.EnablePlatDynamicRoute;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.SpringApplication;
@@ -29,5 +28,4 @@ public class GatewayApplication {
                 env.getProperty("spring.application.name"), env.getProperty("server.port"),
                 InetAddress.getLocalHost().getHostAddress(), env.getProperty("server.port"));
     }
-
 }

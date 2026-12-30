@@ -1,6 +1,5 @@
 //package cn.poria.auth.service.login;
 //
-//import cn.hutool.core.util.StrUtil;
 //import cn.poria.common.security.constant.PlatLoginType;
 //import cn.poria.auth.service.feign.RemoteCustomerService;
 //import cn.poria.common.core.constant.SecurityConstants;
@@ -34,9 +33,6 @@
 //
 //	@Autowired
 //	private RemoteCustomerService remoteCustomerService;
-//
-//	@Autowired
-//	private ImService imService;
 //
 //	@Override
 //	public UserDetails loadUser(PlatAuthenticationToken token, boolean checkVerifyCode) {
@@ -74,33 +70,10 @@
 //		Collection<? extends GrantedAuthority> authorities = AuthorityUtils.createAuthorityList(authsSet.toArray(new String[0]));
 //
 //		//构造security用户
-//		PlatUser platUser = new PlatUser(user.getId(), Long.valueOf(user.getOrgId()), user.getMobile(), user.getHeadPath() , user.getId(), user.getName(),
+//		return new PlatUser(user.getId(), Long.valueOf(user.getOrgId()), user.getMobile(), user.getHeadPath() , user.getId(), user.getName(),
 //                new BCryptPasswordEncoder().encode("123456"),loginType,
 //				true, true, true,
 //				user.getStatus().equals(0), authorities
 //		);
-//
-//		//获取网易云信Token
-//		appendYXToken(user);
-//		platUser.setImToken(user.getImToken());
-//		return platUser;
-//	}
-//
-//	//获取网易云信Token，C端用户
-//	private void appendYXToken(LoginUserAccountVo user) {
-//		//Token已经存在
-//		if (StrUtil.isNotBlank(user.getImToken())) {
-//			return;
-//		}
-//
-//		//获取云信Token
-//		String token = imService.imRegister(user.getId(), user.getName(), user.getHeadPath());
-//		if (StrUtil.isBlank(token)) {
-//			return;
-//		}
-//
-//		//保存云信Token
-//		user.setImToken(token);
-//		remoteCustomerService.saveImToken(user.getId(), token, SecurityConstants.FROM_IN);
 //	}
 //}

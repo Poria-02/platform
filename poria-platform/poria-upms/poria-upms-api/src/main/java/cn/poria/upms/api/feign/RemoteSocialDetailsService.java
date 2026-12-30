@@ -26,7 +26,8 @@ public interface RemoteSocialDetailsService {
      * @return 账号列表
      */
     @PostMapping("/inner/social/details/list")
-    R<List<SocialDetailsVo>> list(@RequestBody SocialDetailsQueryModel model, @RequestHeader(SecurityConstants.FROM) String from);
+    R<List<SocialDetailsVo>> list(@RequestBody SocialDetailsQueryModel model,
+            @RequestHeader(SecurityConstants.FROM) String from);
 
     /**
      * 按类型和AppId选择账号，未指定AppId时要求该类型仅配置一个账号
@@ -36,5 +37,6 @@ public interface RemoteSocialDetailsService {
      * @return 唯一匹配的账号
      */
     @PostMapping("/inner/social/details/account")
-    R<SocialDetailsVo> account(@RequestBody SocialDetailsQueryModel model, @RequestHeader(SecurityConstants.FROM) String from);
+    R<SocialDetailsVo> account(@RequestBody SocialDetailsQueryModel model,
+            @RequestHeader(SecurityConstants.FROM) String from);
 }

@@ -16,24 +16,20 @@
 	<packaging>jar</packaging>
 
 	<dependencies>
-
-        <dependency>
-            <groupId>cn.poria</groupId>
-            <artifactId>poria-common-core</artifactId>
-        </dependency>
+		<dependency>
+			<groupId>cn.poria</groupId>
+			<artifactId>poria-common-core</artifactId>
+		</dependency>
 		<dependency>
 			<groupId>com.alibaba.cloud</groupId>
 			<artifactId>spring-cloud-starter-alibaba-seata</artifactId>
 			<exclusions>
+				<!-- Seata 已内置 SQL 解析所需的 Druid，业务数据源沿用项目配置。 -->
 				<exclusion>
 					<groupId>com.alibaba</groupId>
 					<artifactId>druid</artifactId>
 				</exclusion>
 			</exclusions>
-		</dependency>
-		<dependency>
-			<groupId>com.alibaba.cloud</groupId>
-			<artifactId>spring-cloud-alibaba-commons</artifactId>
 		</dependency>
 	</dependencies>
 </project>

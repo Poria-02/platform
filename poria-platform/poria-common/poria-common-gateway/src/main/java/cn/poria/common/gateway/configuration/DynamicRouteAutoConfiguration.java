@@ -17,7 +17,6 @@ import org.springframework.data.redis.serializer.Jackson2JsonRedisSerializer;
 import org.springframework.data.redis.serializer.RedisSerializationContext;
 import org.springframework.data.redis.serializer.RedisSerializer;
 
-
 /**
  * 动态路由配置类
  */
@@ -27,34 +26,30 @@ import org.springframework.data.redis.serializer.RedisSerializer;
 @ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.REACTIVE)
 public class DynamicRouteAutoConfiguration {
 
-	@Bean
-	public ReactiveRedisTemplate<String, RouteDto> routeRedisTemplate(ReactiveRedisConnectionFactory redisConnectionFactory) {
-		Jackson2JsonRedisSerializer<RouteDto> routeSerializer = new Jackson2JsonRedisSerializer<>(RouteDto.class);
-		RedisSerializationContext<String, RouteDto> serializationContext = RedisSerializationContext
-				.<String, RouteDto>newSerializationContext(RedisSerializer.string())
-				.value(routeSerializer)
-				.hashKey(RedisSerializer.string())
-				.hashValue(routeSerializer)
-				.build();
-		return new ReactiveRedisTemplate<>(redisConnectionFactory, serializationContext);
-	}
+    @Bean
+    public ReactiveRedisTemplate<String, RouteDto> routeRedisTemplate(
+            ReactiveRedisConnectionFactory redisConnectionFactory) {
+        Jackson2JsonRedisSerializer<RouteDto> routeSerializer = new Jackson2JsonRedisSerializer<>(RouteDto.class);
+        RedisSerializationContext<String, RouteDto> serializationContext = RedisSerializationContext
+                .<String, RouteDto>newSerializationContext(RedisSerializer.string())
+                .value(routeSerializer)
+                .hashKey(RedisSerializer.string())
+                .hashValue(routeSerializer)
+                .build();
+        return new ReactiveRedisTemplate<>(redisConnectionFactory, serializationContext);
+    }
 
-	/**
-	 * redis 监听配置
-	 * @param redisConnectionFactory redis 配置
-	 * @return
-	 */
-	@Bean
-	public RedisMessageListenerContainer redisContainer(RedisConnectionFactory redisConnectionFactory,
-			RedisRouteDefinitionWriter routeRepository) {
-		RedisMessageListenerContainer container = new RedisMessageListenerContainer();
-		container.setConnectionFactory(redisConnectionFactory);
-		container.addMessageListener((message, bytes) -> {
-			log.info("接收到重新JVM 重新加载路由事件");
-			routeRepository.reloadRoutes().subscribe(null,
-					error -> log.error("加载 Redis 路由失败，保留当前路由", error));
-		}, new ChannelTopic(CacheConstants.ROUTE_JVM_RELOAD_TOPIC));
-		return container;
-	}
-
+    /** 监听路由刷新通知，重新加载失败时保留当前路由。 */
+    @Bean
+    public RedisMessageListenerContainer redisContainer(RedisConnectionFactory redisConnectionFactory,
+            RedisRouteDefinitionWriter routeRepository) {
+        RedisMessageListenerContainer container = new RedisMessageListenerContainer();
+        container.setConnectionFactory(redisConnectionFactory);
+        container.addMessageListener((message, bytes) -> {
+            log.info("接收到重新JVM 重新加载路由事件");
+            routeRepository.reloadRoutes().subscribe(null,
+                    error -> log.error("加载 Redis 路由失败，保留当前路由", error));
+        }, new ChannelTopic(CacheConstants.ROUTE_JVM_RELOAD_TOPIC));
+        return container;
+    }
 }

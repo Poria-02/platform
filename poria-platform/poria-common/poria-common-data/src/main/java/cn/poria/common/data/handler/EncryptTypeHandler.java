@@ -4,7 +4,6 @@ import cn.poria.common.data.util.EncryptTypeUtil;
 import org.apache.ibatis.type.JdbcType;
 import org.apache.ibatis.type.TypeHandler;
 
-import java.io.IOException;
 import java.sql.CallableStatement;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -27,10 +26,8 @@ public class EncryptTypeHandler implements TypeHandler {
     @Override
     public String getResult(ResultSet rs, String columnName) throws SQLException {
         String encryptedValue = rs.getString(columnName);
-        return  EncryptTypeUtil.getResultDecrypt(encryptedValue);
-
+        return EncryptTypeUtil.getResultDecrypt(encryptedValue);
     }
-
 
     @Override
     public String getResult(ResultSet rs, int columnIndex) throws SQLException {
@@ -43,6 +40,5 @@ public class EncryptTypeHandler implements TypeHandler {
         String encryptedValue = cs.getString(columnIndex);
         return EncryptTypeUtil.getResultDecrypt(encryptedValue);
     }
-
 
 }

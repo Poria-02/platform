@@ -15,30 +15,13 @@ import java.util.List;
  */
 public interface PoriaBaseMapper<T> extends BaseMapper<T> {
 
-	/**
-	 * 根据 entity 条件，查询全部记录
-	 * @param queryWrapper 实体对象封装操作类（可以为 null）
-	 * @param scope 数据权限范围
-	 * @return List<T>
-	 */
-	List<T> selectListByScope(@Param(Constants.WRAPPER) Wrapper<T> queryWrapper, DataScope scope);
+    /** 按数据权限查询列表，queryWrapper 可为空。 */
+    List<T> selectListByScope(@Param(Constants.WRAPPER) Wrapper<T> queryWrapper, @Param("scope") DataScope scope);
 
-	/**
-	 * 根据 entity 条件，查询全部记录（并翻页）
-	 * @param page 分页查询条件（可以为 RowBounds.DEFAULT）
-	 * @param queryWrapper 实体对象封装操作类（可以为 null）
-	 * @param scope 数据权限范围
-	 * @return Page
-	 */
-	<E extends IPage<T>> E selectPageByScope(E page, @Param(Constants.WRAPPER) Wrapper<T> queryWrapper,
-			DataScope scope);
+    /** 按数据权限查询分页，记录和总数使用相同的可见范围。 */
+    <E extends IPage<T>> E selectPageByScope(E page, @Param(Constants.WRAPPER) Wrapper<T> queryWrapper,
+            @Param("scope") DataScope scope);
 
-	/**
-	 * 根据 Wrapper 条件，查询总记录数
-	 * @param queryWrapper 实体对象封装操作类（可以为 null）
-	 * @param scope 数据权限范围
-	 * @return Integer
-	 */
-	Long selectCountByScope(@Param(Constants.WRAPPER) Wrapper<T> queryWrapper, DataScope scope);
-
+    /** 统计满足查询条件的可见记录数。 */
+    Long selectCountByScope(@Param(Constants.WRAPPER) Wrapper<T> queryWrapper, @Param("scope") DataScope scope);
 }

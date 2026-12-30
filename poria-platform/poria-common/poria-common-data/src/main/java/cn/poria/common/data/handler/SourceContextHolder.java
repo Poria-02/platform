@@ -9,18 +9,17 @@ import lombok.experimental.UtilityClass;
 @UtilityClass
 public class SourceContextHolder {
 
-	private final ThreadLocal<String> THREAD_LOCAL_SOURCE = new TransmittableThreadLocal<>();
+    private final ThreadLocal<String> THREAD_LOCAL_SOURCE = new TransmittableThreadLocal<>();
 
-	public void clear() {
-		THREAD_LOCAL_SOURCE.remove();
-	}
+    public void clear() {
+        THREAD_LOCAL_SOURCE.remove();
+    }
 
-	public void setSource(String source){
-		THREAD_LOCAL_SOURCE.set(source);
-	}
+    public void setSource(String source) {
+        THREAD_LOCAL_SOURCE.set(source);
+    }
 
-	public String getSource(){
-		return THREAD_LOCAL_SOURCE.get();
-	}
-
+    public String getSource() {
+        return THREAD_LOCAL_SOURCE.get();
+    }
 }

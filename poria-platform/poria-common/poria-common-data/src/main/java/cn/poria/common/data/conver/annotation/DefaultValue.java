@@ -10,9 +10,9 @@ import java.lang.annotation.*;
 @Documented
 public @interface DefaultValue {
 
+    /** 仅当该字段为 null 或空白字符串时回填。 */
+    String field();
 
-	String field();
-
-	String key();
-
+    /** 提供默认值的公共参数键。 */
+    String key();
 }

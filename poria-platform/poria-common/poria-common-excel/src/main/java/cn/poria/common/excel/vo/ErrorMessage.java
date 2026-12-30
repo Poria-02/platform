@@ -17,22 +17,21 @@ import java.util.Set;
 @AllArgsConstructor
 public class ErrorMessage {
 
-	/**
-	 * 行号
-	 */
-	private Long lineNum;
+    /**
+     * 行号
+     */
+    private Long lineNum;
 
-	/**
-	 * 错误信息
-	 */
-	private Set<String> errors = new HashSet<>();
+    /**
+     * 错误信息
+     */
+    private Set<String> errors = new HashSet<>();
 
-	public ErrorMessage(Set<String> errors) {
-		this.errors = errors;
-	}
+    public ErrorMessage(Set<String> errors) {
+        this.errors = errors;
+    }
 
-	public ErrorMessage(String error) {
-		errors.add(error);
-	}
-
+    public ErrorMessage(String error) {
+        errors.add(error);
+    }
 }

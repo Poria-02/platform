@@ -37,55 +37,57 @@ import reactor.core.publisher.Mono;
 
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
+
 import java.nio.charset.Charset;
 import java.util.List;
 import java.util.Map;
 
 /**
+ * 转发令牌请求前解密登录表单中的密码，刷新令牌时跳过。
+ *
  * @author lengleng
- * @date 2019 /2/1 密码解密工具类
+ * @date 2019 /2/1
  */
 @Slf4j
 @RequiredArgsConstructor
 public class PasswordDecoderFilter extends AbstractGatewayFilterFactory<Object> {
 
-	private static final List<HttpMessageReader<?>> MESSAGE_READERS = HandlerStrategies.withDefaults().messageReaders();
+    private static final List<HttpMessageReader<?>> MESSAGE_READERS = HandlerStrategies.withDefaults().messageReaders();
 
-	private static final String PASSWORD = "password";
+    private static final String PASSWORD = "password";
 
-	private static final String KEY_ALGORITHM = "AES";
+    private static final String KEY_ALGORITHM = "AES";
 
-	private final GatewayConfigProperties gatewayConfig;
+    private final GatewayConfigProperties gatewayConfig;
 
-	@Override
-	public GatewayFilter apply(Object config) {
-		return (exchange, chain) -> {
-			ServerHttpRequest request = exchange.getRequest();
-			// 仅处理登录表单，刷新令牌时无需解密密码。
-			if (!StrUtil.containsAnyIgnoreCase(request.getURI().getPath(), SecurityConstants.OAUTH_TOKEN_URL)
-					|| StrUtil.equals(SecurityConstants.REFRESH_TOKEN, request.getQueryParams().getFirst("grant_type"))) {
-				return chain.filter(exchange);
-			}
+    @Override
+    public GatewayFilter apply(Object config) {
+        return (exchange, chain) -> {
+            ServerHttpRequest request = exchange.getRequest();
+            if (!StrUtil.containsAnyIgnoreCase(request.getURI().getPath(), SecurityConstants.OAUTH_TOKEN_URL)
+                    || StrUtil.equals(SecurityConstants.REFRESH_TOKEN,
+                            request.getQueryParams().getFirst("grant_type"))) {
+                return chain.filter(exchange);
+            }
 
-			Mono<String> body = ServerRequest.create(exchange, MESSAGE_READERS)
-					.bodyToMono(String.class)
-					.filter(StrUtil::isNotEmpty)
-					.map(this::decryptPassword);
-			return RewrittenBodyRequest.forward(exchange, chain, body, MediaType.APPLICATION_FORM_URLENCODED);
-		};
-	}
+            Mono<String> body = ServerRequest.create(exchange, MESSAGE_READERS)
+                    .bodyToMono(String.class)
+                    .filter(StrUtil::isNotEmpty)
+                    .map(this::decryptPassword);
+            return RewrittenBodyRequest.forward(exchange, chain, body, MediaType.APPLICATION_FORM_URLENCODED);
+        };
+    }
 
-	private String decryptPassword(String body) {
-		Map<String, String> params = HttpUtil.decodeParamMap(body, CharsetUtil.CHARSET_UTF_8);
-		if (params.containsKey(PASSWORD)) {
-			byte[] key = gatewayConfig.getEncodeKey().getBytes();
-			AES aes = new AES(Mode.CFB, Padding.NoPadding,
-					new SecretKeySpec(key, KEY_ALGORITHM), new IvParameterSpec(key));
-			params.put(PASSWORD, aes.decryptStr(params.get(PASSWORD)));
-		} else {
-			log.error("非法请求数据:{}", body);
-		}
-		return HttpUtil.toParams(params, Charset.defaultCharset(), true);
-	}
-
+    private String decryptPassword(String body) {
+        Map<String, String> params = HttpUtil.decodeParamMap(body, CharsetUtil.CHARSET_UTF_8);
+        if (params.containsKey(PASSWORD)) {
+            byte[] key = gatewayConfig.getEncodeKey().getBytes();
+            AES aes = new AES(Mode.CFB, Padding.NoPadding,
+                    new SecretKeySpec(key, KEY_ALGORITHM), new IvParameterSpec(key));
+            params.put(PASSWORD, aes.decryptStr(params.get(PASSWORD)));
+        } else {
+            log.error("非法请求数据:{}", body);
+        }
+        return HttpUtil.toParams(params, Charset.defaultCharset(), true);
+    }
 }

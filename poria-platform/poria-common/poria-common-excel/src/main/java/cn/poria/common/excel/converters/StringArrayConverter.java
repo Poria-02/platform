@@ -14,31 +14,30 @@ import org.apache.fesod.sheet.metadata.property.ExcelContentProperty;
  */
 public enum StringArrayConverter implements Converter<String[]> {
 
-	/**
-	 * 实例
-	 */
-	INSTANCE;
+    /**
+     * 实例
+     */
+    INSTANCE;
 
-	@Override
-	public Class<?> supportJavaTypeKey() {
-		return String[].class;
-	}
+    @Override
+    public Class<?> supportJavaTypeKey() {
+        return String[].class;
+    }
 
-	@Override
-	public CellDataTypeEnum supportExcelTypeKey() {
-		return CellDataTypeEnum.STRING;
-	}
+    @Override
+    public CellDataTypeEnum supportExcelTypeKey() {
+        return CellDataTypeEnum.STRING;
+    }
 
-	@Override
-	public String[] convertToJavaData(ReadCellData<?> cellData, ExcelContentProperty contentProperty,
-			GlobalConfiguration globalConfiguration) {
-		return cellData.getStringValue().split(",", -1);
-	}
+    @Override
+    public String[] convertToJavaData(ReadCellData<?> cellData, ExcelContentProperty contentProperty,
+            GlobalConfiguration globalConfiguration) {
+        return cellData.getStringValue().split(",", -1);
+    }
 
-	@Override
-	public WriteCellData<String> convertToExcelData(String[] value, ExcelContentProperty contentProperty,
-			GlobalConfiguration globalConfiguration) {
-		return new WriteCellData<>(String.join(",", value));
-	}
-
+    @Override
+    public WriteCellData<String> convertToExcelData(String[] value, ExcelContentProperty contentProperty,
+            GlobalConfiguration globalConfiguration) {
+        return new WriteCellData<>(String.join(",", value));
+    }
 }

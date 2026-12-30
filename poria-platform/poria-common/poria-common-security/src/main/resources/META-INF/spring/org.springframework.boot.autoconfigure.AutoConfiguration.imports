@@ -1,3 +1,5 @@
+cn.poria.common.security.service.PlatAuthorizationVersionService
+cn.poria.common.security.service.PlatSessionRegistry
 cn.poria.common.security.service.PlatRedisOAuth2AuthorizationService
 cn.poria.common.security.service.PlatRedisOAuth2AuthorizationConsentService
 cn.poria.common.security.service.VerifyCodeService

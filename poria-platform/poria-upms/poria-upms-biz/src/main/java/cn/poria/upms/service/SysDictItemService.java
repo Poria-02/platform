@@ -1,14 +1,15 @@
 package cn.poria.upms.service;
 
-import cn.poria.common.core.util.R;
 import cn.poria.upms.api.entity.SysDictItem;
 import com.baomidou.mybatisplus.extension.service.IService;
 
+/** 维护普通字典项，系统内置字典的条目禁止修改和删除。 */
 public interface SysDictItemService extends IService<SysDictItem> {
 
-   R removeDictItem(String id);
+    boolean removeDictItem(String id);
 
-   R updateDictItem(SysDictItem item);
+    boolean updateDictItem(SysDictItem item);
 
-   SysDictItem findDictItem(String dictCode, String value);
+    /** 先按字典类型定位字典，再在该字典内按值查询。 */
+    SysDictItem findDictItem(String dictCode, String value);
 }

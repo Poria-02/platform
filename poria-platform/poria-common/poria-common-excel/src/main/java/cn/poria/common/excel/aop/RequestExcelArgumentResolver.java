@@ -49,7 +49,7 @@ public class RequestExcelArgumentResolver implements HandlerMethodArgumentResolv
 
     @Override
     public Object resolveArgument(MethodParameter parameter, ModelAndViewContainer container,
-                                  NativeWebRequest webRequest, WebDataBinderFactory binderFactory) throws Exception {
+            NativeWebRequest webRequest, WebDataBinderFactory binderFactory) throws Exception {
         RequestExcel excel = parameter.getParameterAnnotation(RequestExcel.class);
         Assert.state(excel != null, "缺少 @RequestExcel 注解");
         Assert.isTrue(excel.headRowNumber() >= 0, "Excel 表头行数不能为负数");
@@ -92,7 +92,7 @@ public class RequestExcelArgumentResolver implements HandlerMethodArgumentResolv
     }
 
     private void readExcel(HttpServletRequest request, RequestExcel excel, Class<?> rowType,
-                           ListAnalysisEventListener<?> listener) throws IOException {
+            ListAnalysisEventListener<?> listener) throws IOException {
         MultipartFile file = null;
         if (request instanceof MultipartRequest multipart) {
             file = multipart.getFile(excel.fileName());
@@ -136,5 +136,4 @@ public class RequestExcelArgumentResolver implements HandlerMethodArgumentResolv
         }
         return type;
     }
-
 }

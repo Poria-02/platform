@@ -1,19 +1,22 @@
 package cn.poria.upms.service;
 
-import cn.poria.common.core.util.R;
 import cn.poria.upms.api.entity.SysPublicParam;
 import com.baomidou.mybatisplus.extension.service.IService;
 
 public interface SysPublicParamService extends IService<SysPublicParam> {
 
-   String getSysPublicParamKeyToValue(String publicKey);
+    /** 普通参数不存在时返回 {@code null}，密码有效期单独读取并校验启用状态。 */
+    String getSysPublicParamKeyToValue(String publicKey);
 
-   /** 直接读取已启用的管理台密码有效期，供登录策略初始化和过期改密使用。 */
-   int getPasswordValidDays();
+    /** 读取管理端密码有效天数，要求恰好一条启用配置且值为正整数。 */
+    int getPasswordValidDays();
 
-   R updateParam(SysPublicParam sysPublicParam);
+    /** 更新参数。密码有效期变化或重新启用时同步更新登录策略版本。 */
+    boolean updateParam(SysPublicParam sysPublicParam);
 
-   R removeParam(Long publicId);
+    /** 系统内置参数和管理端密码有效期参数均禁止删除。 */
+    boolean removeParam(Long publicId);
 
-   R saveParam(SysPublicParam sysPublicParam);
+    /** 返回实际写入结果，参数键重复时抛出业务异常。 */
+    boolean saveParam(SysPublicParam sysPublicParam);
 }

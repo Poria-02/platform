@@ -32,13 +32,9 @@ import java.lang.annotation.*;
 @Hidden
 public @interface Inner {
 
-	/** 为 true 时校验内部来源，为 false 时允许公开访问。 */
-	boolean value() default true;
+    /** 为 true 时校验内部来源，为 false 时允许公开访问。 */
+    boolean value() default true;
 
-	/**
-	 * 需要特殊判空的字段(预留)
-	 * @return {}
-	 */
-	String[] field() default {};
-
+    /** 预留的非空校验字段名。 */
+    String[] field() default {};
 }

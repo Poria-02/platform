@@ -4,6 +4,7 @@ import cn.poria.common.core.util.R;
 import cn.poria.common.security.annotation.Inner;
 import cn.poria.upms.api.entity.SysOauthClientDetails;
 import cn.poria.upms.service.SysOauthClientDetailsService;
+import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.annotation.Resource;
 import lombok.RequiredArgsConstructor;
@@ -20,7 +21,8 @@ public class SysClientInnerController {
     private final SysOauthClientDetailsService clientDetailsService;
 
     @Inner
-    @GetMapping({"/getClientDetailsById/{clientId}"})
+    @GetMapping("/getClientDetailsById/{clientId}")
+    @Operation(summary = "按客户端 ID 查询 OAuth 注册信息")
     public R<SysOauthClientDetails> getClientDetailsById(@PathVariable String clientId) {
         return R.ok(clientDetailsService.getRegistration(clientId));
     }

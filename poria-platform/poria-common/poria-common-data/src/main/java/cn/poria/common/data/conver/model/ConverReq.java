@@ -1,31 +1,29 @@
 package cn.poria.common.data.conver.model;
 
+import lombok.AllArgsConstructor;
 import lombok.Data;
+import lombok.NoArgsConstructor;
 
 import java.util.Set;
 
-/**
- * 承载批量字段转换请求中的待转换键和查询配置。
- */
+/** 字段转换的查询配置和待匹配的键。 */
 @Data
+@NoArgsConstructor
+@AllArgsConstructor
 public class ConverReq {
 
-	private String keyField;
-	private String valueField;
+    /** 用于匹配的数据库字段。 */
+    private String keyField;
 
-	private String table;
-	private Set<String> keys;
-	private String condition;
+    /** 返回字段或按键聚合的 MAX(字段)。 */
+    private String valueField;
 
-	public ConverReq() {
+    /** 查询表名。 */
+    private String table;
 
-	}
+    /** 去重后的匹配值。 */
+    private Set<String> keys;
 
-	public ConverReq(String keyField, String valueField, String table, Set<String> keys,String condition) {
-		this.keyField = keyField;
-		this.valueField = valueField;
-		this.table = table;
-		this.keys = keys;
-		this.condition = condition;
-	}
+    /** 可选的单个等值条件。 */
+    private String condition;
 }

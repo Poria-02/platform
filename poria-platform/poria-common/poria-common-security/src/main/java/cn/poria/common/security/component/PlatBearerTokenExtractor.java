@@ -39,43 +39,42 @@ import java.util.regex.Pattern;
 @RequiredArgsConstructor
 public class PlatBearerTokenExtractor implements BearerTokenResolver {
 
-	private static final Pattern BEARER = Pattern.compile("^Bearer (?<token>[a-zA-Z0-9-:._~+/]+=*)$",
-			Pattern.CASE_INSENSITIVE);
+    private static final Pattern BEARER = Pattern.compile("^Bearer (?<token>[a-zA-Z0-9-:._~+/]+=*)$",
+            Pattern.CASE_INSENSITIVE);
 
-	private final PermitAllUrlProperties urlProperties;
+    private final PermitAllUrlProperties urlProperties;
 
-	@Override
-	public String resolve(HttpServletRequest request) {
-		if (urlProperties.getRequestMatcher().matches(request)) {
-			return null;
-		}
+    @Override
+    public String resolve(HttpServletRequest request) {
+        if (urlProperties.getRequestMatcher().matches(request)) {
+            return null;
+        }
 
-		String header = request.getHeader(HttpHeaders.AUTHORIZATION);
-		String token = null;
-		if (StringUtils.startsWithIgnoreCase(header, "bearer")) {
-			Matcher matcher = BEARER.matcher(header);
-			if (!matcher.matches()) {
-				throw new OAuth2AuthenticationException(BearerTokenErrors.invalidToken("Bearer token is malformed"));
-			}
-			token = matcher.group("token");
-		}
+        String header = request.getHeader(HttpHeaders.AUTHORIZATION);
+        String token = null;
+        if (StringUtils.startsWithIgnoreCase(header, "bearer")) {
+            Matcher matcher = BEARER.matcher(header);
+            if (!matcher.matches()) {
+                throw new OAuth2AuthenticationException(BearerTokenErrors.invalidToken("Bearer token is malformed"));
+            }
+            token = matcher.group("token");
+        }
 
-		// POST 表单只检查重复来源，不接受表单参数作为登录凭证。
-		boolean query = HttpMethod.GET.matches(request.getMethod());
-		boolean form = HttpMethod.POST.matches(request.getMethod())
-				&& MediaType.APPLICATION_FORM_URLENCODED_VALUE.equals(request.getContentType());
-		if (!query && !form) {
-			return token;
-		}
-		String[] values = request.getParameterValues(OAuth2ParameterNames.ACCESS_TOKEN);
-		if (values == null || values.length == 0) {
-			return token;
-		}
-		if (token != null || values.length > 1) {
-			throw new OAuth2AuthenticationException(
-					BearerTokenErrors.invalidRequest("Found multiple bearer tokens in the request"));
-		}
-		return query ? values[0] : null;
-	}
-
+        // POST 表单只检查重复来源，不接受表单参数作为登录凭证。
+        boolean query = HttpMethod.GET.matches(request.getMethod());
+        boolean form = HttpMethod.POST.matches(request.getMethod())
+                && MediaType.APPLICATION_FORM_URLENCODED_VALUE.equals(request.getContentType());
+        if (!query && !form) {
+            return token;
+        }
+        String[] values = request.getParameterValues(OAuth2ParameterNames.ACCESS_TOKEN);
+        if (values == null || values.length == 0) {
+            return token;
+        }
+        if (token != null || values.length > 1) {
+            throw new OAuth2AuthenticationException(
+                    BearerTokenErrors.invalidRequest("Found multiple bearer tokens in the request"));
+        }
+        return query ? values[0] : null;
+    }
 }

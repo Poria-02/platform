@@ -19,5 +19,4 @@ import java.lang.annotation.*;
 @EnableConfigurationProperties(SwaggerProperties.class)
 @Import(SwaggerAutoConfiguration.class)
 public @interface EnablePlatDoc {
-
 }

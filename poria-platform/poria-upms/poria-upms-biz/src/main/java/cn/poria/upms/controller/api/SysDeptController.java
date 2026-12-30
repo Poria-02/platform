@@ -21,7 +21,7 @@ import java.util.List;
 
 @RequiredArgsConstructor
 @RestController
-@RequestMapping({"/dept"})
+@RequestMapping("/dept")
 @Tag(name = "dept", description = "部门管理模块")
 public class SysDeptController {
 
@@ -30,16 +30,16 @@ public class SysDeptController {
     @Resource
     private final SysDeptRelationService relationService;
 
-    @GetMapping({"/tree"})
+    @GetMapping("/tree")
     @PreAuthorize("@pms.hasPermission('sys_dept_tree')")
-    @Operation(summary = "返回树形菜单集合", description = "返回树形菜单集合 (sys_dept_tree)")
-    public R getTree() {
+    @Operation(summary = "查询部门树", description = "权限：sys_dept_tree")
+    public R<List<DeptTree>> getTree() {
         return R.ok(this.sysDeptService.selectTree());
     }
 
     @GetMapping("/parent-options")
     @PreAuthorize("@pms.hasPermission('sys_dept_add', 'sys_dept_edit')")
-    @Operation(summary = "查询当前账号可选择的上级部门")
+    @Operation(summary = "查询当前账号可选择的上级部门", description = "任一权限：sys_dept_add、sys_dept_edit")
     public R<List<DeptTree>> parentOptions() {
         return R.ok(this.sysDeptService.selectParentOptions());
     }
@@ -47,39 +47,39 @@ public class SysDeptController {
     @SysLog("添加部门")
     @PostMapping
     @PreAuthorize("@pms.hasPermission('sys_dept_add')")
-    @Operation(summary = "添加部门", description = "添加部门（sys_dept_add）")
-    public R save(@RequestBody @Valid SysDept sysDept) {
+    @Operation(summary = "新增部门", description = "权限：sys_dept_add")
+    public R<SysDept> save(@RequestBody @Valid SysDept sysDept) {
         return R.ok(this.sysDeptService.saveDept(sysDept));
     }
 
     @SysLog("删除部门")
-    @DeleteMapping({"/{id}"})
+    @DeleteMapping("/{id}")
     @PreAuthorize("@pms.hasPermission('sys_dept_del')")
-    @Operation(summary = "删除部门", description = "删除部门（sys_dept_del）")
-    public R removeById(@PathVariable Long id) {
+    @Operation(summary = "删除部门", description = "权限：sys_dept_del")
+    public R<Boolean> removeById(@PathVariable Long id) {
         return R.ok(this.sysDeptService.removeDeptById(id));
     }
 
     @SysLog("编辑部门")
     @PutMapping
-    @Operation(summary = "编辑部门", description = "编辑部门（sys_dept_edit）")
     @PreAuthorize("@pms.hasPermission('sys_dept_edit')")
-    public R update(@RequestBody @Valid SysDept sysDept) {
+    @Operation(summary = "修改部门", description = "权限：sys_dept_edit")
+    public R<Boolean> update(@RequestBody @Valid SysDept sysDept) {
         sysDept.setUpdateTime(LocalDateTime.now());
         return R.ok(this.sysDeptService.updateDeptById(sysDept));
     }
 
-    @GetMapping({"/getDescendantList/{deptId}"})
-    @Operation(summary = "查询下级部门关系", description = "查询下级部门关系(sys_dept_descendants)")
+    @GetMapping("/getDescendantList/{deptId}")
     @PreAuthorize("@pms.hasPermission('sys_dept_descendants')")
-    public R getDescendantList(@PathVariable Long deptId) {
+    @Operation(summary = "查询下级部门关系", description = "权限：sys_dept_descendants")
+    public R<List<SysDeptRelation>> getDescendantList(@PathVariable Long deptId) {
         return R.ok(this.relationService.list(Wrappers.<SysDeptRelation>lambdaQuery()
                 .eq(SysDeptRelation::getAncestor, deptId)));
     }
 
-    @PostMapping({"/batch/getDescendantList"})
-    @Operation(summary = "批量查询下级部门关系", description = "批量查询下级部门关系(sys_dept_descendants_batch)")
+    @PostMapping("/batch/getDescendantList")
     @PreAuthorize("@pms.hasPermission('sys_dept_descendants_batch')")
+    @Operation(summary = "批量查询下级部门关系", description = "权限：sys_dept_descendants_batch")
     public R<List<SysDeptRelation>> getDescendantListBatch(@RequestParam("deptIds") List<Long> deptIds) {
         return R.ok(this.relationService.list(Wrappers.<SysDeptRelation>lambdaQuery()
                 .in(SysDeptRelation::getAncestor, deptIds)));

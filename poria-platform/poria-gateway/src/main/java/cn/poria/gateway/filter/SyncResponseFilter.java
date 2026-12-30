@@ -79,8 +79,7 @@ public class SyncResponseFilter implements GlobalFilter, Ordered {
             }
 
             @Override
-            public Mono<Void> writeAndFlushWith(
-                    Publisher<? extends Publisher<? extends DataBuffer>> body) {
+            public Mono<Void> writeAndFlushWith(Publisher<? extends Publisher<? extends DataBuffer>> body) {
                 return writeWith(Flux.from(body).flatMapSequential(p -> p));
             }
         };

@@ -10,16 +10,15 @@ import lombok.EqualsAndHashCode;
 @EqualsAndHashCode(callSuper = true)
 public class ServiceException extends RuntimeException {
 
-	private Integer code;
+    private Integer code;
 
-	public ServiceException(String message) {
-		super(message);
-		this.code = 1;
-	}
+    public ServiceException(String message) {
+        super(message);
+        this.code = 1;
+    }
 
-	public ServiceException(Integer code,String message) {
-		super(message);
-		this.code = code;
-	}
-
+    public ServiceException(Integer code, String message) {
+        super(message);
+        this.code = code;
+    }
 }

@@ -33,7 +33,7 @@ public class ClientDetailsInitRunner implements InitializingBean {
     @Async
     @Order
     @EventListener({WebServerInitializedEvent.class})
-    public void WebServerInit() {
+    public void onWebServerInitialized() {
         this.initClientDetails();
     }
 
@@ -42,13 +42,16 @@ public class ClientDetailsInitRunner implements InitializingBean {
     @TransactionalEventListener({ClientDetailsInitEvent.class})
     public void initClientDetails() {
         log.debug("初始化客户端信息开始 ");
-        this.clientDetailsService.list().stream().filter((client) -> StrUtil.isNotBlank(client.getAdditionalInformation())).forEach((client) -> {
-            String key = String.format("%s:%s", CacheConstants.CLIENT_FLAG, client.getClientId());
-            this.redisTemplate.opsForValue().set(key, client.getAdditionalInformation());
-            log.debug("初始化客户端信息结束 ");
-        });
+        this.clientDetailsService.list().stream()
+                .filter((client) -> StrUtil.isNotBlank(client.getAdditionalInformation()))
+                .forEach((client) -> {
+                    String key = String.format("%s:%s", CacheConstants.CLIENT_FLAG, client.getClientId());
+                    this.redisTemplate.opsForValue().set(key, client.getAdditionalInformation());
+                    log.debug("初始化客户端信息结束 ");
+                });
     }
 
+    @Override
     public void afterPropertiesSet() throws Exception {
         this.listenerContainer.addMessageListener((message, bytes) -> {
             log.warn("接收到重新Redis 重新加载客户端配置事件");

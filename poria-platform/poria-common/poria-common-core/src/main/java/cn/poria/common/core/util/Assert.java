@@ -8,34 +8,34 @@ import cn.poria.common.core.exception.ServiceException;
  */
 public class Assert {
 
-	public static void isTrue(boolean expression, String errorMsgTemplate, Object... params) {
-		if (!expression) {
-			throw new ServiceException(StrUtil.format(errorMsgTemplate, params));
-		}
-	}
+    public static void isTrue(boolean expression, String errorMsgTemplate, Object... params) {
+        if (!expression) {
+            throw new ServiceException(StrUtil.format(errorMsgTemplate, params));
+        }
+    }
 
-	public static void isFalse(boolean expression, String errorMsgTemplate, Object... params) {
-		if (expression) {
-			throw new ServiceException(StrUtil.format(errorMsgTemplate, params));
-		}
-	}
+    public static void isFalse(boolean expression, String errorMsgTemplate, Object... params) {
+        if (expression) {
+            throw new ServiceException(StrUtil.format(errorMsgTemplate, params));
+        }
+    }
 
-	public static <T> T notNull(T object, String errorMsgTemplate, Object... params) {
-		if (object == null) {
-			throw new ServiceException(StrUtil.format(errorMsgTemplate, params));
-		}
-		return object;
-	}
+    public static <T> T notNull(T object, String errorMsgTemplate, Object... params) {
+        if (object == null) {
+            throw new ServiceException(StrUtil.format(errorMsgTemplate, params));
+        }
+        return object;
+    }
 
-	public static void isNull(Object object, String errorMsgTemplate, Object... params) {
-		if (object != null) {
-			throw new ServiceException(StrUtil.format(errorMsgTemplate, params));
-		}
-	}
+    public static void isNull(Object object, String errorMsgTemplate, Object... params) {
+        if (object != null) {
+            throw new ServiceException(StrUtil.format(errorMsgTemplate, params));
+        }
+    }
 
-	public static void notBlank(String text, String errorMsgTemplate, Object... params) {
-		if (StrUtil.isBlank(text)) {
-			throw new ServiceException(StrUtil.format(errorMsgTemplate, params));
-		}
-	}
+    public static void notBlank(String text, String errorMsgTemplate, Object... params) {
+        if (StrUtil.isBlank(text)) {
+            throw new ServiceException(StrUtil.format(errorMsgTemplate, params));
+        }
+    }
 }

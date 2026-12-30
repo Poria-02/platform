@@ -38,12 +38,11 @@ import org.springframework.web.reactive.function.server.ServerResponse;
 @RequiredArgsConstructor
 public class RouterFunctionConfiguration {
 
-	private final ImageCodeHandler imageCodeHandler;
+    private final ImageCodeHandler imageCodeHandler;
 
-	@Bean
-	public RouterFunction<ServerResponse> routerFunction() {
-		return RouterFunctions.route(
-				RequestPredicates.path("/code").and(RequestPredicates.accept(MediaType.TEXT_PLAIN)), imageCodeHandler);
-	}
-
+    @Bean
+    public RouterFunction<ServerResponse> routerFunction() {
+        return RouterFunctions.route(
+                RequestPredicates.path("/code").and(RequestPredicates.accept(MediaType.TEXT_PLAIN)), imageCodeHandler);
+    }
 }

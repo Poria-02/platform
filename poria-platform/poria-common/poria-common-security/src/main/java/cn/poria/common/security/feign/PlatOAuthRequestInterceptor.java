@@ -22,24 +22,24 @@ import java.util.Map;
 @RequiredArgsConstructor
 public class PlatOAuthRequestInterceptor implements RequestInterceptor {
 
-	private final BearerTokenResolver tokenResolver;
+    private final BearerTokenResolver tokenResolver;
 
-	@Override
-	public void apply(RequestTemplate template) {
-		Map<String, Collection<String>> headers = template.headers();
-		Collection<String> from = headers.get(SecurityConstants.FROM);
-		if (headers.containsKey(HttpHeaders.AUTHORIZATION)
-				|| (from != null && from.contains(SecurityConstants.FROM_IN))) {
-			return;
-		}
+    @Override
+    public void apply(RequestTemplate template) {
+        Map<String, Collection<String>> headers = template.headers();
+        Collection<String> from = headers.get(SecurityConstants.FROM);
+        if (headers.containsKey(HttpHeaders.AUTHORIZATION)
+                || (from != null && from.contains(SecurityConstants.FROM_IN))) {
+            return;
+        }
 
-		HttpServletRequest request = WebUtils.getRequest();
-		if (request == null) {
-			return;
-		}
-		String token = tokenResolver.resolve(request);
-		if (StringUtils.hasText(token)) {
-			template.header(HttpHeaders.AUTHORIZATION, OAuth2AccessToken.TokenType.BEARER.getValue() + " " + token);
-		}
-	}
+        HttpServletRequest request = WebUtils.getRequest();
+        if (request == null) {
+            return;
+        }
+        String token = tokenResolver.resolve(request);
+        if (StringUtils.hasText(token)) {
+            template.header(HttpHeaders.AUTHORIZATION, OAuth2AccessToken.TokenType.BEARER.getValue() + " " + token);
+        }
+    }
 }
