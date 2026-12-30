@@ -1,159 +1,82 @@
 package cn.poria.common.data.conver;
 
-import cn.hutool.core.collection.CollectionUtil;
-import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.constant.SecurityConstants;
-import cn.poria.common.core.constant.ServiceNameConstants;
 import cn.poria.common.core.util.R;
 import cn.poria.common.data.conver.annotation.Dict;
 import cn.poria.common.data.conver.annotation.Dicts;
-import cn.poria.common.data.conver.model.DictItem;
-import cn.poria.common.data.conver.model.TreeDictItemVo;
+import cn.poria.upms.api.entity.SysDictItem;
+import cn.poria.upms.api.feign.RemoteDictService;
+import cn.poria.upms.api.vo.response.treeDict.TreeDictItemVo;
 import com.baomidou.mybatisplus.core.metadata.IPage;
-import lombok.extern.slf4j.Slf4j;
-import org.aspectj.lang.ProceedingJoinPoint;
-import org.aspectj.lang.annotation.Around;
+import jakarta.annotation.Resource;
+import org.aspectj.lang.annotation.AfterReturning;
 import org.aspectj.lang.annotation.Aspect;
-import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.annotation.Value;
-import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.context.annotation.Lazy;
 import org.springframework.expression.Expression;
 import org.springframework.expression.ExpressionParser;
 import org.springframework.expression.spel.standard.SpelExpressionParser;
-import org.springframework.http.HttpEntity;
-import org.springframework.http.HttpHeaders;
-import org.springframework.http.HttpMethod;
-import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Component;
 import org.springframework.util.CollectionUtils;
-import org.springframework.web.client.RestTemplate;
 
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.stream.Collectors;
 
-/**
- * 执行字典转换注解，将结果中的字典编码转换为对应的显示值。
- */
-@Slf4j
+/** 查询普通字典或分级字典，按编码回填显示名称。 */
 @Aspect
 @Component
 public class DictAspect {
 
 	private final ExpressionParser parser = new SpelExpressionParser();
 
-	@Autowired
-	private RestTemplate restTemplate;
+	@Lazy
+	@Resource
+	private RemoteDictService remoteDictService;
 
-	@Value(ServiceNameConstants.UPMS_SERVICE)
-	private String upmsServiceUrl;
-
-	private final String URL = "/dict/items/";
-
-	private final String TREE_URL = "/treedict/item/list/";
-
-	@Around("@annotation(dicts)")
-	public Object invoked(ProceedingJoinPoint point, Dicts dicts) throws Throwable {
-		Object obj = point.proceed();
-		Object result = obj;
-		if (obj instanceof R) {
-			//返回结果类型是R 时才处理
-			result = ((R) obj).getData();
-		}
-		//多个字段循环处理
-		if (dicts.value().length == 0) {
-			log.error("字典规则未配置");
-		}
-
+	@AfterReturning(pointcut = "@annotation(dicts)", returning = "result")
+	public void fillDicts(Object result, Dicts dicts) {
 		for (Dict dict : dicts.value()) {
-			dictHandle(result, dict);
+			fillDict(result, dict);
 		}
-
-		return obj;
 	}
 
-	@Around("@annotation(dict)")
-	public Object invoked(ProceedingJoinPoint point, Dict dict) throws Throwable {
-		Object obj = point.proceed();
-		Object result = obj;
-		if (obj instanceof R) {
-			//返回结果类型是R 时才处理
-			result = ((R) obj).getData();
-
+	@AfterReturning(pointcut = "@annotation(dict)", returning = "result")
+	public void fillDict(Object result, Dict dict) {
+		Object data = result instanceof R<?> response ? response.getData() : result;
+		if (data instanceof IPage<?> page) {
+			data = page.getRecords();
 		}
-		dictHandle(result, dict);
-		return obj;
-	}
-
-	private void dictHandle(Object object, Dict dict) {
-		if(object == null){
-			return;
-		}
-		String key = dict.key();
-		String value = dict.value();
-		String dictCode = dict.dictCode();
-		String serviceUrl = StrUtil.removeSuffix(upmsServiceUrl, "/");
-		Map map = null;
-		HttpHeaders requestHeaders = new HttpHeaders();
-		requestHeaders.add(SecurityConstants.FROM, SecurityConstants.FROM_IN);
-		HttpEntity<String> requestEntity = new HttpEntity<>(null, requestHeaders);
-
-		if (DictType.ITEM.equals(dict.dictType())) {
-			ResponseEntity<R<List<DictItem>>> response =
-					restTemplate.exchange(serviceUrl + URL + dictCode, HttpMethod.GET, requestEntity,
-                            new ParameterizedTypeReference<>() {});
-            if (response.getBody() != null && response.getBody().isSuccess()) {
-                R<List<DictItem>> r = response.getBody();
-                if (CollectionUtil.isNotEmpty(r.getData())) {
-                    map = r.getData().stream().collect(Collectors.toMap(DictItem::getValue, DictItem::getLabel, (k1, k2) -> k1));
-                }
-            }
-
-        } else if (DictType.TREE.equals(dict.dictType())) {
-			ResponseEntity<R<List<TreeDictItemVo>>> response =
-					restTemplate.exchange(serviceUrl + TREE_URL + dictCode, HttpMethod.GET, requestEntity,
-                            new ParameterizedTypeReference<>() {});
-            if (response.getBody() != null && response.getBody().isSuccess()) {
-                R<List<TreeDictItemVo>> r = response.getBody();
-                if (CollectionUtil.isNotEmpty(r.getData())) {
-                    map = r.getData().stream().collect(Collectors.toMap(TreeDictItemVo::getValue, TreeDictItemVo::getName, (k1, k2) -> k1));
-                }
-            }
-        }
-
-		convertValues(map, object, dict);
-	}
-
-	private void convertValues(Map<String, String> map, Object object, Dict dict) {
-		if (CollectionUtils.isEmpty(map)) {
+		if (data == null || data instanceof List<?> list && list.isEmpty()) {
 			return;
 		}
 
-		if (object instanceof IPage) {
-			IPage data = (IPage) object;
-			if (!CollectionUtils.isEmpty(data.getRecords())) {
-				for (Object obj : data.getRecords()) {
-					convertValue(map, obj, dict);
-				}
+		Map<String, String> labels = new HashMap<>();
+		if (dict.dictType() == DictType.ITEM) {
+			R<List<SysDictItem>> items = remoteDictService.getSysDictItems(dict.dictCode(), SecurityConstants.FROM_IN);
+			if (items == null || !items.isSuccess() || CollectionUtils.isEmpty(items.getData())) {
+				return;
 			}
-		} else if (object instanceof List) {
-			List data = (List) object;
-			if (!CollectionUtils.isEmpty(data)) {
-				for (Object obj : data) {
-					convertValue(map, obj, dict);
-				}
+			for (SysDictItem item : items.getData()) {
+				labels.putIfAbsent(item.getValue(), item.getLabel());
 			}
 		} else {
-			convertValue(map, object, dict);
+			R<List<TreeDictItemVo>> items = remoteDictService.dictItems(dict.dictCode());
+			if (items == null || !items.isSuccess() || CollectionUtils.isEmpty(items.getData())) {
+				return;
+			}
+			for (TreeDictItemVo item : items.getData()) {
+				labels.putIfAbsent(item.getValue(), item.getName());
+			}
 		}
-	}
 
-	private void convertValue(Map<String, String> map, Object obj, Dict dict) {
-		Expression keyExpression = parser.parseExpression(dict.key());
-		String key = keyExpression.getValue(obj, String.class);
-		if (map.get(key) != null) {
-			Expression valueExpression = parser.parseExpression(dict.value());
-			valueExpression.setValue(obj, map.get(key));
+		Expression key = parser.parseExpression(dict.key());
+		Expression field = parser.parseExpression(dict.value());
+		List<?> rows = data instanceof List<?> list ? list : List.of(data);
+		for (Object row : rows) {
+			String label = labels.get(key.getValue(row, String.class));
+			if (label != null) {
+				field.setValue(row, label);
+			}
 		}
 	}
 }

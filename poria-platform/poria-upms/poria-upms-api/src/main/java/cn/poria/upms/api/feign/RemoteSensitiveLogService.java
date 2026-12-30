@@ -10,6 +10,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 
 @FeignClient(name = "remoteSensitiveLogService", url = ServiceNameConstants.UPMS_SERVICE)
 public interface RemoteSensitiveLogService {
-    @PostMapping({"/sensitive/log"})
-    R saveSensitiveLog(@RequestBody @Validated SensitiveInfo sensitiveInfo);
+    @PostMapping("/sensitive/log")
+    R<Void> saveSensitiveLog(@RequestBody @Validated SensitiveInfo sensitiveInfo);
 }

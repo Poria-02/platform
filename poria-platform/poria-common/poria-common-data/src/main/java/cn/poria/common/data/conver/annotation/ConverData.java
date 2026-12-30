@@ -35,10 +35,7 @@ public @interface ConverData {
 	 */
 
 	String dbValue() default  "";
-	/**
-	 * 服务名,如果为空则在本地数据库查询,
-	 * @return
-	 */
+	/** 远程服务地址，可使用 ServiceNameConstants 中的配置。留空时查询本地数据。 */
 	String serviceId() default "";
 
 	/**

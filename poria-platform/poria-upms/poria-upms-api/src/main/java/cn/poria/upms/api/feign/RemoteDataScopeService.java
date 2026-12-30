@@ -15,12 +15,12 @@ import java.util.List;
 
 @FeignClient(name = "remoteDataScopeService", url = ServiceNameConstants.UPMS_SERVICE)
 public interface RemoteDataScopeService {
-    @PostMapping({"/role/getRoleList"})
+    @PostMapping("/role/getRoleList")
     R<List<SysRole>> getRoleList(@RequestBody List<String> roleIdList);
 
-    @GetMapping({"/dept/getDescendantList/{deptId}"})
+    @GetMapping("/dept/getDescendantList/{deptId}")
     R<List<SysDeptRelation>> getDescendantList(@PathVariable("deptId") Long deptId);
 
-    @PostMapping({"/dept/batch/getDescendantList"})
+    @PostMapping("/dept/batch/getDescendantList")
     R<List<SysDeptRelation>> getDescendantListBatch(@RequestParam("deptIds") List<Long> deptIds);
 }
