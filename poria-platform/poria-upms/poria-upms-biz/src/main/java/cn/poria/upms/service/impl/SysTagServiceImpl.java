@@ -14,7 +14,7 @@ public class SysTagServiceImpl extends ServiceImpl<SysTagMapper, SysTag> impleme
     @Override
     public SysTag saveTag(SysTag sysTag) {
         Assert.isNull(this.selectByKey(sysTag.getTagKey()), "key:{}已存在", sysTag.getTagKey());
-        this.save(sysTag);
+        Assert.isTrue(this.save(sysTag), "标签分类新增失败");
         return sysTag;
     }
 

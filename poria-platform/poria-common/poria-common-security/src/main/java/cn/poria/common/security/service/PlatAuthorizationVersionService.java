@@ -24,6 +24,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.function.IntSupplier;
 import java.util.function.UnaryOperator;
 
@@ -273,8 +274,14 @@ public class PlatAuthorizationVersionService {
             return value;
         }
         RLock lock = redissonClient.getLock(key + "::lock");
-        if (lock.isHeldByCurrentThread() || !lock.tryLock()) {
-            // 写事务尚未结束，不能把事务中间状态当作已提交状态签发会话。
+        // 首次并发登录时等待其他请求初始化版本，再在锁内复查。遇到待提交的版本不等待。
+        int waitMillis = value == null ? 500 : 0;
+        try {
+            if (lock.isHeldByCurrentThread() || !lock.tryLock(waitMillis, TimeUnit.MILLISECONDS)) {
+                return PENDING_PREFIX;
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
             return PENDING_PREFIX;
         }
         try {

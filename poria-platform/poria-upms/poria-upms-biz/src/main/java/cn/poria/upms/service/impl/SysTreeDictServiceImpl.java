@@ -2,6 +2,7 @@ package cn.poria.upms.service.impl;
 
 import cn.hutool.core.util.StrUtil;
 import cn.poria.common.core.constant.CacheConstants;
+import cn.poria.common.core.util.Assert;
 import cn.poria.common.data.datascope.DataScope;
 import cn.poria.upms.api.constant.DictionaryType;
 import cn.poria.upms.api.entity.SysTreeDict;
@@ -15,7 +16,7 @@ import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
-import org.springframework.beans.factory.annotation.Autowired;
+import jakarta.annotation.Resource;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,20 +28,17 @@ import java.util.Optional;
 @Service
 public class SysTreeDictServiceImpl extends ServiceImpl<SysTreeDictMapper, SysTreeDict> implements SysTreeDictService {
 
-    @Autowired
-    private SysTreeDictMapper treeDictMapper;
-
-    @Autowired
+    @Resource
     private SysTreeDictItemMapper treeDictItemMapper;
 
     @Override
     public Optional<SysTreeDict> findById(String id) {
-        return Optional.ofNullable(this.treeDictMapper.selectById(id));
+        return Optional.ofNullable(this.getById(id));
     }
 
     @Override
     public Optional<SysTreeDict> findUserDictById(String id) {
-        return Optional.ofNullable(this.treeDictMapper.findById(id, new DataScope()));
+        return Optional.ofNullable(this.baseMapper.findById(id, new DataScope()));
     }
 
     @Override
@@ -48,7 +46,7 @@ public class SysTreeDictServiceImpl extends ServiceImpl<SysTreeDictMapper, SysTr
         LambdaQueryWrapper<SysTreeDict> where = Wrappers.lambdaQuery();
         where.eq(SysTreeDict::getCode, code);
         where.last("limit 1");
-        return Optional.ofNullable(this.treeDictMapper.selectOne(where));
+        return Optional.ofNullable(this.getOne(where));
     }
 
     @Override
@@ -57,8 +55,7 @@ public class SysTreeDictServiceImpl extends ServiceImpl<SysTreeDictMapper, SysTr
         where.like(StrUtil.isNotBlank(queryModel.getCode()), SysTreeDict::getCode, queryModel.getCode());
         where.like(StrUtil.isNotBlank(queryModel.getName()), SysTreeDict::getName, queryModel.getName());
         where.eq(StrUtil.isNotBlank(queryModel.getType()), SysTreeDict::getType, queryModel.getType());
-        IPage<SysTreeDict> page = new Page((long)queryModel.getCurrent(), (long)queryModel.getSize());
-        return this.page(page, where);
+        return this.page(new Page<>(queryModel.getCurrent(), queryModel.getSize()), where);
     }
 
     @Override
@@ -66,8 +63,15 @@ public class SysTreeDictServiceImpl extends ServiceImpl<SysTreeDictMapper, SysTr
     @CacheEvict(value = {CacheConstants.TREE_DICT_DETAILS_LIST, CacheConstants.TREE_DICT_DETAILS_TREE,
             CacheConstants.TREE_DICT_DETAILS_CITY}, allEntries = true)
     public boolean removeDictById(String id) {
-        this.treeDictItemMapper.delete(Wrappers.<SysTreeDictItem>lambdaQuery().eq(SysTreeDictItem::getDictId, id));
-        return this.removeById(id);
+        LambdaQueryWrapper<SysTreeDictItem> items = Wrappers.<SysTreeDictItem>lambdaQuery()
+                .eq(SysTreeDictItem::getDictId, id);
+        int deleted = this.treeDictItemMapper.delete(items);
+        if (deleted == 0) {
+            Assert.isFalse(this.treeDictItemMapper.exists(items), "分级字典项删除失败");
+        }
+        boolean removed = this.removeById(id);
+        Assert.isTrue(removed, "分级字典不存在或已删除");
+        return removed;
     }
 
     @Override
@@ -106,14 +110,13 @@ public class SysTreeDictServiceImpl extends ServiceImpl<SysTreeDictMapper, SysTr
         item.setIsDelete(0);
         item.setCreateTime(new Date());
         item.setUpdateTime(item.getCreateTime());
-        this.treeDictItemMapper.insert(item);
+        Assert.isTrue(this.treeDictItemMapper.insert(item) > 0, "分级字典项新增失败");
         return item;
     }
 
     @Override
-    public SysTreeDictItem updateItem(SysTreeDictItem item) {
+    public boolean updateItem(SysTreeDictItem item) {
         item.setUpdateTime(new Date());
-        this.treeDictItemMapper.updateById(item);
-        return item;
+        return this.treeDictItemMapper.updateById(item) > 0;
     }
 }

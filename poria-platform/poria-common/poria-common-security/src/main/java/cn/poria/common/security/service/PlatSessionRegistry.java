@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.redisson.api.RLock;
 import org.redisson.api.RedissonClient;
 import org.springframework.data.redis.core.RedisTemplate;
+import org.springframework.lang.Nullable;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.OAuth2ErrorCodes;
 import org.springframework.transaction.support.TransactionSynchronization;
@@ -36,35 +37,31 @@ public final class PlatSessionRegistry {
     private final RedissonClient redissonClient;
     private final PlatAuthorizationVersionService versions;
 
-    /** 仅交互登录创建会话，退出凭据登记失败时撤销本次会话。 */
+    /** 仅交互登录创建新会话，先登记退出凭据，再替换账号的会话列表。 */
     public void registerSession(PlatUser user, String clientId, String policy, int maxSessions,
             int idleSeconds, int maxSeconds, String logoutProof) {
         Assert.hasText(logoutProof, "logout proof cannot be empty");
-        bind(user, clientId, policy, maxSessions, idleSeconds, maxSeconds, true);
-        try {
-            rememberLogout(user, logoutProof, maxSeconds);
-        } catch (RuntimeException ex) {
-            revokeSession(user);
-            throw ex;
-        }
+        bind(user, clientId, policy, maxSessions, idleSeconds, maxSeconds, logoutProof);
     }
 
     /** 单点登录沿用原会话，绑定其他客户端不会重置首次登录时间。 */
     public void bindClient(PlatUser user, String clientId, String policy, int maxSessions,
             int idleSeconds, int maxSeconds) {
-        bind(user, clientId, policy, maxSessions, idleSeconds, maxSeconds, false);
+        bind(user, clientId, policy, maxSessions, idleSeconds, maxSeconds, null);
     }
 
     private void bind(PlatUser user, String clientId, String policy, int maxSessions,
-            int idleSeconds, int maxSeconds, boolean newLogin) {
+            int idleSeconds, int maxSeconds, @Nullable String logoutProof) {
         Assert.hasText(user.getId(), "用户 ID 不能为空");
         Assert.hasText(user.getLoginType(), "登录渠道不能为空");
         Assert.hasText(clientId, "客户端 ID 不能为空");
         Assert.isTrue(maxSessions > 0 && idleSeconds > 0 && maxSeconds >= idleSeconds, "会话策略参数无效");
-        versions.checkClient(clientId);
 
+        String sessionKey = key(user);
+        boolean newLogin = logoutProof != null;
         String id = newLogin ? UUID.randomUUID().toString() : user.getSessionId();
-        update(key(user), (sessions, now) -> {
+        update(sessionKey, newLogin ? id : null, (sessions, now) -> {
+            versions.checkClient(clientId);
             if (!versions.isCurrentUser(user)) {
                 throw new OAuth2AuthenticationException(OAuth2ErrorCodes.INVALID_GRANT);
             }
@@ -79,6 +76,9 @@ public final class PlatSessionRegistry {
                 sessions.set(sessions.indexOf(session), session.bindClient(clientId, idleSeconds, maxSeconds, now));
             }
             applyLoginPolicy(sessions, id, clientId, policy, maxSessions);
+            if (newLogin) {
+                rememberLogout(sessionKey, id, logoutProof, maxSeconds);
+            }
         });
         if (newLogin) {
             user.setSessionId(id);
@@ -120,7 +120,7 @@ public final class PlatSessionRegistry {
         if (user == null || user.getSessionId() == null) {
             return;
         }
-        update(key(user), (sessions, now) -> {
+        update(key(user), null, (sessions, now) -> {
             if (versions.isCurrentUser(user)) {
                 sessions.replaceAll(session -> session.id().equals(user.getSessionId()) && session.matchesVersion(user)
                         ? session.touch(now) : session);
@@ -135,10 +135,15 @@ public final class PlatSessionRegistry {
     }
 
     /** 登录时绑定同一浏览器的退出凭据。保留时间覆盖该会话的最长寿命和退出响应丢失后的重试。 */
-    private void rememberLogout(PlatUser user, String proof, int maxSeconds) {
-        String id = user.getSessionId();
-        LogoutBinding binding = new LogoutBinding(key(user), DigestUtil.sha256Hex(id + ":" + proof));
-        redisTemplate.opsForValue().set(logoutKey(id), binding, Duration.ofSeconds(maxSeconds).plusDays(1));
+    private void rememberLogout(String sessionKey, String id, String proof, int maxSeconds) {
+        LogoutBinding binding = new LogoutBinding(sessionKey, DigestUtil.sha256Hex(id + ":" + proof));
+        try {
+            redisTemplate.opsForValue().set(logoutKey(id), binding, Duration.ofSeconds(maxSeconds).plusDays(1));
+        } catch (RuntimeException ex) {
+            // 会话列表尚未写入，即使 Redis 已收到凭据，也只清理本次登录的绑定。
+            discardLogoutBinding(id, ex);
+            throw ex;
+        }
     }
 
     /** Cookie 已切号时，只有原浏览器的退出凭据可以撤销指定会话。会话编号本身只能用于核实已退出。 */
@@ -167,7 +172,7 @@ public final class PlatSessionRegistry {
     }
 
     private void revoke(String sessionKey, String id) {
-        update(sessionKey, (sessions, now) -> sessions.removeIf(session -> session.id().equals(id)));
+        update(sessionKey, null, (sessions, now) -> sessions.removeIf(session -> session.id().equals(id)));
         // 只在撤销成功后记录结果。网络丢包后的重试不会再操作新账号。
         redisTemplate.opsForValue().set(logoutKey(id), Boolean.TRUE, Duration.ofDays(1));
     }
@@ -220,7 +225,7 @@ public final class PlatSessionRegistry {
         return "token::sessions::" + type + "::" + id;
     }
 
-    private void update(String key, BiConsumer<List<Session>, Long> change) {
+    private void update(String key, @Nullable String newSessionId, BiConsumer<List<Session>, Long> change) {
         RLock lock = redissonClient.getLock(key + "::lock");
         lock.lock();
         try {
@@ -234,12 +239,56 @@ public final class PlatSessionRegistry {
             change.accept(sessions, now);
             if (sessions.isEmpty()) {
                 redisTemplate.delete(key);
-            } else {
-                long expiresAt = sessions.stream().mapToLong(Session::expiresAt).max().orElseThrow();
+                return;
+            }
+
+            long expiresAt = sessions.stream().mapToLong(Session::expiresAt).max().orElseThrow();
+            try {
                 redisTemplate.opsForValue().set(key, sessions, Duration.ofMillis(expiresAt - now));
+            } catch (RuntimeException ex) {
+                if (newSessionId == null || !confirmLogin(key, newSessionId, ex)) {
+                    throw ex;
+                }
             }
         } finally {
             lock.unlock();
+        }
+    }
+
+    /** 写入响应可能丢失。持锁回查，只有确认新会话未保存时才清理对应的退出凭据。 */
+    private boolean confirmLogin(String key, String id, RuntimeException writeFailure) {
+        Object stored;
+        try {
+            stored = redisTemplate.opsForValue().get(key);
+        } catch (RuntimeException ex) {
+            if (ex != writeFailure) {
+                writeFailure.addSuppressed(ex);
+            }
+            return false;
+        }
+        if (stored instanceof List<?> sessions) {
+            for (Object entry : sessions) {
+                if (!(entry instanceof Session session)) {
+                    return false;
+                }
+                if (id.equals(session.id())) {
+                    return true;
+                }
+            }
+        } else if (stored != null) {
+            return false;
+        }
+        discardLogoutBinding(id, writeFailure);
+        return false;
+    }
+
+    private void discardLogoutBinding(String id, RuntimeException writeFailure) {
+        try {
+            redisTemplate.delete(logoutKey(id));
+        } catch (RuntimeException ex) {
+            if (ex != writeFailure) {
+                writeFailure.addSuppressed(ex);
+            }
         }
     }
 

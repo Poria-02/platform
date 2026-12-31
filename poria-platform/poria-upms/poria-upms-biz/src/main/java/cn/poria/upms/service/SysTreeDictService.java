@@ -31,7 +31,7 @@ public interface SysTreeDictService extends IService<SysTreeDict> {
     /** 按顺序返回指定父节点的直接子项。 */
     List<SysTreeDictItem> findItemsByPid(String dictId, String pid);
 
-    SysTreeDictItem updateItem(SysTreeDictItem item);
+    boolean updateItem(SysTreeDictItem item);
 
     Optional<SysTreeDictItem> findItem(String id);
 

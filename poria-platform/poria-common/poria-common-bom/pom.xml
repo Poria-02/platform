@@ -21,10 +21,15 @@
 		<aviator.version>5.3.3</aviator.version>
 		<captcha.version>2.2.2</captcha.version>
 
+		<!-- 传递依赖 -->
+		<nimbus-jose-jwt.version>9.37.4</nimbus-jose-jwt.version>
+		<commons-io.version>2.21.0</commons-io.version>
+		<error-prone-annotations.version>2.43.0</error-prone-annotations.version>
+
 		<!-- 数据访问、缓存和分布式事务 -->
 		<mybatis-plus.version>3.5.15</mybatis-plus.version>
 		<mysql.connector.version>9.5.0</mysql.connector.version>
-		<redisson.version>3.22.0</redisson.version>
+		<redisson.version>3.52.0</redisson.version>
 		<spring-cloud-alibaba.version>2025.0.0.0</spring-cloud-alibaba.version>
 
 		<!-- 接口文档 -->
@@ -124,6 +129,23 @@
 				<groupId>com.pig4cloud.plugin</groupId>
 				<artifactId>captcha-spring-boot-starter</artifactId>
 				<version>${captcha.version}</version>
+			</dependency>
+
+			<!-- 传递依赖 -->
+			<dependency>
+				<groupId>com.nimbusds</groupId>
+				<artifactId>nimbus-jose-jwt</artifactId>
+				<version>${nimbus-jose-jwt.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>commons-io</groupId>
+				<artifactId>commons-io</artifactId>
+				<version>${commons-io.version}</version>
+			</dependency>
+			<dependency>
+				<groupId>com.google.errorprone</groupId>
+				<artifactId>error_prone_annotations</artifactId>
+				<version>${error-prone-annotations.version}</version>
 			</dependency>
 
 			<!-- 数据访问、缓存和分布式事务 -->

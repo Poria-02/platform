@@ -12,12 +12,15 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import lombok.RequiredArgsConstructor;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.cache.annotation.Cacheable;
+import org.springframework.cache.transaction.TransactionAwareCacheDecorator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Objects;
 
 /** 公共参数读写。管理台密码有效期使用独立的授权策略，避免普通参数缓存延迟影响会话判定。 */
 @Service
@@ -29,6 +32,7 @@ public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper,
     private static final String ENABLED = "1";
 
     private final PlatAuthorizationVersionService versionService;
+    private final CacheManager cacheManager;
 
     @Override
     @Cacheable(value = CacheConstants.PARAMS_DETAILS, key = "#publicKey", unless = "#result == null",
@@ -57,13 +61,12 @@ public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper,
 
     @Override
     @Transactional(rollbackFor = Exception.class)
-    @CacheEvict(value = CacheConstants.PARAMS_DETAILS, key = "#sysPublicParam.publicKey")
     public boolean updateParam(SysPublicParam sysPublicParam) {
         boolean policy = isPasswordPolicy(sysPublicParam.getPublicKey());
-        // 对同一策略先锁定数据库记录再比较值，避免并发更新把旧天数发布到新版本。
+        // 等待同一条参数的上次修改提交后，再读取需要失效的旧键。
         SysPublicParam param = this.getOne(Wrappers.<SysPublicParam>lambdaQuery()
                 .eq(SysPublicParam::getPublicId, sysPublicParam.getPublicId())
-                .last(policy, "FOR UPDATE"));
+                .last("FOR UPDATE"));
         if (param == null) {
             throw new ServiceException("公共参数不存在");
         }
@@ -78,17 +81,27 @@ public class SysPublicParamServiceImpl extends ServiceImpl<SysPublicParamMapper,
             days = preparePasswordPolicy(sysPublicParam);
             sysPublicParam.setSystem(param.getSystem());
         }
-        SysPublicParam one = this.getOne(new LambdaQueryWrapper<SysPublicParam>()
-                .eq(SysPublicParam::getPublicKey, sysPublicParam.getPublicKey()));
-        if (one != null && !one.getPublicId().equals(param.getPublicId())) {
+        String oldKey = param.getPublicKey();
+        String newKey = sysPublicParam.getPublicKey();
+        if (this.exists(Wrappers.<SysPublicParam>lambdaQuery()
+                .eq(SysPublicParam::getPublicKey, newKey)
+                .ne(SysPublicParam::getPublicId, param.getPublicId()))) {
             throw new ServiceException("键重复，请核对后添加");
         }
-        boolean updated = this.updateById(sysPublicParam);
-        if (updated && policy && (!sysPublicParam.getPublicValue().equals(param.getPublicValue())
+        if (!this.updateById(sysPublicParam)) {
+            return false;
+        }
+        if (policy && (!sysPublicParam.getPublicValue().equals(param.getPublicValue())
                 || !ENABLED.equals(param.getStatus()))) {
             versionService.changeAdminPasswordPolicy(days);
         }
-        return updated;
+        TransactionAwareCacheDecorator cache = new TransactionAwareCacheDecorator(
+                Objects.requireNonNull(cacheManager.getCache(CacheConstants.PARAMS_DETAILS)));
+        cache.evict(newKey);
+        if (oldKey != null && !oldKey.equals(newKey)) {
+            cache.evict(oldKey);
+        }
+        return true;
     }
 
     @Override

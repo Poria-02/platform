@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.regex.Pattern;
 
 /** 按结果中的键批量查询本地或远程数据，再回填目标字段。 */
 @Aspect
@@ -37,6 +38,7 @@ import java.util.Set;
 @Slf4j
 public class ConverAspect {
 
+    private static final Pattern NESTED_FIELD = Pattern.compile("[a-zA-Z_$][\\w$]*(?:\\.[a-zA-Z_$][\\w$]*)+");
     private final ExpressionParser parser = new SpelExpressionParser();
 
     @Resource
@@ -67,7 +69,7 @@ public class ConverAspect {
             return;
         }
 
-        Expression key = parser.parseExpression(rule.key());
+        Expression key = parseField(rule.key());
         Set<String> keys = new HashSet<>();
         for (Object row : rows) {
             String value = key.getValue(row, String.class);
@@ -98,7 +100,7 @@ public class ConverAspect {
             return;
         }
 
-        Expression field = parser.parseExpression(fieldName);
+        Expression field = parseField(fieldName);
         for (Object row : rows) {
             String code = key.getValue(row, String.class);
             String value = StrUtil.isBlank(code) ? null : values.get(code);
@@ -106,6 +108,12 @@ public class ConverAspect {
                 field.setValue(row, value);
             }
         }
+    }
+
+    // 只为普通嵌套字段启用空值安全访问，保留其他 SpEL 表达式的原意。
+    private Expression parseField(String path) {
+        String field = path.replace("?.", ".");
+        return parser.parseExpression(NESTED_FIELD.matcher(field).matches() ? field.replace(".", "?.") : path);
     }
 
     private String columnName(String field) {

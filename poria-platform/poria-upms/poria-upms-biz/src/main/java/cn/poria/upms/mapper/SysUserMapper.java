@@ -26,8 +26,6 @@ public interface SysUserMapper extends BaseMapper<SysUser> {
     Set<String> listAdminPermissions(@Param("userId") String userId, @Param("roleIds") Set<String> roleIds,
             @Param("permissions") List<String> permissions);
 
-    UserVO getUserVoByUsername(String username);
-
     /** 按用户名查询可见账号的管理信息，结果不含密码和盐值。 */
     SysUser getAdminUserByUsername(@Param("username") String username, @Param("dataScope") DataScope dataScope);
 

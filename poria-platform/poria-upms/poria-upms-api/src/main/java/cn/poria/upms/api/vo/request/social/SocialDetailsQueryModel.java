@@ -1,6 +1,6 @@
 package cn.poria.upms.api.vo.request.social;
 
-import cn.poria.common.core.dto.PageSearch;
+import cn.poria.upms.api.util.PageSearch;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;

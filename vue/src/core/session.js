@@ -1,5 +1,5 @@
 import { defineStore } from 'pinia'
-import { watch } from 'vue'
+import { toRaw, watch } from 'vue'
 import { logout } from '@/views/login/api'
 import { renewAccessToken } from '@/views/oauth/callback/api'
 import { clearAuthorization } from './oauth'
@@ -37,7 +37,7 @@ export const useSession = defineStore('session', {
       const current = tokenDetails(data)
       if (isLogoutPending(current.idleId)) throw new Error('认证服务尚未确认退出，请重试退出')
       invalidateDictionaries()
-      refreshers.delete(this)
+      refreshers.delete(toRaw(this))
       this.signedOut = false
       this.current = { ...current, lastActivityAt: lastActivity(current) || Date.now() }
       saveSession(this.current)
@@ -63,15 +63,19 @@ export const useSession = defineStore('session', {
       return true
     },
     async ensureAccessToken(options) {
-      if (!refreshers.has(this)) {
-        refreshers.set(this, createTokenRefresher({
+      // Pinia 开发模式下每次调用的代理可能不同，同一个 store 必须共用续期任务。
+      const store = toRaw(this)
+      let refresh = refreshers.get(store)
+      if (!refresh) {
+        refresh = createTokenRefresher({
           getSession: () => this.current,
           setSession: current => { this.current = current; saveSession(current) },
           requestRefresh: renewAccessToken,
           expireSession: id => this.expireSession(id)
-        }))
+        })
+        refreshers.set(store, refresh)
       }
-      return refreshers.get(this)(options)
+      return refresh(options)
     },
     async expireSession(id) {
       if (!this.current || this.current.idleId !== id) return
@@ -111,7 +115,7 @@ export const useSession = defineStore('session', {
       invalidateDictionaries()
       clearSession(this.current?.idleId)
       clearAuthorization()
-      refreshers.delete(this)
+      refreshers.delete(toRaw(this))
       this.signedOut = true
       this.current = null
       this.menus = []

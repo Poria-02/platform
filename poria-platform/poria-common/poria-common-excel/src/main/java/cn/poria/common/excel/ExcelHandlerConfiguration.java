@@ -36,7 +36,7 @@ public class ExcelHandlerConfiguration {
     /** 读写共用同一组内置转换器，业务自定义转换器按原有顺序覆盖。 */
     public static final List<Converter<?>> DEFAULT_CONVERTERS = List.of(
             LocalDateStringConverter.INSTANCE, LocalTimeStringConverter.INSTANCE, LocalDateTimeStringConverter.INSTANCE,
-            LongStringConverter.INSTANCE, StringArrayConverter.INSTANCE);
+            LongStringConverter.INSTANCE, StringArrayConverter.INSTANCE, StringArrayConverter.DEFAULT_WRITE);
 
     private final ExcelConfigProperties configProperties;
 

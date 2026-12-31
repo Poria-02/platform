@@ -26,7 +26,11 @@ public class SysTokenController {
     @PreAuthorize("@pms.hasPermission('sys_token_get')")
     @Operation(summary = "分页查询有效授权", description = "返回有效授权的摘要信息 (权限：sys_token_get)")
     public R<Page<TokenVo>> getTokenPage(@RequestParam Map<String, Object> params) {
-        return this.remoteTokenService.getTokenPage(params, SecurityConstants.FROM_IN);
+        R<Page<TokenVo>> result = this.remoteTokenService.getTokenPage(params, SecurityConstants.FROM_IN);
+        if (result == null || (result.isSuccess() && result.getData() == null)) {
+            return R.failed("认证服务未返回令牌分页数据");
+        }
+        return result;
     }
 
     @SysLog("删除用户token")

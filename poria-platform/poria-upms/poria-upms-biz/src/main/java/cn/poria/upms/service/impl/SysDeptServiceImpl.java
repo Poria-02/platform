@@ -128,7 +128,15 @@ public class SysDeptServiceImpl extends ServiceImpl<SysDeptMapper, SysDept> impl
             dept.setParentId(current.getParentId());
         }
         dept.setDelFlag(null);
-        if (!this.updateById(dept)) {
+        // 未传或传 null 保留原编号，只有空字符串表示清空。
+        boolean clearDetailId = "".equals(dept.getDetailId());
+        if (clearDetailId) {
+            dept.setDetailId(null);
+        }
+        boolean updated = this.update(dept, Wrappers.<SysDept>lambdaUpdate()
+                .eq(SysDept::getDeptId, dept.getDeptId())
+                .set(clearDetailId, SysDept::getDetailId, null));
+        if (!updated) {
             throw new ServiceException("部门修改失败");
         }
         if (moving) {

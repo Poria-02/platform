@@ -10,7 +10,7 @@ public interface SysTagItemService extends IService<SysTagItem> {
 
     SysTagItem saveTagItem(SysTagItem sysTagItem);
 
-    void updateTagItem(SysTagItem sysTagItem);
+    boolean updateTagItem(SysTagItem sysTagItem);
 
     /** 按单个标签键查询条目，标签不存在时抛出业务异常。 */
     List<SysTagItem> selectByKeys(String tagKey);

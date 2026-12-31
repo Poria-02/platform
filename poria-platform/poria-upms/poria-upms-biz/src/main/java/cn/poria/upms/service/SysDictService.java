@@ -11,7 +11,7 @@ import java.io.IOException;
 public interface SysDictService extends IService<SysDict> {
 
     /** 删除字典及其所有字典项，系统内置字典禁止删除。 */
-    void removeDict(String id);
+    boolean removeDict(String id);
 
     /** 仅允许修改非系统内置的字典。 */
     boolean updateDict(SysDict sysDict);

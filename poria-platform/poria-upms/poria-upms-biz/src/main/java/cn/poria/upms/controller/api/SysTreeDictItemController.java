@@ -58,12 +58,11 @@ public class SysTreeDictItemController {
         SysTreeDictItem item = this.toDictItem(model);
         item.setCreateBy(SecurityUtils.getUser().getId());
         item.setCreateTime(new Date());
-        this.treeDictService.saveItem(item);
-        return R.ok(item);
+        return R.ok(this.treeDictService.saveItem(item));
     }
 
     @CacheEvict(value = {CacheConstants.TREE_DICT_DETAILS_LIST, CacheConstants.TREE_DICT_DETAILS_TREE},
-            allEntries = true)
+            allEntries = true, condition = "#result.data")
     @PutMapping("/update")
     @PreAuthorize("@pms.hasPermission('sys_treedict_item_edit')")
     @Operation(summary = "修改分级字典项", description = "权限：sys_treedict_item_edit")
@@ -89,12 +88,11 @@ public class SysTreeDictItemController {
         old.setUpdateTime(new Date());
         old.setUpdateBy(SecurityUtils.getUser().getId());
         old.setSort(req.getSort());
-        this.treeDictService.updateItem(old);
-        return R.ok(Boolean.TRUE);
+        return R.ok(this.treeDictService.updateItem(old));
     }
 
     @CacheEvict(value = {CacheConstants.TREE_DICT_DETAILS_LIST, CacheConstants.TREE_DICT_DETAILS_TREE},
-            allEntries = true)
+            allEntries = true, condition = "#result.data")
     @DeleteMapping("/del/{itemId}")
     @PreAuthorize("@pms.hasPermission('sys_treedict_item_del')")
     @Operation(summary = "删除分级字典项", description = "权限：sys_treedict_item_del")
@@ -104,8 +102,7 @@ public class SysTreeDictItemController {
         Optional<SysTreeDict> dictOpt = this.treeDictService.findById(itemOpt.get().getDictId());
         Assert.isTrue(dictOpt.isPresent(), "字典不存在");
         Assert.isTrue(dictOpt.get().getType() == DictionaryType.CUSTOMER.getId(), "系统字典不允许修改");
-        this.treeDictItemService.removeTreeItemsById(itemOpt.get().getId());
-        return R.ok(Boolean.TRUE);
+        return R.ok(this.treeDictItemService.removeTreeItemsById(itemId));
     }
 
     @GetMapping("/find_tree_items/{code}/{pid}")

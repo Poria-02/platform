@@ -82,7 +82,7 @@ public class SysTreeDictController {
         dict.setIsTree(bean.getIsTree() ? 1 : 0);
         dict.setCreateBy(SecurityUtils.getUser().getId());
         dict.setCreateTime(new Date());
-        this.sysTreeDictService.save(dict);
+        Assert.isTrue(this.sysTreeDictService.save(dict), "分级字典新增失败");
         return R.ok(dict.getId());
     }
 
@@ -90,18 +90,18 @@ public class SysTreeDictController {
     @PostMapping("/update")
     @PreAuthorize("@pms.hasPermission('sys_treedict_edit')")
     @Operation(summary = "修改分级字典", description = "权限：sys_treedict_edit")
-    public R<Void> updateDict(@Validated @RequestBody TreeDictModel req) {
+    public R<Boolean> updateDict(@Validated @RequestBody TreeDictModel req) {
         Optional<SysTreeDict> dictOpt = this.sysTreeDictService.findById(req.getId());
         Assert.isTrue(dictOpt.isPresent(), "字典不存在");
         Assert.isTrue(dictOpt.get().getType() == DictionaryType.CUSTOMER.getId(), "系统字典不允许修改");
         dictOpt = this.sysTreeDictService.findUserDictById(req.getId());
+        Assert.isTrue(dictOpt.isPresent(), "字典不存在或不在可操作范围内");
         SysTreeDict old = dictOpt.get();
         old.setName(req.getName());
         old.setRemark(req.getRemark());
         old.setUpdateBy(SecurityUtils.getUser().getId());
         old.setUpdateTime(new Date());
-        this.sysTreeDictService.updateById(old);
-        return R.ok();
+        return R.ok(this.sysTreeDictService.updateById(old));
     }
 
     @SysLog("删除字典")
@@ -113,7 +113,7 @@ public class SysTreeDictController {
         Assert.isTrue(dictOpt.isPresent(), "字典不存在");
         Assert.isTrue(dictOpt.get().getType() == DictionaryType.CUSTOMER.getId(), "系统字典不允许删除");
         dictOpt = this.sysTreeDictService.findUserDictById(id);
-        this.sysTreeDictService.removeDictById(dictOpt.get().getId());
-        return R.ok(Boolean.TRUE);
+        Assert.isTrue(dictOpt.isPresent(), "字典不存在或不在可操作范围内");
+        return R.ok(this.sysTreeDictService.removeDictById(id));
     }
 }

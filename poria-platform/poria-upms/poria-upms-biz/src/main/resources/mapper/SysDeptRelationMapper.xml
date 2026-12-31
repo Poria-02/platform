@@ -3,17 +3,6 @@
 <!DOCTYPE mapper PUBLIC "-//mybatis.org//DTD Mapper 3.0//EN" "http://mybatis.org/dtd/mybatis-3-mapper.dtd">
 <mapper namespace="cn.poria.upms.mapper.SysDeptRelationMapper">
 
-	<!-- 通用查询映射结果 -->
-	<resultMap id="BaseResultMap" type="cn.poria.upms.api.entity.SysDeptRelation">
-		<id column="ancestor" property="ancestor"/>
-		<result column="descendant" property="descendant"/>
-	</resultMap>
-
-	<!-- 通用查询结果列 -->
-	<sql id="Base_Column_List">
-        ancestor, descendant
-    </sql>
-
 	<!-- 更新部门关系 -->
 	<update id="updateDeptRelations">
         DELETE FROM sys_dept_relation

@@ -47,9 +47,15 @@ public class RequestLockAspect {
         }
 
         RLock lock = redissonClient.getLock(key);
-        if (!lock.tryLock(requestLock.waitTime(), requestLock.leaseTime(), TimeUnit.SECONDS)) {
-            throw new ServiceException("当前已有正在处理的请求,请稍后再试");
+        try {
+            if (!lock.tryLock(requestLock.waitTime(), requestLock.leaseTime(), TimeUnit.SECONDS)) {
+                throw new ServiceException("请求正在处理中，请稍后再试");
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new ServiceException("等待请求锁时被中断，请稍后再试");
         }
+
         try {
             return point.proceed();
         } finally {

@@ -28,7 +28,7 @@ public class ClientDetailsInitRunner implements InitializingBean {
 
     private final RedisMessageListenerContainer listenerContainer;
 
-    private final RedisTemplate redisTemplate;
+    private final RedisTemplate<String, Object> redisTemplate;
 
     @Async
     @Order

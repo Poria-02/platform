@@ -32,7 +32,7 @@ public class SysSocialDetailsController {
     @GetMapping("/page")
     @PreAuthorize("@pms.hasPermission('sys_social_details_page')")
     @Operation(summary = "分页查询第三方账号", description = "分页查询第三方账号 (权限：sys_social_details_page)")
-    public R<IPage<SocialDetailsVo>> page(SocialDetailsQueryModel model) {
+    public R<IPage<SocialDetailsVo>> page(@Validated SocialDetailsQueryModel model) {
         return R.ok(this.socialDetailsService.pageAccounts(model));
     }
 

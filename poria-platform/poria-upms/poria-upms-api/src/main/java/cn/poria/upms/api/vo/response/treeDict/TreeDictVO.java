@@ -5,6 +5,8 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import lombok.Data;
 
+import java.util.Date;
+
 @Data
 public class TreeDictVO {
 
@@ -31,4 +33,7 @@ public class TreeDictVO {
 
     @Schema(description = "类型名称")
     private String typeName;
+
+    @Schema(description = "创建时间")
+    private Date createTime;
 }

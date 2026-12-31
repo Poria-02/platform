@@ -3,7 +3,12 @@ import { useSession } from './session'
 
 // 使用接口实际要求的权限标识，避免根据页面名称推断权限。
 const permissions = {
-  user: { read: 'sys_user_page', create: 'sys_user_add', edit: 'sys_user_edit', remove: 'sys_user_del' },
+  user: {
+    read: 'sys_user_page',
+    create: ['sys_user_add', 'sys_role_list', 'sys_dept_tree'],
+    edit: 'sys_user_edit',
+    remove: 'sys_user_del'
+  },
   role: { read: 'sys_role_list', create: 'sys_role_add', edit: 'sys_role_edit', remove: 'sys_role_del', menus: ['sys_role_perm', 'sys_menu_tree', 'sys_menu_role_tree'] },
   menu: { read: 'sys_menu_tree', create: 'sys_menu_add', edit: 'sys_menu_edit', remove: 'sys_menu_del' },
   dept: { read: 'sys_dept_tree', create: 'sys_dept_add', edit: 'sys_dept_edit', remove: 'sys_dept_del' },

@@ -1,7 +1,6 @@
 package cn.poria.upms.controller.api;
 
 import cn.hutool.core.util.StrUtil;
-import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.util.R;
 import cn.poria.common.log.annotation.SysLog;
 import cn.poria.upms.api.entity.SysDict;
@@ -19,7 +18,6 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.cache.annotation.CacheEvict;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.multipart.MultipartFile;
@@ -62,9 +60,8 @@ public class SysDictController {
     @DeleteMapping("/{id}")
     @PreAuthorize("@pms.hasPermission('sys_dict_del')")
     @Operation(summary = "删除字典", description = "权限：sys_dict_del")
-    public R<Void> removeDictById(@PathVariable String id) {
-        this.sysDictService.removeDict(id);
-        return R.ok();
+    public R<Boolean> removeDictById(@PathVariable String id) {
+        return R.ok(this.sysDictService.removeDict(id));
     }
 
     @SysLog("修改字典")
@@ -101,7 +98,6 @@ public class SysDictController {
     }
 
     @SysLog("新增字典项")
-    @CacheEvict(value = CacheConstants.DICT_DETAILS, allEntries = true)
     @PostMapping("/item")
     @PreAuthorize("@pms.hasPermission('sys_dict_item_add')")
     @Operation(summary = "新增字典项", description = "权限：sys_dict_item_add")

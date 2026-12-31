@@ -56,22 +56,20 @@ public class SysTagController {
     }
 
     @SysLog("修改标签分类")
-    @CacheEvict(value = CacheConstants.TAG_ITEMS, allEntries = true)
+    @CacheEvict(value = CacheConstants.TAG_ITEMS, allEntries = true, condition = "#result.data")
     @PutMapping
     @PreAuthorize("@pms.hasPermission('admin_tag_edit')")
     @Operation(summary = "修改标签分类", description = "权限：admin_tag_edit")
-    public R<Void> updateTag(@RequestBody @Validated SysTag sysTag) {
-        this.sysTagService.updateById(sysTag);
-        return R.ok();
+    public R<Boolean> updateTag(@RequestBody @Validated SysTag sysTag) {
+        return R.ok(this.sysTagService.updateById(sysTag));
     }
 
     @SysLog("通过id删除标签分类")
-    @CacheEvict(value = CacheConstants.TAG_ITEMS, allEntries = true)
+    @CacheEvict(value = CacheConstants.TAG_ITEMS, allEntries = true, condition = "#result.data")
     @DeleteMapping("{id}")
     @PreAuthorize("@pms.hasPermission('admin_tag_del')")
     @Operation(summary = "删除标签分类", description = "权限：admin_tag_del")
-    public R<Void> removeTagById(@PathVariable String id) {
-        this.sysTagService.removeById(id);
-        return R.ok();
+    public R<Boolean> removeTagById(@PathVariable String id) {
+        return R.ok(this.sysTagService.removeById(id));
     }
 }

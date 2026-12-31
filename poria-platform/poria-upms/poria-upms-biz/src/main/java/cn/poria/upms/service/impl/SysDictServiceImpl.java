@@ -6,6 +6,7 @@ import cn.poria.common.core.constant.CacheConstants;
 import cn.poria.common.core.constant.CommonConstants;
 import cn.poria.common.core.constant.enums.DictTypeEnum;
 import cn.poria.common.core.exception.ServiceException;
+import cn.poria.common.core.util.Assert;
 import cn.poria.upms.api.entity.SysDict;
 import cn.poria.upms.api.entity.SysDictItem;
 import cn.poria.upms.api.vo.request.dict.ExportDictModel;
@@ -20,7 +21,9 @@ import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;
 import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.cache.CacheManager;
 import org.springframework.cache.annotation.CacheEvict;
+import org.springframework.cache.transaction.TransactionAwareCacheDecorator;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.multipart.MultipartFile;
@@ -39,26 +42,67 @@ import java.util.stream.Collectors;
 public class SysDictServiceImpl extends ServiceImpl<SysDictMapper, SysDict> implements SysDictService {
 
     private final SysDictItemService sysDictItemService;
+    private final CacheManager cacheManager;
 
     @Override
     @CacheEvict(value = CacheConstants.DICT_DETAILS, allEntries = true)
     @Transactional(rollbackFor = {Exception.class})
-    public void removeDict(String id) {
-        SysDict dict = this.getById(id);
+    public boolean removeDict(String id) {
+        SysDict dict = Assert.notNull(this.getById(id), "字典不存在或已删除");
         if (DictTypeEnum.SYSTEM.getType().equals(dict.getSystem())) {
             throw new ServiceException("系统内置字典不能删除");
         }
-        this.baseMapper.deleteById(id);
-        this.sysDictItemService.remove(Wrappers.<SysDictItem>lambdaQuery().eq(SysDictItem::getDictId, id));
+        boolean removed = this.removeById(id);
+        Assert.isTrue(removed, "字典不存在或已删除");
+        LambdaQueryWrapper<SysDictItem> items = Wrappers.<SysDictItem>lambdaQuery()
+                .eq(SysDictItem::getDictId, id);
+        if (!this.sysDictItemService.remove(items)) {
+            Assert.isFalse(this.sysDictItemService.exists(items), "字典项删除失败");
+        }
+        return removed;
     }
 
     @Override
+    @Transactional(rollbackFor = Exception.class)
     public boolean updateDict(SysDict dict) {
-        SysDict current = this.getById(dict.getId());
+        SysDict current = this.getOne(Wrappers.<SysDict>lambdaQuery()
+                .eq(SysDict::getId, dict.getId())
+                .last("FOR UPDATE"));
+        if (current == null) {
+            throw new ServiceException("字典不存在");
+        }
         if (DictTypeEnum.SYSTEM.getType().equals(current.getSystem())) {
             throw new ServiceException("系统内置字典不能修改");
         }
-        return this.updateById(dict);
+        String oldType = current.getType();
+        String newType = dict.getType();
+        if (Objects.equals(oldType, newType)) {
+            return this.updateById(dict);
+        }
+        if (this.exists(Wrappers.<SysDict>lambdaQuery()
+                .eq(SysDict::getType, newType)
+                .ne(SysDict::getId, current.getId()))) {
+            throw new ServiceException("字典类型已存在");
+        }
+        if (!this.updateById(dict)) {
+            return false;
+        }
+
+        // 管理页按字典 ID 查询，业务下拉框按字典项的类型查询。
+        boolean updated = sysDictItemService.update(Wrappers.<SysDictItem>lambdaUpdate()
+                .eq(SysDictItem::getDictId, current.getId())
+                .set(SysDictItem::getType, newType));
+        if (!updated && sysDictItemService.exists(Wrappers.<SysDictItem>lambdaQuery()
+                .eq(SysDictItem::getDictId, current.getId()))) {
+            throw new ServiceException("同步字典项类型失败");
+        }
+        TransactionAwareCacheDecorator cache = new TransactionAwareCacheDecorator(
+                Objects.requireNonNull(cacheManager.getCache(CacheConstants.DICT_DETAILS)));
+        if (oldType != null) {
+            cache.evict(oldType);
+        }
+        cache.evict(newType);
+        return true;
     }
 
     @Override

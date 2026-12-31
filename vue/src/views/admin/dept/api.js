@@ -13,7 +13,8 @@ function payload(data) {
     parentId: data.parentId,
     sort: data.sort ?? 0,
     type: data.type === '' || data.type == null ? null : Number(data.type),
-    detailId: data.detailId || null
+    // 编辑时保留空字符串，表示主动清空关联编号。
+    detailId: data.deptId != null ? data.detailId : data.detailId || null
   }
 }
 

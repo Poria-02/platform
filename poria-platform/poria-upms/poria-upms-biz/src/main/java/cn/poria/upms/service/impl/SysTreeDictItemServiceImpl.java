@@ -82,7 +82,11 @@ public class SysTreeDictItemServiceImpl extends ServiceImpl<SysTreeDictItemMappe
             }
         }
 
-        return this.removeByIds(itemIds);
+        int deleted = this.baseMapper.deleteByIds(itemIds);
+        if (deleted > 0 && deleted != itemIds.size()) {
+            throw new ServiceException("分级字典项已变更，请刷新后重试");
+        }
+        return deleted > 0;
     }
 
     @Override

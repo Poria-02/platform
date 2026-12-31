@@ -18,7 +18,4 @@ public interface SysMenuMapper extends BaseMapper<SysMenu> {
             @Param("platform") String platform,
             @Param("adminRoleIds") List<Long> adminRoleIds,
             @Param("restrictedIds") Set<Long> restrictedIds);
-
-    /** {@code roleIds} 绑定为单个参数，不会拆分逗号分隔的角色 ID。 */
-    List<String> listPermissionsByRoleIds(String roleIds);
 }
